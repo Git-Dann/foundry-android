@@ -1,0 +1,57 @@
+package uk.co.gitwork.foundry.samples
+
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import uk.co.gitwork.foundry.core.credential.MobileToken
+import uk.co.gitwork.foundry.session.AppModel
+import java.util.Base64
+
+/** What the pretend server says to a request. The first area that answers wins; null passes it on. */
+typealias SampleAnswer = (SampleRequest) -> String?
+
+class SampleRequest(val method: String, val path: String, val query: Map<String, String>, val body: String) {
+    /** The parts of the path if it has this shape: `match("api/clients/{}/tasks")` gives the slug. */
+    fun match(shape: String, method: String = "GET"): List<String>? {
+        val want = shape.split("/")
+        val have = path.split("/")
+        if (method != this.method || want.size != have.size) return null
+        return want.zip(have).mapNotNull { (w, h) -> if (w == "{}") h else if (w == h) null else return null }
+    }
+}
+
+/**
+ * A pretend Foundry for development builds, so every screen can be walked and photographed with no
+ * account and no network. It answers only while the pretend person is signed in; real sign-ins go
+ * to the real server. Every client and person in it is invented.
+ */
+object Samples {
+    // Shaped so the app's own checks accept it. It has no signature, so no server ever would.
+    private val token = listOf("""{"alg":"none"}""", """{"sub":"me","iss":"${MobileToken.ISSUER}","aud":"${MobileToken.AUDIENCE}"}""", "sample")
+        .joinToString(".") { Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray()) }
+
+    /** Each area adds its own answers here. */
+    private val answers: List<SampleAnswer> = listOf(::shellSamples)
+
+    val signIn: (suspend (AppModel) -> Unit)? = { it.signIn(token) }
+
+    val interceptor: Interceptor? = Interceptor { chain ->
+        val request = chain.request()
+        if (request.header("Authorization") != "Bearer $token") return@Interceptor chain.proceed(request)
+        val sample = read(request)
+        val answer = answers.firstNotNullOfOrNull { it(sample) } ?: if (sample.method == "GET") null else "{}"
+        Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+            .code(if (answer == null) 404 else 200).message("Sample")
+            .body((answer ?: """{"error":"No sample for ${sample.path}"}""").toResponseBody("application/json".toMediaType())).build()
+    }
+
+    private fun read(request: Request) = SampleRequest(
+        request.method, request.url.encodedPath.trim('/'),
+        request.url.queryParameterNames.associateWith { request.url.queryParameter(it).orEmpty() },
+        request.body?.takeIf { it.contentLength() in 0..100_000 }?.let { body -> Buffer().also(body::writeTo).readUtf8() }.orEmpty(),
+    )
+}

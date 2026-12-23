@@ -95,6 +95,7 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
     implementation(libs.google.material)
+    implementation(libs.google.zxing)
     implementation(libs.work.runtime)
     implementation(libs.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)

@@ -3,17 +3,17 @@ package uk.co.gitwork.foundry.core.text
 import java.text.Normalizer
 
 /** Lower case with the accents off, so "Zoë" is found by "zoe". */
-internal fun String.folded(): String =
+fun String.folded(): String =
     Normalizer.normalize(this, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
 
 /** Whether [words] appear in this text, whatever their case or accents. */
-internal fun String.looselyContains(words: String): Boolean = folded().contains(words.folded())
+fun String.looselyContains(words: String): Boolean = folded().contains(words.folded())
 
 /** By name, whatever the case. */
-internal val CaselessOrder: Comparator<String> = compareBy<String> { it.folded() }.thenBy { it.lowercase() }
+val CaselessOrder: Comparator<String> = compareBy<String> { it.folded() }.thenBy { it.lowercase() }
 
 /** By name as a file list sorts it: whatever the case, and "Step 2" before "Step 10". */
-internal val NaturalOrder: Comparator<String> = Comparator { a, b ->
+val NaturalOrder: Comparator<String> = Comparator { a, b ->
     val left = parts(a)
     val right = parts(b)
     left.zip(right).firstNotNullOfOrNull { (x, y) -> comparePart(x, y).takeIf { it != 0 } }
