@@ -56,6 +56,12 @@ class ApiClientTests {
         assertEquals("Bearer ${credentials.current()!!.raw}", sent.headers["Authorization"])
     }
 
+    @Test fun `an id escaped in a path is escaped once`() = runTest {
+        answer(200, """{"name":"A"}""")
+        api.send(get<Thing>("api/things/${"a b/c".urlPathEncoded}"))
+        assertEquals("/api/things/a%20b%2Fc", server.takeRequest().target)
+    }
+
     @Test fun `no credential means no request`() = runTest {
         credentials.clear()
         try { api.send(get<Thing>("api/thing")); fail() } catch (error: ApiError) { assertEquals(ApiError.SignedOut, error) }
