@@ -1,0 +1,37 @@
+package uk.co.gitwork.foundry.core.api
+
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+
+/**
+ * The last good answer to each request, on disk, so a screen opens on what it showed last time and
+ * then refreshes.
+ *
+ * Only successful, signed-in GETs are kept, in the app's private cache folder, and all are erased on
+ * sign-out, so nothing outlives the session that fetched it.
+ */
+class ResponseCache(private val directory: File) {
+    fun key(path: String, query: List<Pair<String, String>>): String {
+        val text = path + "?" + query.joinToString("&") { "${it.first}=${it.second}" }
+        return MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+    }
+
+    fun read(key: String): ByteArray? = runCatching { File(directory, key).takeIf { it.exists() }?.readBytes() }.getOrNull()
+
+    fun write(data: ByteArray, key: String) {
+        // Large answers (a file, a long export) aren't worth keeping.
+        if (data.size >= 2_000_000) return
+        try {
+            directory.mkdirs()
+            val temporary = File.createTempFile("write", null, directory)
+            temporary.writeBytes(data)
+            if (!temporary.renameTo(File(directory, key))) temporary.delete()
+        } catch (_: IOException) {
+            // A cache that can't be written is only a slower start.
+        }
+    }
+
+    /** Everything, on sign-out. */
+    fun clear() { directory.deleteRecursively() }
+}

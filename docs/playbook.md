@@ -1,0 +1,82 @@
+# Foundry for Android: the playbook
+
+Read this before writing anything. The app is the Android version of the iPhone app
+(`~/Developer/New project/Apex`), for the whole team and for clients. It does everything the iPhone
+app does, but it is a **Google** app in look and behaviour, not a copy of the iPhone's.
+
+## 0. The privacy wall
+A person's own to-dos (`:mywork`) never reach an AI, Dispatch, the system's assistant or an app
+function. "Draft with Dispatch" is for client tasks only. `PrivacyWallTests` enforces it.
+
+## 1. Google first
+- Use a Material 3 component from `androidx.compose.material3` 1.5 (Expressive) before drawing
+  anything. Its source is the documentation: `/private/tmp/claude-501/s/713981338227/ref/material3-android`.
+  Look up the real signature there; don't guess. `python3 -I /private/tmp/claude-501/s/713981338227/scratchpad/sigs.py <dir> "Name Name"`
+  prints signatures.
+- No Google component does it? Say so in a one-line comment and build the smallest thing that does.
+- No new library without a reason written down. Only stable versions.
+
+What an iPhone part becomes here:
+
+| iPhone | Android |
+|---|---|
+| Grouped `List` | `FoundryGroup` rows (`SegmentedListItem`), or plain `ListItem` for long feeds |
+| `.sheet` with a short job | `FoundrySheet` (`ModalBottomSheet`) |
+| `.sheet` with a form | `FormScreen`: a full-screen dialog with ✕ and Save, as Google Calendar edits an event |
+| `.swipeActions` | `SwipeToDismissBox` for the one main action, and the same actions in a long-press menu |
+| `.contextMenu` | long press → `DropdownMenuPopup` |
+| `Picker` menu | `DropdownMenu` from the row, or `SingleChoiceSegmentedButtonRow` / connected `ButtonGroup` for 2–4 choices |
+| `DatePicker` | `DatePickerDialog`, `TimePickerDialog` |
+| `.confirmationDialog`, `.alert` | `AlertDialog` |
+| Pill filters | `FilterChip` in a `LazyRow` |
+| `ContentUnavailableView` | `EmptyState` |
+| `ProgressView` | `LoadingIndicator`; `LinearWavyProgressIndicator` for progress towards something |
+| Toast, undo | `Snackbar` through `LocalSnackbar` |
+| `.refreshable` | `PullToRefreshBox` |
+| `.searchable` | the search app bar |
+| zoom transitions | `SharedTransitionLayout` container transforms |
+| sensory feedback | `LocalHapticFeedback` with the matching `HapticFeedbackType` |
+| SF Symbols | `androidx.compose.material.icons.rounded` (`Icons.Rounded.*`, `Icons.AutoMirrored.Rounded.*`) |
+| ShareLink, Quick Look | the system share sheet, `ACTION_VIEW` with `FileProvider` |
+
+## 2. Dan's design rules
+- **Simple.** A card or row shows the thing, its state and its main action. Details live on the
+  thing's own page or a prefilled form.
+- At most one coloured element in a row. No decorative icon tiles, no icon on every row, never the
+  same icon down a list. Icons only where they tell rows apart.
+- Nothing clipped: horizontal rows run to the screen's edge (`contentPadding`, never `padding`).
+  Card grids have no gaps.
+- Client pages take their colours from the client's logo (`ClientTheme`). Logos fill their shape;
+  never a white box. People have their real photo (`Avatar` with the URL) everywhere they appear.
+- No painted gradients behind bars, no cheap fades. Motion comes from `MaterialTheme.motionScheme`.
+- Colour only from `MaterialTheme.colorScheme` and `FoundryTheme.severity`. Type only from
+  `MaterialTheme.typography`, plus `FoundryTheme.type.figure` for one big number.
+- Touch targets 48dp. Text must survive font scale 2.0 (rows grow or wrap, nothing cut off). Every
+  icon-only button has a `contentDescription`. Works in light, dark and landscape.
+- When something is changed in one place, change it everywhere it appears.
+- Money shows only to people the iPhone app would show it to. Keep every permission check it has.
+
+Words: plain British English, sentence case, short. Copy the iPhone app's words, except where they
+name an Apple thing or use Title Case for buttons ("Sign out", "Add developer").
+
+## 3. Code
+- `:core` and `:mywork` are plain Kotlin with no Android in them. Warnings are errors.
+- An `Endpoint` is built by a function in an `object` named for its area (`TasksApi.board(...)`),
+  next to the models it returns. Paths are written once.
+- Models are `@Serializable data class`es with the server's field names. Dates are `Timestamp`.
+  A field the Swift reads as optional is `T? = null`; one it requires has **no default**. A Swift
+  `init(from:)` that forgives something (unknown enum value, a bad item in a list) must forgive the
+  same thing here.
+- Unknown enum values never crash: same fallback as the Swift.
+- `FoundryJson` drops nulls when sending. Where the Swift sends an explicit null to clear a field,
+  build a `JsonObject` with `JsonNull`.
+- Pure rules (sorting, labels, what someone may do) live with the models, with tests.
+- Screen state lives in a `ViewModel` exposing Compose state; it opens on `api.cached(...)`, then
+  refreshes. Changes show at once and roll back with a snackbar if the server refuses.
+- Comments say why, in one or two lines. No em dashes, no file headers, no commented-out code.
+- Names and sample data are invented, never a real client or person outside Gitwork.
+- Never print, log or commit a token.
+
+## 4. Checking
+Tests: `./gradlew :core:test :mywork:test :app:testDebugUnitTest`. Look at every screen you make:
+`ScreenshotTests` renders composables to PNG on the JVM (light, dark, font scale 2.0).

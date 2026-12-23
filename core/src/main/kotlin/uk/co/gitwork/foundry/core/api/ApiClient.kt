@@ -1,0 +1,204 @@
+package uk.co.gitwork.foundry.core.api
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Serializable
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import uk.co.gitwork.foundry.core.credential.CredentialStore
+import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/** A file's bytes as Foundry served them. */
+class DownloadedFile(val data: ByteArray, val mimeType: String?, val suggestedFilename: String?)
+
+/**
+ * The only way the app talks to Foundry: an [Endpoint] goes in, its typed response or an [ApiError]
+ * comes out. It sends the signed-in person's own token and nothing else; there is no fallback key.
+ */
+class ApiClient(
+    val baseUrl: HttpUrl,
+    val credentials: CredentialStore,
+    val cache: ResponseCache,
+    client: OkHttpClient = OkHttpClient(),
+) {
+    // Redirects are never followed to another host with the token attached: OkHttp drops the
+    // Authorization header on a host change.
+    private val http = client.newBuilder()
+        .connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    suspend fun <T> send(endpoint: Endpoint<T>): T {
+        val request = makeRequest(endpoint)
+        val client = endpoint.timeoutSeconds?.let { http.newBuilder().readTimeout(it, TimeUnit.SECONDS).build() } ?: http
+        val (code, body) = perform(client, request) { it.code to it.body.bytes() }
+        if (code !in 200..299) throw refused(code, body, endpoint.authenticated)
+        return withContext(Dispatchers.Default) {
+            @Suppress("UNCHECKED_CAST")
+            if (endpoint.serializer == Empty.serializer()) return@withContext Empty as T
+            val decoded = decode(endpoint, body)
+            // Kept only if the person who asked is still signed in: an answer that lands after
+            // sign-out must not be shown to the next person.
+            if (endpoint.method == HttpMethod.GET && endpoint.authenticated &&
+                request.header("Authorization") == credentials.current()?.let { "Bearer ${it.raw}" }
+            ) cache.write(body, cache.key(endpoint.path, endpoint.query))
+            decoded
+        }
+    }
+
+    /** What this request returned last time, if it was kept. Never a network call. */
+    suspend fun <T> cached(endpoint: Endpoint<T>): T? {
+        if (endpoint.method != HttpMethod.GET || !endpoint.authenticated) return null
+        return withContext(Dispatchers.IO) {
+            cache.read(cache.key(endpoint.path, endpoint.query))?.let { runCatching { decode(endpoint, it) }.getOrNull() }
+        }
+    }
+
+    /** A file Foundry serves (a wiki resource, an invoice), with the app's token. */
+    suspend fun download(path: String, vararg query: Pair<String, String?>): DownloadedFile {
+        val endpoint = Endpoint(HttpMethod.GET, path, Empty.serializer(), query = query.mapNotNull { (k, v) -> v?.let { k to it } })
+        val request = makeRequest(endpoint).newBuilder().header("Accept", "*/*").build()
+        val client = http.newBuilder().readTimeout(120, TimeUnit.SECONDS).build()
+        return perform(client, request) { response ->
+            val body = response.body.bytes()
+            if (!response.isSuccessful) throw refused(response.code, body, true)
+            DownloadedFile(body, response.header("Content-Type")?.substringBefore(';')?.trim(), filename(response.header("Content-Disposition")))
+        }
+    }
+
+    /** A request whose answer is a stream of server-sent events. Cancelling the collector cancels it. */
+    fun <T> events(endpoint: Endpoint<T>): Flow<ServerSentEvent> = channelFlow {
+        val request = makeRequest(endpoint).newBuilder().header("Accept", "text/event-stream").build()
+        // A Dispatch answer can pause while a tool runs; allow a long gap between bytes.
+        val call = http.newBuilder().readTimeout(180, TimeUnit.SECONDS).build().newCall(request)
+        val reading = launch(Dispatchers.IO) {
+            try {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) throw refused(response.code, response.body.bytes(), endpoint.authenticated)
+                    val parser = ServerSentEventParser()
+                    val source = response.body.source()
+                    while (true) {
+                        val line = source.readUtf8Line() ?: break
+                        parser.feed(line)?.let { send(it) }
+                    }
+                    parser.finish()?.let { send(it) }
+                }
+            } catch (error: IOException) {
+                if (call.isCanceled()) throw CancellationException("Cancelled")
+                throw transport(error)
+            }
+            close()
+        }
+        awaitClose { call.cancel(); reading.cancel() }
+    }.flowOn(Dispatchers.IO)
+
+    /** A link from the server as a full address: avatars and the like come back relative. */
+    fun absoluteUrl(link: String?): String? {
+        if (link.isNullOrEmpty()) return null
+        if (link.startsWith("http://") || link.startsWith("https://") || link.startsWith("data:")) return link
+        return baseUrl.resolve(link)?.toString()
+    }
+
+    internal fun <T> makeRequest(endpoint: Endpoint<T>): Request {
+        val url = baseUrl.newBuilder().addPathSegments(endpoint.path.trimStart('/'))
+            .apply { endpoint.query.forEach { (name, value) -> addQueryParameter(name, value) } }.build()
+        val body = endpoint.body?.toRequestBody(endpoint.contentType.toMediaType())
+            ?: if (endpoint.method == HttpMethod.GET || endpoint.method == HttpMethod.DELETE) null else ByteArray(0).toRequestBody()
+        val builder = Request.Builder().url(url).method(endpoint.method.name, body).header("Accept", "application/json")
+        if (endpoint.authenticated) {
+            // No credential means no request: a call must never go out with someone else's authority.
+            val token = credentials.current() ?: throw ApiError.SignedOut
+            builder.header("Authorization", "Bearer ${token.raw}")
+        }
+        return builder.build()
+    }
+
+    private fun <T> decode(endpoint: Endpoint<T>, body: ByteArray): T = try {
+        FoundryJson.decodeFromString(endpoint.serializer, body.decodeToString())
+    } catch (error: SerializationException) {
+        throw ApiError.Undecodable("${endpoint.method} ${endpoint.path}: ${error.message}")
+    } catch (error: IllegalArgumentException) {
+        throw ApiError.Undecodable("${endpoint.method} ${endpoint.path}: ${error.message}")
+    }
+
+    private suspend fun <R> perform(client: OkHttpClient, request: Request, read: (Response) -> R): R =
+        suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (!continuation.isCancelled) continuation.resumeWithException(transport(e))
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching { response.use(read) }
+                    if (continuation.isCancelled) return
+                    result.fold({ continuation.resume(it) }) {
+                        continuation.resumeWithException(if (it is IOException) transport(it) else it)
+                    }
+                }
+            })
+        }
+
+    private fun refused(code: Int, body: ByteArray, authenticated: Boolean): ApiError {
+        val failure = failure(code, body, authenticated)
+        // The server refused this credential: erase it, so the whole app returns to sign-in at once.
+        if (failure == ApiError.SignedOut && authenticated) credentials.invalidate()
+        return failure
+    }
+
+    companion object {
+        @Serializable private data class ServerError(val error: String)
+
+        fun transport(error: IOException): ApiError = when (error) {
+            is UnknownHostException, is ConnectException, is SocketTimeoutException, is NoRouteToHostException, is SocketException -> ApiError.Offline
+            else -> ApiError.Transport(error.message ?: "Couldn't reach Foundry.")
+        }
+
+        fun failure(status: Int, body: ByteArray, authenticated: Boolean = true): ApiError {
+            val message = runCatching { FoundryJson.decodeFromString<ServerError>(body.decodeToString()).error }.getOrNull()
+                ?: "Something went wrong on Foundry's side ($status)."
+            // On a sign-in endpoint a 401 means "those details didn't work", not "you've been signed out".
+            if (!authenticated && (status == 401 || status == 429)) return ApiError.Rejected(message)
+            return when (status) {
+                401 -> ApiError.SignedOut
+                402 -> ApiError.ReadOnly(message)
+                403 -> ApiError.Forbidden(message)
+                404 -> ApiError.NotFound
+                400, 409, 422 -> ApiError.Rejected(message)
+                429 -> ApiError.RateLimited
+                else -> ApiError.Server(message)
+            }
+        }
+
+        /** The name in a Content-Disposition header, without any folders. */
+        fun filename(header: String?): String? {
+            if (header == null) return null
+            val encoded = Regex("filename\\*=UTF-8''([^;]+)", RegexOption.IGNORE_CASE).find(header)?.groupValues?.get(1)
+                ?.let { runCatching { java.net.URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") }.getOrNull() }
+            val plain = Regex("filename=\"?([^\";]+)\"?", RegexOption.IGNORE_CASE).find(header)?.groupValues?.get(1)
+            return (encoded ?: plain)?.trim()?.substringAfterLast('/')?.substringAfterLast('\\')?.takeIf { it.isNotEmpty() && it != ".." }
+        }
+    }
+}
