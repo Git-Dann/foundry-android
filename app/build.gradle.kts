@@ -50,7 +50,7 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.maxHeapSize = "2g"; it.maxParallelForks = 4 }
+        unitTests.all { it.maxHeapSize = "2g"; it.maxParallelForks = 2 }
     }
 }
 
