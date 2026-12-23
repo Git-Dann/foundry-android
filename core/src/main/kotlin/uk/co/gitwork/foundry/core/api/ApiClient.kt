@@ -121,7 +121,8 @@ class ApiClient(
     }
 
     internal fun <T> makeRequest(endpoint: Endpoint<T>): Request {
-        val url = baseUrl.newBuilder().addPathSegments(endpoint.path.trimStart('/'))
+        // Ids in a path are already escaped (`urlPathEncoded`), so an escape is never escaped again.
+        val url = baseUrl.newBuilder().addEncodedPathSegments(endpoint.path.trimStart('/'))
             .apply { endpoint.query.forEach { (name, value) -> addQueryParameter(name, value) } }.build()
         val body = endpoint.body?.toRequestBody(endpoint.contentType.toMediaType())
             ?: if (endpoint.method == HttpMethod.GET || endpoint.method == HttpMethod.DELETE) null else ByteArray(0).toRequestBody()
