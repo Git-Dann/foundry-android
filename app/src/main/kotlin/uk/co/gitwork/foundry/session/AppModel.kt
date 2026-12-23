@@ -1,0 +1,141 @@
+package uk.co.gitwork.foundry.session
+
+import android.app.Application
+import android.app.NotificationManager
+import android.webkit.CookieManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import coil3.SingletonImageLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import uk.co.gitwork.foundry.core.api.ApiClient
+import uk.co.gitwork.foundry.core.api.ApiError
+import uk.co.gitwork.foundry.core.api.FoundryJson
+import uk.co.gitwork.foundry.core.brand.BrandColours
+import uk.co.gitwork.foundry.core.credential.CredentialStore
+import uk.co.gitwork.foundry.core.model.Me
+import uk.co.gitwork.foundry.core.model.SignIn
+import uk.co.gitwork.foundry.core.model.SignInResponse
+import uk.co.gitwork.foundry.core.model.SignedInUser
+import uk.co.gitwork.foundry.core.model.cachedMe
+import uk.co.gitwork.foundry.core.model.me
+import uk.co.gitwork.foundry.foundry
+
+/** Who is signed in, what they may do, and the client every screen talks to Foundry through. */
+class AppModel(application: Application) : AndroidViewModel(application) {
+    sealed interface Phase {
+        data object Opening : Phase
+        data object SignedOut : Phase
+        data class SignedIn(val user: SignedInUser) : Phase
+    }
+
+    private val app = application.foundry
+    val api: ApiClient = app.api
+    val prefs: Prefs = app.prefs
+
+    var phase by mutableStateOf<Phase>(Phase.Opening)
+        private set
+
+    /** The person as Foundry sees them now, read again on every return to the app. */
+    var me by mutableStateOf<Me?>(null)
+        private set
+
+    /** Counts up when a client is added or edited, so lists read themselves again. */
+    var clientsChanged by mutableIntStateOf(0)
+
+    val user: SignedInUser? get() = (phase as? Phase.SignedIn)?.user
+    val name: String get() = me?.displayName ?: user?.displayName.orEmpty()
+    val brandSeed: Int get() = BrandColours.parse(me?.workspace?.accentHex) ?: BrandColours.GITWORK_BLUE
+
+    init {
+        viewModelScope.launch {
+            // Signed in needs a valid token and the person it was minted for. Either alone is signed out.
+            val user = withContext(Dispatchers.IO) {
+                app.secrets.takeIf { api.credentials.current() != null }?.get(USER_KEY)
+                    ?.let { runCatching { FoundryJson.decodeFromString<SignedInUser>(it) }.getOrNull() }
+            }
+            me = if (user == null) null else api.cachedMe() ?: Me.provisional(user)
+            phase = if (user == null) Phase.SignedOut else Phase.SignedIn(user)
+        }
+        // A credential refused deep inside any request returns the whole app to sign-in at once.
+        viewModelScope.launch { api.credentials.invalidated.collect { endSession() } }
+    }
+
+    fun can(permission: String) = me?.can(permission) == true
+
+    /** A product this business has and this person may open. */
+    fun sees(module: String) = me?.let { it.can(module) && it.hasProduct(module) } == true
+    val isInternal: Boolean get() = me?.role != "GUEST"
+    val canUseBackstage: Boolean get() = isInternal && sees("backstage")
+
+    /** Monitors are served as part of Portal, so a business without Portal has none. */
+    val canSeeMonitors: Boolean get() = isInternal && can("monitors") && me?.hasProduct("clients") == true
+
+    suspend fun signIn(email: String, password: String) = complete(api.send(SignIn.password(email.trim(), password)))
+
+    /** The browser's sign-in hands back the same 30-day token the iPhone and Mac apps use. */
+    suspend fun signIn(token: String) {
+        withContext(Dispatchers.IO) { store(token) }
+        try {
+            val me = api.me()
+            finish(SignedInUser(me.id, me.email, me.name, me.role, me.permissions), me)
+        } catch (error: ApiError) {
+            api.credentials.clear()
+            throw error
+        }
+    }
+
+    private suspend fun complete(response: SignInResponse) {
+        withContext(Dispatchers.IO) { store(response.token) }
+        finish(response.user, null)
+        refresh()
+    }
+
+    private fun store(token: String) {
+        try {
+            api.credentials.store(token)
+        } catch (_: CredentialStore.Refused) {
+            throw ApiError.Rejected("Foundry sent a sign-in this app can\u2019t use. Update the app and try again.")
+        }
+    }
+
+    private suspend fun finish(user: SignedInUser, known: Me?) {
+        withContext(Dispatchers.IO) { app.secrets.set(USER_KEY, FoundryJson.encodeToString(user)) }
+        me = known ?: Me.provisional(user)
+        phase = Phase.SignedIn(user)
+    }
+
+    /** Offline or a blip: keep what we had. A refused credential has already signed out. */
+    suspend fun refresh() {
+        if (user == null) return
+        try { me = api.me() } catch (_: ApiError) { }
+    }
+
+    fun signOut() { viewModelScope.launch { endSession() } }
+
+    /** Nothing fetched for this person outlives their session on this phone. */
+    private suspend fun endSession() {
+        phase = Phase.SignedOut
+        me = null
+        withContext(Dispatchers.IO) {
+            api.credentials.clear()
+            app.secrets.remove(USER_KEY)
+            api.cache.clear()
+            prefs.forgetPerson()
+        }
+        SingletonImageLoader.get(app).run { memoryCache?.clear(); diskCache?.clear() }
+        app.getSystemService(NotificationManager::class.java).cancelAll()
+        CookieManager.getInstance().removeAllCookies(null)
+        SignedInExtras.clear(app)
+    }
+
+    private companion object { const val USER_KEY = "session.user.v1" }
+}
+
+val LocalApp = staticCompositionLocalOf<AppModel> { error("No AppModel") }
