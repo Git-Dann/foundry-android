@@ -1,0 +1,51 @@
+package uk.co.gitwork.foundry.shell
+
+import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
+
+/**
+ * Every page in the app. A page is opened by adding its route to the [Navigator]; the area it
+ * belongs to draws it (`homeEntries()`, `clientEntries()`…). Routes are saved with the app's state,
+ * so they hold ids and names, never whole records.
+ */
+interface Route : NavKey
+
+/** The tabs' own pages, in the order the bar shows them. */
+@Serializable data object HomeRoute : Route
+@Serializable data object WorkRoute : Route
+@Serializable data object ClientsRoute : Route
+@Serializable data object DispatchRoute : Route
+
+// Home
+@Serializable data object NeedsYouRoute : Route
+@Serializable data object OverdueRoute : Route
+@Serializable data object InProgressRoute : Route
+@Serializable data object StandupsRoute : Route
+@Serializable data object NotificationsRoute : Route
+@Serializable data object MessagesRoute : Route
+@Serializable data class MessageRoute(val id: String) : Route
+@Serializable data object CalendarRoute : Route
+@Serializable data object PeopleRoute : Route
+@Serializable data class PersonRoute(val recordId: String) : Route
+@Serializable data object MonitorsRoute : Route
+@Serializable data object AccountRoute : Route
+
+// Work
+/** A client's task. [title] shows until the task has loaded. */
+@Serializable data class TaskRoute(val id: String, val clientSlug: String, val title: String = "") : Route
+@Serializable data class ToDoRoute(val id: String) : Route
+
+// Clients
+@Serializable data class ClientRoute(val slug: String, val name: String = "") : Route
+@Serializable data class BoardRoute(val slug: String, val name: String = "") : Route
+/** A client's wiki, at a section when a link names one ("board", "intake"). */
+@Serializable data class WikiRoute(val slug: String, val section: String? = null, val name: String = "") : Route
+
+// Backstage. [BackstageRoute.area] opens it at "leave", "expenses", "calendar" or "approvals".
+@Serializable data class BackstageRoute(val area: String? = null) : Route
+
+// Documents and Pulse
+@Serializable data object DocumentsRoute : Route
+@Serializable data class DocumentRoute(val id: String, val title: String = "") : Route
+@Serializable data object PulseRoute : Route
+@Serializable data class PulseReportRoute(val scanId: String) : Route

@@ -4,7 +4,6 @@ import android.app.Application
 import android.app.NotificationManager
 import android.webkit.CookieManager
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -26,6 +25,8 @@ import uk.co.gitwork.foundry.core.model.SignedInUser
 import uk.co.gitwork.foundry.core.model.cachedMe
 import uk.co.gitwork.foundry.core.model.me
 import uk.co.gitwork.foundry.foundry
+import uk.co.gitwork.foundry.notifications.Bell
+import uk.co.gitwork.foundry.shell.AppRequest
 
 /** Who is signed in, what they may do, and the client every screen talks to Foundry through. */
 class AppModel(application: Application) : AndroidViewModel(application) {
@@ -46,8 +47,14 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var me by mutableStateOf<Me?>(null)
         private set
 
-    /** Counts up when a client is added or edited, so lists read themselves again. */
-    var clientsChanged by mutableIntStateOf(0)
+    val clientBook = ClientBook(api)
+    val bell = Bell(api)
+
+    /** Asked for from a notification, a widget or a shortcut, and not yet opened. */
+    var pending by mutableStateOf<AppRequest?>(null)
+    /** The Work tab should open its new to-do, or Home its search, as soon as it's on screen. */
+    var wantsNewToDo by mutableStateOf(false)
+    var wantsSearch by mutableStateOf(false)
 
     val user: SignedInUser? get() = (phase as? Phase.SignedIn)?.user
     val name: String get() = me?.displayName ?: user?.displayName.orEmpty()
@@ -123,6 +130,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     private suspend fun endSession() {
         phase = Phase.SignedOut
         me = null
+        pending = null
+        wantsNewToDo = false
+        wantsSearch = false
+        clientBook.clear()
+        bell.clear()
         withContext(Dispatchers.IO) {
             api.credentials.clear()
             app.secrets.remove(USER_KEY)

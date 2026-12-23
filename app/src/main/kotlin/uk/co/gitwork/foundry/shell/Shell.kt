@@ -1,0 +1,189 @@
+package uk.co.gitwork.foundry.shell
+
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.launch
+import uk.co.gitwork.foundry.backstage.backstageEntries
+import uk.co.gitwork.foundry.clients.clientEntries
+import uk.co.gitwork.foundry.dispatch.dispatchEntries
+import uk.co.gitwork.foundry.documents.documentEntries
+import uk.co.gitwork.foundry.home.homeEntries
+import uk.co.gitwork.foundry.pulse.pulseEntries
+import uk.co.gitwork.foundry.session.LocalApp
+import uk.co.gitwork.foundry.wiki.wikiEntries
+import uk.co.gitwork.foundry.work.workEntries
+
+/** For a card that grows into the page it opens (`Modifier.sharedBounds`). */
+val LocalSharedTransition = staticCompositionLocalOf<SharedTransitionScope> { error("No SharedTransitionScope") }
+
+/** Opens the side menu, from the button on each tab's search bar. */
+val LocalOpenMenu = staticCompositionLocalOf<() -> Unit> { {} }
+
+/** The signed-in app: the tabs, the side menu over everything, and the pages. */
+@Composable
+fun Shell() {
+    val app = LocalApp.current
+    val navigator = rememberNavigator()
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    LifecycleResumeEffect(app) {
+        val refreshing = scope.launch { app.refresh(); app.bell.refreshCounts() }
+        onPauseOrDispose { refreshing.cancel() }
+    }
+    LaunchedEffect(app.pending) {
+        val request = app.pending ?: return@LaunchedEffect
+        app.pending = null
+        drawer.close()
+        when (request) {
+            is AppRequest.Open -> navigator.open(request.link, context)
+            AppRequest.AskDispatch -> if (app.me?.canUseDispatch == true) navigator.select(Tab.DISPATCH)
+            AppRequest.NewToDo -> { navigator.select(Tab.WORK); app.wantsNewToDo = true }
+            AppRequest.Search -> { navigator.select(Tab.HOME); app.wantsSearch = true }
+        }
+    }
+
+    CompositionLocalProvider(LocalNavigator provides navigator, LocalOpenMenu provides { scope.launch { drawer.open() } }) {
+        ModalNavigationDrawer(
+            drawerContent = { SideMenu(drawer) { scope.launch { drawer.close() } } },
+            drawerState = drawer,
+            // Swiped open only from a tab's own page: deeper in, the edge belongs to Back.
+            gesturesEnabled = navigator.isAtRoot || drawer.isOpen,
+        ) { Tabs(navigator) { Pages(navigator) } }
+    }
+}
+
+@Composable
+private fun Tabs(navigator: Navigator, content: @Composable () -> Unit) {
+    val app = LocalApp.current
+    val type = NavigationSuiteScaffoldDefaults.navigationSuiteType()
+    val isBar = type == NavigationSuiteType.ShortNavigationBarCompact || type == NavigationSuiteType.ShortNavigationBarMedium
+    val state = rememberNavigationSuiteScaffoldState()
+    val shows = navigator.isAtRoot || !isBar
+    LaunchedEffect(shows) { if (shows) state.show() else state.hide() }
+    NavigationSuiteScaffold(
+        navigationItems = {
+            Tab.entries.forEach { tab ->
+                if (tab == Tab.DISPATCH && app.me?.canUseDispatch != true) return@forEach
+                val selected = navigator.tab == tab
+                NavigationSuiteItem(
+                    selected, onClick = { navigator.select(tab) },
+                    icon = { Icon(if (selected) tab.selectedIcon else tab.icon, null) },
+                    label = { Text(tab.title) },
+                    navigationSuiteType = type,
+                )
+            }
+        },
+        navigationSuiteType = type,
+        state = state,
+        content = content,
+    )
+}
+
+private val Tab.icon: ImageVector get() = when (this) {
+    Tab.HOME -> Icons.Outlined.Home
+    Tab.WORK -> Icons.Outlined.CheckCircle
+    Tab.CLIENTS -> Icons.Outlined.People
+    Tab.DISPATCH -> Icons.Outlined.AutoAwesome
+}
+
+private val Tab.selectedIcon: ImageVector get() = when (this) {
+    Tab.HOME -> Icons.Rounded.Home
+    Tab.WORK -> Icons.Rounded.CheckCircle
+    Tab.CLIENTS -> Icons.Rounded.People
+    Tab.DISPATCH -> Icons.Rounded.AutoAwesome
+}
+
+@Composable
+private fun Pages(navigator: Navigator) {
+    val provider = remember {
+        entryProvider<NavKey> {
+            homeEntries()
+            workEntries()
+            clientEntries()
+            wikiEntries()
+            dispatchEntries()
+            documentEntries()
+            pulseEntries()
+            backstageEntries()
+        }
+    }
+    // Every tab's pages stay remembered, so coming back finds the list where you left it.
+    val entries = Tab.entries.associateWith { tab ->
+        rememberDecoratedNavEntries(
+            navigator.stack(tab),
+            listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+            provider,
+        )
+    }
+    val shown = if (navigator.tab == Tab.HOME) entries.getValue(Tab.HOME)
+    else entries.getValue(Tab.HOME).take(1) + entries.getValue(navigator.tab)
+
+    val slide = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val grow = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    fun move(enter: EnterTransition, exit: ExitTransition): ContentTransform =
+        if (navigator.movedTab) fadeIn(fade) + scaleIn(grow, initialScale = 0.96f) togetherWith fadeOut(fade) else enter togetherWith exit
+
+    SharedTransitionLayout {
+        CompositionLocalProvider(LocalSharedTransition provides this) {
+            NavDisplay(
+                entries = shown,
+                modifier = Modifier.fillMaxSize(),
+                sceneStrategies = listOf(rememberListDetailSceneStrategy()),
+                sharedTransitionScope = this,
+                transitionSpec = { move(slideInHorizontally(slide) { it }, slideOutHorizontally(slide) { -it / 4 }) },
+                popTransitionSpec = { move(slideInHorizontally(slide) { -it / 4 }, slideOutHorizontally(slide) { it }) },
+                onBack = navigator::back,
+            )
+        }
+    }
+}
