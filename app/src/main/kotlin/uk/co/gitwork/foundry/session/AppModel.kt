@@ -67,7 +67,10 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 app.secrets.takeIf { api.credentials.current() != null }?.get(USER_KEY)
                     ?.let { runCatching { FoundryJson.decodeFromString<SignedInUser>(it) }.getOrNull() }
             }
-            me = if (user == null) null else api.cachedMe() ?: Me.provisional(user)
+            val known = if (user == null) null else api.cachedMe() ?: Me.provisional(user)
+            // Someone who signed in while this was reading is not signed out by it.
+            if (phase != Phase.Opening) return@launch
+            me = known
             phase = if (user == null) Phase.SignedOut else Phase.SignedIn(user)
         }
         // A credential refused deep inside any request returns the whole app to sign-in at once.

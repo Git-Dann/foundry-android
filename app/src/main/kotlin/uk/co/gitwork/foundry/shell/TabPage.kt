@@ -34,6 +34,7 @@ import uk.co.gitwork.foundry.search.SearchModel
 import uk.co.gitwork.foundry.search.SearchResultsList
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.ui.Avatar
+import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.LocalSnackbar
 
 /**
@@ -102,6 +103,10 @@ fun TabPage(
         topBar = {
             AppBarWithSearch(
                 bar, field, scrollBehavior = scroll,
+                colors = SearchBarDefaults.appBarWithSearchColors(
+                    searchBarColors = SearchBarDefaults.colors(containerColor = FoundryTheme.card),
+                    appBarContainerColor = FoundryTheme.page, scrolledAppBarContainerColor = FoundryTheme.page,
+                ),
                 navigationIcon = {
                     IconButton(openMenu) {
                         BadgedBox({ if (app.bell.unread > 0) Badge() }) {
@@ -118,6 +123,7 @@ fun TabPage(
             }
         },
         floatingActionButton = floatingActionButton,
+        containerColor = FoundryTheme.page,
         snackbarHost = { SnackbarHost(LocalSnackbar.current) },
     ) { content(it) }
 }

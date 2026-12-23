@@ -8,9 +8,11 @@ import kotlinx.serialization.json.buildJsonObject
 import okhttp3.HttpUrl
 import uk.co.gitwork.foundry.core.api.Empty
 import uk.co.gitwork.foundry.core.api.Endpoint
+import uk.co.gitwork.foundry.core.api.FieldChange
 import uk.co.gitwork.foundry.core.api.HttpMethod
 import uk.co.gitwork.foundry.core.api.Timestamp
 import uk.co.gitwork.foundry.core.api.get
+import uk.co.gitwork.foundry.core.api.putChange
 import uk.co.gitwork.foundry.core.api.request
 import uk.co.gitwork.foundry.core.api.send
 import uk.co.gitwork.foundry.core.api.urlPathEncoded
@@ -183,20 +185,14 @@ data class Project(
         }
 }
 
-/** A field that can be left as it is, set, or cleared (`To(null)`). */
-sealed interface Change<out T : Any> {
-    data object Keep : Change<Nothing>
-    data class To<T : Any>(val value: T?) : Change<T>
-}
-
 data class ProjectDraft(
     val name: String,
     val status: String,
     /** "2026-12-23". Null leaves it as it is. */
     val startDate: String?,
-    val endDate: Change<String>,
+    val endDate: FieldChange<String>? = null,
     /** The accepted document that sets the budget. */
-    val documentId: Change<String> = Change.Keep,
+    val documentId: FieldChange<String>? = null,
     /** Null leaves it. The server refuses a typed budget alongside a document, so it's never sent with one. */
     val budget: Budget? = null,
 ) {
@@ -209,9 +205,9 @@ data class ProjectDraft(
         put("name", JsonPrimitive(name))
         put("status", JsonPrimitive(status))
         if (startDate != null) put("startDate", JsonPrimitive(startDate))
-        if (endDate is Change.To) put("endDate", JsonPrimitive(endDate.value))
-        if (documentId is Change.To) put("documentId", JsonPrimitive(documentId.value))
-        if (documentId is Change.To && documentId.value != null) return@buildJsonObject
+        putChange("endDate", endDate, ::JsonPrimitive)
+        putChange("documentId", documentId, ::JsonPrimitive)
+        if (documentId?.value != null) return@buildJsonObject
         when (budget) {
             null -> Unit
             Budget.None -> {

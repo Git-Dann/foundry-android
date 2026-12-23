@@ -86,7 +86,7 @@ internal fun LoopArt() = Column(Modifier.width(280.dp), Arrangement.spacedBy(12.
 }
 
 @Composable
-private fun Notice(title: String, text: String) = Piece {
+private fun Notice(title: String, text: String) = Piece(Modifier.fillMaxWidth()) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Rounded.Notifications, null, tint = MaterialTheme.colorScheme.primary)
         Column {

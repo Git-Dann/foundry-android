@@ -14,7 +14,6 @@ import uk.co.gitwork.foundry.core.api.HttpMethod
 import uk.co.gitwork.foundry.core.model.*
 
 private fun sent(endpoint: Endpoint<*>): JsonObject = FoundryJson.parseToJsonElement(endpoint.body!!.decodeToString()).jsonObject
-private fun JsonObject.text(key: String) = get(key)?.jsonPrimitive?.content
 
 class WikiMonitorDraftTests {
     @Test fun `a website gets its scheme and is trimmed`() {

@@ -12,4 +12,4 @@ inline fun <reified T> read(json: String): T = FoundryJson.decodeFromString(json
 /** What an endpoint sends. */
 val Endpoint<*>.sent: JsonObject get() = FoundryJson.parseToJsonElement(body!!.decodeToString()).jsonObject
 
-fun JsonObject.text(key: String): String = getValue(key).jsonPrimitive.content
+fun JsonObject.text(key: String): String? = get(key)?.jsonPrimitive?.content

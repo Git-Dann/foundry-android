@@ -73,12 +73,13 @@ fun GroupRow(
     val row = modifier
         .padding(start = PageMargin, end = PageMargin, top = if (position.index > 0) ListItemDefaults.SegmentedGap else 0.dp)
         .fillMaxWidth()
+    val colours = ListItemDefaults.segmentedColors(containerColor = FoundryTheme.card, disabledContainerColor = FoundryTheme.card)
     if (onClick == null) {
-        SegmentedListItem(position.shapes, row, enabled, leading, trailing, overline, supporting, content = content)
+        SegmentedListItem(position.shapes, row, enabled, leading, trailing, overline, supporting, colors = colours, content = content)
     } else {
         SegmentedListItem(
             onClick, position.shapes, row, enabled, leading, trailing, overline, supporting,
-            onLongClick = onLongClick, onLongClickLabel = onLongClickLabel, content = content,
+            colors = colours, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel, content = content,
         )
     }
 }

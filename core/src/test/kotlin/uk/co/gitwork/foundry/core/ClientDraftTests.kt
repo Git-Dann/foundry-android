@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import uk.co.gitwork.foundry.core.api.Endpoint
 import uk.co.gitwork.foundry.core.api.FoundryJson
+import uk.co.gitwork.foundry.core.api.FieldChange
 import uk.co.gitwork.foundry.core.model.*
 import java.time.Instant
 import java.time.ZoneId
@@ -42,8 +43,8 @@ class ClientDraftTests {
 
     @Test fun `a project's dates`() {
         fun sent(draft: ProjectDraft) = body(ProjectsApi.edit("a", "p", draft))
-        val none = Change.To<String>(null)
-        assertEquals(json("""{"name":"MVP","status":"ACTIVE"}"""), sent(ProjectDraft("MVP", "ACTIVE", null, Change.Keep)))
+        val none = FieldChange.clear
+        assertEquals(json("""{"name":"MVP","status":"ACTIVE"}"""), sent(ProjectDraft("MVP", "ACTIVE", null)))
         assertEquals(
             json("""{"name":"MVP","status":"DONE","startDate":"2026-12-01","endDate":null}"""),
             sent(ProjectDraft("MVP", "DONE", "2026-12-01", none)),
@@ -51,15 +52,15 @@ class ClientDraftTests {
         // A document sets the budget, so a typed one never goes with it.
         assertEquals(
             json("""{"name":"MVP","status":"DONE","documentId":"d1"}"""),
-            sent(ProjectDraft("MVP", "DONE", null, Change.Keep, Change.To("d1"), ProjectDraft.Budget.Amount(5.0, "GBP"))),
+            sent(ProjectDraft("MVP", "DONE", null, documentId = FieldChange("d1"), budget = ProjectDraft.Budget.Amount(5.0, "GBP"))),
         )
         assertEquals(
             json("""{"name":"MVP","status":"DONE","documentId":null,"budgetAmount":4800.5,"budgetCurrency":"EUR"}"""),
-            sent(ProjectDraft("MVP", "DONE", null, Change.Keep, none, ProjectDraft.Budget.Amount(4800.5, "EUR"))),
+            sent(ProjectDraft("MVP", "DONE", null, documentId = none, budget = ProjectDraft.Budget.Amount(4800.5, "EUR"))),
         )
         assertEquals(
             json("""{"name":"MVP","status":"DONE","budgetAmount":null,"budgetCurrency":null}"""),
-            sent(ProjectDraft("MVP", "DONE", null, Change.Keep, budget = ProjectDraft.Budget.None)),
+            sent(ProjectDraft("MVP", "DONE", null, budget = ProjectDraft.Budget.None)),
         )
         assertEquals("2026-07-01", ProjectDraft.day(Instant.ofEpochSecond(1_782_860_400), ZoneId.of("Europe/London")))
     }

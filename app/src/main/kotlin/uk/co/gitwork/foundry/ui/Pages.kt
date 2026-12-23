@@ -78,14 +78,22 @@ fun DetailPage(
                 subtitle = subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
                 navigationIcon = { BackButton(onBack) },
                 actions = actions,
+                colors = pageBarColours(),
                 scrollBehavior = scroll,
             )
         },
         bottomBar = bottomBar,
         floatingActionButton = floatingActionButton,
         snackbarHost = { SnackbarHost(LocalSnackbar.current) },
+        containerColor = FoundryTheme.page,
     ) { content(it) }
 }
+
+/** A bar the colour of its page, a shade deeper once something is under it. */
+@Composable
+fun pageBarColours() = TopAppBarDefaults.topAppBarColors(
+    containerColor = FoundryTheme.page, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+)
 
 @Composable
 fun BackButton(onBack: () -> Unit) {
@@ -134,6 +142,7 @@ fun FormScreen(
             topBar = {
                 TopAppBar(
                     title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    colors = pageBarColours(),
                     navigationIcon = { IconButton(close) { Icon(Icons.Rounded.Close, "Close") } },
                     actions = {
                         actions()
@@ -151,6 +160,7 @@ fun FormScreen(
                     },
                 )
             },
+            containerColor = FoundryTheme.page,
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(), Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 32.dp)) { content() }

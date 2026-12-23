@@ -22,6 +22,7 @@ import androidx.compose.ui.text.TextStyle
 import com.google.android.material.color.utilities.DynamicScheme
 import com.google.android.material.color.utilities.Hct
 import com.google.android.material.color.utilities.SchemeFidelity
+import com.google.android.material.color.utilities.SchemeTonalSpot
 import uk.co.gitwork.foundry.core.brand.BrandColours
 
 /** Colours that say how something is going. Material has no success or warning role. */
@@ -34,6 +35,12 @@ private val LocalSeverity = staticCompositionLocalOf { lightSeverity }
 private val LocalIsDark = staticCompositionLocalOf { false }
 
 object FoundryTheme {
+    /** Behind everything, with [card] on top: Android's own Settings and Gmail are coloured this way. */
+    val page: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.surfaceContainer
+
+    /** A row, a card, the search bar: anything that sits on the page. */
+    val card: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.surfaceBright
+
     val severity: Severity @Composable @ReadOnlyComposable get() = LocalSeverity.current
     val isDark: Boolean @Composable @ReadOnlyComposable get() = LocalIsDark.current
 
@@ -75,13 +82,15 @@ fun FoundryTheme(
 @SuppressLint("RestrictedApi")
 fun colourScheme(seed: Int, dark: Boolean): ColorScheme {
     val s: DynamicScheme = SchemeFidelity(Hct.fromInt(seed), dark, 0.0)
+    // The faithful scheme makes secondary as strong as the brand; the standard one keeps it quiet.
+    val quiet: DynamicScheme = SchemeTonalSpot(Hct.fromInt(seed), dark, 0.0)
     val base = if (dark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = Color(s.primary), onPrimary = Color(s.onPrimary),
         primaryContainer = Color(s.primaryContainer), onPrimaryContainer = Color(s.onPrimaryContainer),
         inversePrimary = Color(s.inversePrimary),
-        secondary = Color(s.secondary), onSecondary = Color(s.onSecondary),
-        secondaryContainer = Color(s.secondaryContainer), onSecondaryContainer = Color(s.onSecondaryContainer),
+        secondary = Color(quiet.secondary), onSecondary = Color(quiet.onSecondary),
+        secondaryContainer = Color(quiet.secondaryContainer), onSecondaryContainer = Color(quiet.onSecondaryContainer),
         tertiary = Color(s.tertiary), onTertiary = Color(s.onTertiary),
         tertiaryContainer = Color(s.tertiaryContainer), onTertiaryContainer = Color(s.onTertiaryContainer),
         background = Color(s.background), onBackground = Color(s.onBackground),

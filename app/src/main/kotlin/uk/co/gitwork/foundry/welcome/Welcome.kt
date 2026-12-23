@@ -13,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +40,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -114,7 +114,8 @@ fun Welcome(firstName: String?, startPage: Int = 0, onDone: () -> Unit) {
                 ) {
                     Text(if (asks) "Turn on notifications" else if (isLast) "Start" else if (pager.currentPage == 0) "Get started" else "Next", style = MaterialTheme.typography.titleMediumEmphasized)
                 }
-                TextButton(onDone) { Text(if (asks) "Not now" else "Skip") }
+                // Kept in place but gone when there's nothing left to skip, so the button above doesn't jump.
+                TextButton(onDone, Modifier.alpha(if (isLast && !asks) 0f else 1f), enabled = !isLast || asks) { Text(if (asks) "Not now" else "Skip") }
             }
         }
     }
@@ -130,7 +131,7 @@ private fun PageView(page: Page, isShown: Boolean) = Column(
     Box(Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f), Alignment.Center) {
         Box(
             Modifier.fillMaxSize().graphicsLayer { rotationZ = if (isShown) turn else 0f }
-                .clip(page.shape.toShape()).background(MaterialTheme.colorScheme.primaryContainer),
+                .clip(page.shape.toShape()).background(MaterialTheme.colorScheme.secondaryContainer),
         )
         Box(Modifier.clearAndSetSemantics {}, Alignment.Center) { page.art() }
     }

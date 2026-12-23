@@ -25,9 +25,3 @@ internal abstract class ForgivingEnumSerializer<E : Enum<E>>(name: String, priva
 internal abstract class NullAsEmptyListSerializer<T : Any>(item: KSerializer<T>) : JsonTransformingSerializer<List<T>>(ListSerializer(item)) {
     override fun transformDeserialize(element: JsonElement): JsonElement = if (element is JsonNull) JsonArray(emptyList()) else element
 }
-
-/** A list that leaves out an item it can't read, rather than failing whole. */
-internal abstract class SkippingListSerializer<T : Any>(private val item: KSerializer<T>) : JsonTransformingSerializer<List<T>>(ListSerializer(item)) {
-    override fun transformDeserialize(element: JsonElement): JsonElement =
-        if (element is JsonArray) JsonArray(element.filter { FoundryJson.readOrNull(item, it) != null }) else element
-}

@@ -16,7 +16,7 @@ import kotlinx.serialization.json.put
 import uk.co.gitwork.foundry.core.api.Empty
 import uk.co.gitwork.foundry.core.api.Endpoint
 import uk.co.gitwork.foundry.core.api.HttpMethod
-import uk.co.gitwork.foundry.core.api.SkippingListSerializer
+import uk.co.gitwork.foundry.core.api.SkippingBadItems
 import uk.co.gitwork.foundry.core.api.TimestampSerializer
 import uk.co.gitwork.foundry.core.api.get
 import uk.co.gitwork.foundry.core.api.request
@@ -393,7 +393,7 @@ data class BackstageChannels(val channels: List<BackstageChannel>)
 data class StaffingAlerts(
     val windowDays: Int,
     /** An alert of a kind this version doesn't know is left out, not a failure of the whole list. */
-    @Serializable(with = StaffingAlertListSerializer::class)
+    @Serializable(with = SkippingBadItems::class)
     val alerts: List<StaffingAlert>,
 )
 
@@ -424,8 +424,6 @@ sealed interface StaffingAlert {
         override val id: String get() = "clash-$date"
     }
 }
-
-internal object StaffingAlertListSerializer : SkippingListSerializer<StaffingAlert>(StaffingAlert.serializer())
 
 // What else is on the calendar
 

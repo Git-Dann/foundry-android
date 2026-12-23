@@ -83,8 +83,9 @@ fun Shell() {
     }
     LaunchedEffect(app.pending) {
         val request = app.pending ?: return@LaunchedEffect
+        // Clearing it restarts this effect, so nothing here may wait.
         app.pending = null
-        drawer.close()
+        scope.launch { drawer.close() }
         when (request) {
             is AppRequest.Open -> navigator.open(request.link, context)
             is AppRequest.Page -> navigator.open(request.route, request.tab)

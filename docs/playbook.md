@@ -20,7 +20,7 @@ What an iPhone part becomes here:
 
 | iPhone | Android |
 |---|---|
-| Grouped `List` | `FoundryGroup` rows (`SegmentedListItem`), or plain `ListItem` for long feeds |
+| Grouped `List` | `header(…)` + `group(…) { GroupRow }` (`SegmentedListItem`), or plain `ListItem` for long feeds |
 | `.sheet` with a short job | `FoundrySheet` (`ModalBottomSheet`) |
 | `.sheet` with a form | `FormScreen`: a full-screen dialog with ✕ and Save, as Google Calendar edits an event |
 | `.swipeActions` | `SwipeToDismissBox` for the one main action, and the same actions in a long-press menu |
@@ -50,7 +50,8 @@ What an iPhone part becomes here:
   never a white box. People have their real photo (`Avatar` with the URL) everywhere they appear.
 - No painted gradients behind bars, no cheap fades. Motion comes from `MaterialTheme.motionScheme`.
 - Colour only from `MaterialTheme.colorScheme` and `FoundryTheme.severity`. Type only from
-  `MaterialTheme.typography`, plus `FoundryTheme.type.figure` for one big number.
+  `MaterialTheme.typography`, plus `FoundryTheme.figure` for one big number. Pages are
+  `FoundryTheme.page`; what sits on them (rows, cards, tiles) is `FoundryTheme.card`.
 - Touch targets 48dp. Text must survive font scale 2.0 (rows grow or wrap, nothing cut off). Every
   icon-only button has a `contentDescription`. Works in light, dark and landscape.
 - When something is changed in one place, change it everywhere it appears.
@@ -77,6 +78,37 @@ name an Apple thing or use Title Case for buttons ("Sign out", "Add developer").
 - Names and sample data are invented, never a real client or person outside Gitwork.
 - Never print, log or commit a token.
 
-## 4. Checking
-Tests: `./gradlew :core:test :mywork:test :app:testDebugUnitTest`. Look at every screen you make:
-`ScreenshotTests` renders composables to PNG on the JVM (light, dark, font scale 2.0).
+## 4. The pieces you have
+Read the file before using one; the signatures are short. Extend a shared piece rather than writing
+a second one, and say so in your report.
+
+- **`ui/Rows.kt`** `GroupRow(title, position, supporting, overline, leading, trailing, onLongClick) { onClick }`
+  (or with its own content), `RowPosition(index, count)`, and for a `LazyColumn`:
+  `header("Today", action = "See all") { }`, `group(items, key = { it.id }) { item, position -> GroupRow(…) }`,
+  `SectionHeader`, `GroupNote`, `PageMargin`.
+- **`ui/States.kt`** `Loadable` (Loading, Ready, Failed), `LoadableContent(state, onRetry) { value -> }`,
+  `LoadingState`, `EmptyState`, `Refreshable({ model.refresh() }) { list }`.
+- **`ui/Pages.kt`** `DetailPage(title, onBack, subtitle, actions, floatingActionButton) { padding -> }`,
+  `FoundrySheet(onDismiss, title) { close -> }`, `FormScreen(title, saveLabel, onDismiss, edited, canSave, onSave)`
+  (`onSave` returns null or what went wrong), `ConfirmDialog`, `MessageDialog`, `FullScreenDialog`, `LocalSnackbar`.
+- **`ui/Fields.kt`** `TextFieldRow`, `SwitchRow`, `ChoiceRow`, `ChoiceMenu`, `ActionMenu(open, onDismiss, listOf(MenuAction(…)))`,
+  `OverflowMenu(actions)`, `DateRow`, `DayPicker`, `TimeRow`.
+- **`ui/Logo.kt`** `ClientMark(name, logoUrl, brandHex, size)`, `ClientTheme(name, logoUrl, brandHex) { }`,
+  `Avatar(name, url, size)`, `AvatarStack(listOf(Face(name, url)))`. Pass URLs through `api.absoluteUrl(…)`.
+- **`ui/MarkdownText.kt`** `MarkdownText(markdown, folds, streaming)`, `inlineMarkdown(text)`.
+- **`shell/`** `TabPage(floatingActionButton) { padding -> }` for a tab's root, `Routes.kt` (every page),
+  `LocalNavigator.current.open(route)`, `.back()`, `.reselected` (scroll to top), `openWeb(context, link)`.
+- **`session/`** `LocalApp.current`: `api`, `me`, `can("permission")`, `sees("module")`, `clientBook`,
+  `bell`, `prefs`. A `ViewModel` is made with `viewModel(key = id) { MyModel(app, id) }`.
+
+Each area owns one package and its `…Entries.kt`, which says which page each route draws. On a wide
+screen a list and its detail sit side by side through the entry's `ListDetailSceneStrategy` metadata.
+
+## 5. Checking
+- Tests: `./gradlew :core:test :mywork:test :app:testDebugUnitTest`.
+- **Look at every screen you make.** Give your area's samples to `samples/Samples.kt`'s `answers` list
+  (its own file in `app/src/debug/…/samples/`, using the people and clients in `World.kt`), then
+  subclass `ScreenshotTest` as `ShellShots` does: `shot("board", BoardRoute(…), Tab.CLIENTS)` writes
+  `app/build/shots/board-light.png`, `-dark` and `-large` (text at 2.0). Open the pictures and fix
+  what looks wrong: clipped or crammed text, a row that repeats itself, empty space, low contrast.
+- `--no-daemon` or a retry gets round a "jar-snapshot.bin (No such file)" error; it isn't your code.

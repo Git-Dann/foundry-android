@@ -21,7 +21,6 @@ import java.time.ZoneId
 
 private inline fun <reified T> decode(json: String): T = FoundryJson.decodeFromString(json)
 private fun body(endpoint: Endpoint<*>): JsonObject = FoundryJson.parseToJsonElement(endpoint.body!!.decodeToString()).jsonObject
-private fun JsonObject.text(key: String): String? = get(key)?.jsonPrimitive?.content
 private fun day(text: String): LocalDate = LocalDate.parse(text)
 
 /** Backstage: what the server sends. */
