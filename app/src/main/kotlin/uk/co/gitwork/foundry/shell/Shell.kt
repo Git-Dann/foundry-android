@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -42,6 +43,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -85,6 +87,7 @@ fun Shell() {
         drawer.close()
         when (request) {
             is AppRequest.Open -> navigator.open(request.link, context)
+            is AppRequest.Page -> navigator.open(request.route, request.tab)
             AppRequest.AskDispatch -> if (app.me?.canUseDispatch == true) navigator.select(Tab.DISPATCH)
             AppRequest.NewToDo -> { navigator.select(Tab.WORK); app.wantsNewToDo = true }
             AppRequest.Search -> { navigator.select(Tab.HOME); app.wantsSearch = true }
@@ -104,7 +107,7 @@ fun Shell() {
 @Composable
 private fun Tabs(navigator: Navigator, content: @Composable () -> Unit) {
     val app = LocalApp.current
-    val type = NavigationSuiteScaffoldDefaults.navigationSuiteType()
+    val type = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
     val isBar = type == NavigationSuiteType.ShortNavigationBarCompact || type == NavigationSuiteType.ShortNavigationBarMedium
     val state = rememberNavigationSuiteScaffoldState()
     val shows = navigator.isAtRoot || !isBar
@@ -167,7 +170,7 @@ private fun Pages(navigator: Navigator) {
     val shown = if (navigator.tab == Tab.HOME) entries.getValue(Tab.HOME)
     else entries.getValue(Tab.HOME).take(1) + entries.getValue(navigator.tab)
 
-    val slide = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+    val slide = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val grow = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     fun move(enter: EnterTransition, exit: ExitTransition): ContentTransform =

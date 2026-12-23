@@ -5,9 +5,10 @@ import android.content.Intent
 import uk.co.gitwork.foundry.MainActivity
 import uk.co.gitwork.foundry.core.model.NotificationRoute
 
-/** Something asked for from outside the app: a notification, a widget or a shortcut. */
+/** Something asked for from outside the pages: a notification, a widget or a shortcut. */
 sealed interface AppRequest {
     data class Open(val link: NotificationRoute) : AppRequest
+    data class Page(val route: Route, val tab: Tab) : AppRequest
     data object AskDispatch : AppRequest
     data object NewToDo : AppRequest
     data object Search : AppRequest
@@ -25,18 +26,14 @@ sealed interface AppRequest {
             else -> null
         }
 
-        fun intent(context: Context, request: AppRequest): Intent = Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .setAction(
-                ACTION + when (request) {
-                    is Open -> "OPEN"
-                    AskDispatch -> "ASK_DISPATCH"
-                    NewToDo -> "NEW_TO_DO"
-                    Search -> "SEARCH"
-                },
-            )
+        fun askDispatch(context: Context) = intent(context, "ASK_DISPATCH")
+        fun newToDo(context: Context) = intent(context, "NEW_TO_DO")
+        fun search(context: Context) = intent(context, "SEARCH")
 
-        fun open(context: Context, path: String): Intent = Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).setAction(ACTION + "OPEN").putExtra(PATH, path)
+        /** Opens a page on Foundry by its address (`/app/portal/…`). */
+        fun open(context: Context, path: String) = intent(context, "OPEN").putExtra(PATH, path)
+
+        private fun intent(context: Context, action: String) =
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).setAction(ACTION + action)
     }
 }

@@ -20,8 +20,8 @@ import uk.co.gitwork.foundry.session.Prefs
 import java.io.File
 
 /** The app's one client, credential and preferences, shared by the screens, the widgets and the checks for news. */
-class FoundryApp : Application(), SingletonImageLoader.Factory {
-    val secrets: SecretStore by lazy { KeystoreSecretStore(this) }
+open class FoundryApp : Application(), SingletonImageLoader.Factory {
+    open val secrets: SecretStore by lazy { KeystoreSecretStore(this) }
     val prefs by lazy { Prefs(this) }
     private val http by lazy { OkHttpClient.Builder().apply { Samples.interceptor?.let(::addInterceptor) }.build() }
     val api by lazy { ApiClient(BASE_URL.toHttpUrl(), CredentialStore(secrets), ResponseCache(File(cacheDir, "responses")), http) }

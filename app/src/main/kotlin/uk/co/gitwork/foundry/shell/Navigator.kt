@@ -66,7 +66,7 @@ class Navigator(selected: MutableState<Tab>, private val stacks: Map<Tab, NavBac
     fun open(route: Route, on: Tab) {
         val moving = on != tab
         tab = on
-        if (current != route) stack(on).add(route)
+        if (route != on.root && current != route) stack(on).add(route)
         movedTab = moving
     }
 

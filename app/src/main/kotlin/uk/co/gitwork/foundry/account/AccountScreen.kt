@@ -92,8 +92,8 @@ fun AccountScreen(onBack: () -> Unit) {
             }
             header("This phone")
             item {
-                SwitchRow("Notifications", notifications.isOn, { notifications.change() }, position = RowPosition(0, 2), supporting = "Only what\u2019s for you. Everything else waits in Foundry.")
-                SwitchRow("Match my wallpaper", useWallpaper, { on -> scope.launch { app.prefs.set(Prefs.WALLPAPER, on) } }, position = RowPosition(1, 2), supporting = "Use your phone\u2019s colours instead of ${app.me?.workspace?.name ?: "Foundry"}\u2019s")
+                SwitchRow("Notifications", notifications.isOn, RowPosition(0, 2), supporting = "Only what\u2019s for you. Everything else waits in Foundry.") { notifications.change() }
+                SwitchRow("Match my wallpaper", useWallpaper, RowPosition(1, 2), supporting = "Use your phone\u2019s colours instead of ${app.me?.workspace?.name ?: "Foundry"}\u2019s") { on -> scope.launch { app.prefs.set(Prefs.WALLPAPER, on) } }
             }
             item { GroupRow("Sign out", Modifier.padding(top = 24.dp)) { signingOut = true } }
             item { GroupNote("Foundry ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.padding(bottom = 24.dp)) }
