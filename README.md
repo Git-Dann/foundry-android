@@ -13,3 +13,6 @@ app/      The app: one package per area
 ```
 
 Needs JDK 21 and the Android SDK (platform 37.1). Build with `./gradlew :app:assembleDebug`.
+
+The bundled fonts (Inter, JetBrains Mono, DM Serif Display) are under the SIL Open Font License; the
+texts are in [`docs/font-licences/`](docs/font-licences/).
