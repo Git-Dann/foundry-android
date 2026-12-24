@@ -55,6 +55,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** The Work tab should open its new to-do, or Home its search, as soon as it's on screen. */
     var wantsNewToDo by mutableStateOf(false)
     var wantsSearch by mutableStateOf(false)
+    /** What Dispatch should open on, when it was asked for from a client or a task. */
+    var dispatchSubject by mutableStateOf<DispatchSubject?>(null)
 
     val user: SignedInUser? get() = (phase as? Phase.SignedIn)?.user
     val name: String get() = me?.displayName ?: user?.displayName.orEmpty()
@@ -136,6 +138,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         pending = null
         wantsNewToDo = false
         wantsSearch = false
+        dispatchSubject = null
         clientBook.clear()
         bell.clear()
         withContext(Dispatchers.IO) {
@@ -152,5 +155,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     private companion object { const val USER_KEY = "session.user.v1" }
 }
+
+data class DispatchSubject(val clientSlug: String, val clientName: String, val taskId: String? = null)
 
 val LocalApp = staticCompositionLocalOf<AppModel> { error("No AppModel") }
