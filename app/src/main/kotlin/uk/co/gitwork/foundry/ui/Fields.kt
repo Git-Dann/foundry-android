@@ -109,6 +109,12 @@ fun <T> ChoiceMenu(open: Boolean, onDismiss: () -> Unit, selected: T?, options: 
                     text = { Text(label(option)) },
                     shapes = MenuDefaults.itemShape(index, options.size),
                     selectedLeadingIcon = { Icon(Icons.Rounded.Check, null) },
+                    // Material's own is the tertiary colour, which beside Foundry's blue is a loud orange.
+                    colors = MenuDefaults.selectableItemColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
                 )
             }
         }

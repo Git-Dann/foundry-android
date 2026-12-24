@@ -2,8 +2,10 @@ package uk.co.gitwork.foundry
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
 import android.view.PixelCopy
+import android.view.WindowManager
 import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Surface
@@ -93,6 +95,12 @@ abstract class ScreenshotTest(private val look: Look) {
         compose.runOnUiThread {
             windows.forEach { window ->
                 val at = IntArray(2).also(window::getLocationOnScreen)
+                // A phone centres a dialog and dims the page behind it. Robolectric puts it in the corner.
+                val isDialog = (window.layoutParams as? WindowManager.LayoutParams)?.type == WindowManager.LayoutParams.TYPE_APPLICATION
+                if (isDialog && window.height < page.height) {
+                    at[1] = (page.height - window.height) / 2
+                    canvas.drawColor(Color.argb(0x52, 0, 0, 0))
+                }
                 val picture = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
                 val request = PixelCopy.Request.Builder.ofWindow(window)
                     .setSourceRect(Rect(0, 0, window.width, window.height)).setDestinationBitmap(picture).build()

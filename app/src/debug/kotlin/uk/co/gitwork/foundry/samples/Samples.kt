@@ -35,7 +35,7 @@ object Samples {
         .joinToString(".") { Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray()) }
 
     /** Each area adds its own answers here. */
-    private val answers: List<SampleAnswer> = listOf(::shellSamples, ::dispatchSamples)
+    private val answers: List<SampleAnswer> = listOf(::shellSamples, ::dispatchSamples, ::documentSamples)
 
     val signIn: (suspend (AppModel) -> Unit)? = { it.signIn(token) }
 
