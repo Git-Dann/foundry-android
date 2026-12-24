@@ -5,6 +5,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import uk.co.gitwork.foundry.core.credential.MobileToken
@@ -34,20 +35,31 @@ object Samples {
     private val token = listOf("""{"alg":"none"}""", """{"sub":"me","iss":"${MobileToken.ISSUER}","aud":"${MobileToken.AUDIENCE}"}""", "sample")
         .joinToString(".") { Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray()) }
 
+    @Volatile private var isOn = false
+
     /** Each area adds its own answers here. */
-    private val answers: List<SampleAnswer> = listOf(::shellSamples)
+    private val answers: List<SampleAnswer> = listOf(::shellSamples, ::workSamples)
 
     val signIn: (suspend (AppModel) -> Unit)? = { it.signIn(token) }
 
     val interceptor: Interceptor? = Interceptor { chain ->
         val request = chain.request()
-        if (request.header("Authorization") != "Bearer $token") return@Interceptor chain.proceed(request)
+        // Pictures are given the token further down the chain, so they arrive here without one.
+        val auth = request.header("Authorization")
+        if (auth != null) isOn = auth == "Bearer $token"
+        val isPicture = auth == null && request.method == "GET" && "/attachments/" in request.url.encodedPath
+        if (!isOn || (auth == null && !isPicture)) return@Interceptor chain.proceed(request)
         val sample = read(request)
         val answer = answers.firstNotNullOfOrNull { it(sample) } ?: if (sample.method == "GET") null else "{}"
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
             .code(if (answer == null) 404 else 200).message("Sample")
-            .body((answer ?: """{"error":"No sample for ${sample.path}"}""").toResponseBody("application/json".toMediaType())).build()
+            .body(body(answer ?: """{"error":"No sample for ${sample.path}"}""")).build()
     }
+
+    /** An answer that's a "data:" address is a picture, sent as its bytes. */
+    private fun body(answer: String): ResponseBody =
+        if (!answer.startsWith("data:")) answer.toResponseBody("application/json".toMediaType())
+        else Base64.getDecoder().decode(answer.substringAfter(",")).toResponseBody("image/png".toMediaType())
 
     private fun read(request: Request) = SampleRequest(
         request.method, request.url.encodedPath.trim('/'),
