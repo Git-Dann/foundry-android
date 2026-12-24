@@ -71,6 +71,7 @@ import uk.co.gitwork.foundry.core.api.ApiError
 import uk.co.gitwork.foundry.core.model.BackstageExpense
 import uk.co.gitwork.foundry.core.model.ReceiptReading
 import uk.co.gitwork.foundry.session.LocalApp
+import uk.co.gitwork.foundry.ui.Files
 import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.FullScreenDialog
 import uk.co.gitwork.foundry.ui.GroupRow
@@ -78,7 +79,6 @@ import uk.co.gitwork.foundry.ui.MessageDialog
 import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.RowPosition
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.IOException
 
 /** The two ways to a receipt: Google's document scanner, or a photo already on the phone. Neither needs a permission. */
@@ -207,10 +207,7 @@ private fun FullReceipt(picture: Any, expense: BackstageExpense, onDismiss: () -
                     IconButton({
                         scope.launch {
                             try {
-                                val file = withContext(Dispatchers.IO) {
-                                    val bytes = api.download(expense.receiptPath).data
-                                    File(File(context.cacheDir, "shared").apply { mkdirs() }, "receipt.jpg").apply { writeBytes(bytes) }
-                                }
+                                val file = Files.save(context, api.download(expense.receiptPath).data, "Receipt", "jpg")
                                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
                                 val send = Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 context.startActivity(Intent.createChooser(send, null))
