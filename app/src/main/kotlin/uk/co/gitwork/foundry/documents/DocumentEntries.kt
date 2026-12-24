@@ -17,7 +17,7 @@ private const val SCENE = "documents"
 
 /** The pages this area draws. On a wide screen the list and a document sit side by side. */
 fun EntryProviderScope<NavKey>.documentEntries() {
-    entry<DocumentsRoute>(metadata = ListDetailSceneStrategy.listPane(SCENE) { EmptyState("Pick a document") }) { DocumentsScreen() }
+    entry<DocumentsRoute>(metadata = ListDetailSceneStrategy.listPane(SCENE) { EmptyState("Choose a document") }) { DocumentsScreen() }
     entry<DocumentRoute>(metadata = ListDetailSceneStrategy.detailPane(SCENE)) { DocumentScreen(it.id, it.title) }
     entry<DocumentVersionsRoute>(metadata = ListDetailSceneStrategy.detailPane(SCENE)) { DocumentVersionsScreen(it.id) }
     entry<DocumentVisitsRoute>(metadata = ListDetailSceneStrategy.detailPane(SCENE)) { DocumentVisitsScreen(it.id) }

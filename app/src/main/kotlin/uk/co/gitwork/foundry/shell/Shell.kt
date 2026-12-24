@@ -11,6 +11,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -60,6 +61,7 @@ import uk.co.gitwork.foundry.home.homeEntries
 import uk.co.gitwork.foundry.pulse.pulseEntries
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.session.SignedInExtras
+import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.wiki.wikiEntries
 import uk.co.gitwork.foundry.work.workEntries
 
@@ -184,7 +186,8 @@ private fun Pages(navigator: Navigator) {
         CompositionLocalProvider(LocalSharedTransition provides this) {
             NavDisplay(
                 entries = shown,
-                modifier = Modifier.fillMaxSize(),
+                // The page colour runs between two panes, and behind one that has nothing in it yet.
+                modifier = Modifier.fillMaxSize().background(FoundryTheme.page),
                 sceneStrategies = listOf(rememberListDetailSceneStrategy()),
                 sharedTransitionScope = this,
                 transitionSpec = { move(slideInHorizontally(slide) { it }, slideOutHorizontally(slide) { -it / 4 }) },

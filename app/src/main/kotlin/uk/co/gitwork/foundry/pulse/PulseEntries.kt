@@ -18,7 +18,7 @@ private const val SCENE = "pulse"
 
 /** The pages this area draws. On a wide screen the scans and a report sit side by side. */
 fun EntryProviderScope<NavKey>.pulseEntries() {
-    entry<PulseRoute>(metadata = ListDetailSceneStrategy.listPane(SCENE) { EmptyState("Pick a scan") }) { PulseScreen() }
+    entry<PulseRoute>(metadata = ListDetailSceneStrategy.listPane(SCENE) { EmptyState("Choose a scan") }) { PulseScreen() }
     entry<PulseReportRoute>(metadata = ListDetailSceneStrategy.detailPane(SCENE)) { ReportScreen(it.scanId) }
     entry<PulseAreasRoute>(metadata = ListDetailSceneStrategy.detailPane(SCENE)) { AreasScreen(it.scanId) }
     entry<PulseChecksRoute>(metadata = ListDetailSceneStrategy.detailPane(SCENE)) { ChecksScreen(it.scanId, it.list) }

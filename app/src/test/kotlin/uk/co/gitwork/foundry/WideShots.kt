@@ -1,0 +1,34 @@
+package uk.co.gitwork.foundry
+
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import org.junit.Test
+import org.robolectric.annotation.Config
+import uk.co.gitwork.foundry.shell.BackstageArea
+import uk.co.gitwork.foundry.shell.BackstageRoute
+import uk.co.gitwork.foundry.shell.CalendarRoute
+import uk.co.gitwork.foundry.shell.DispatchRoute
+import uk.co.gitwork.foundry.shell.DocumentsRoute
+import uk.co.gitwork.foundry.shell.HomeRoute
+import uk.co.gitwork.foundry.shell.PeopleRoute
+import uk.co.gitwork.foundry.shell.PulseRoute
+import uk.co.gitwork.foundry.shell.Route
+import uk.co.gitwork.foundry.shell.Tab
+
+/** An unfolded phone or a tablet, on every page a phone fills edge to edge. */
+@Config(application = TestApp::class, qualifiers = "w1000dp-h800dp-xhdpi")
+class WideShots(look: Look) : ScreenshotTest(look) {
+    private fun wide(name: String, route: Route, tab: Tab = Tab.HOME, open: String? = null) = shot("wide-$name", route, tab) {
+        open?.let { compose.onAllNodes(hasText(it)).onFirst().performClick() }
+    }
+
+    @Test fun home() = wide("home", HomeRoute)
+    @Test fun dispatch() = wide("dispatch", DispatchRoute, Tab.DISPATCH)
+    @Test fun backstage() = wide("backstage", BackstageRoute())
+    @Test fun calendar() = wide("team-calendar", BackstageRoute(BackstageArea.CALENDAR))
+    @Test fun agenda() = wide("agenda", CalendarRoute)
+    @Test fun people() = wide("people", PeopleRoute)
+    @Test fun documents() = wide("documents", DocumentsRoute, open = "Booking app proposal")
+    @Test fun pulse() = wide("pulse", PulseRoute, open = "Harbour Health")
+}
