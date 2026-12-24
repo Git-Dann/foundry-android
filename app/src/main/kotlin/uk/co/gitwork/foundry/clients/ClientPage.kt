@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import uk.co.gitwork.foundry.dispatch.askDispatch
 import uk.co.gitwork.foundry.core.model.ClientFact
 import uk.co.gitwork.foundry.core.model.ClientSummary
 import uk.co.gitwork.foundry.core.model.canManageClients
@@ -166,7 +167,7 @@ private fun Page(model: ClientModel, client: ClientSummary, logo: String?, onBac
             LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = padding.calculateBottomPadding() + 32.dp)) {
                 if (isKnown) item("hero") {
                     Hero(client, logo, model.detail?.client?.city, model.detail?.client?.createdAt?.localDay()?.year, onNameEnds = { nameEnds = it }) {
-                        app.askDispatch(client, navigator)
+                        app.askDispatch(navigator, client.slug, client.name)
                     }
                 }
                 when {

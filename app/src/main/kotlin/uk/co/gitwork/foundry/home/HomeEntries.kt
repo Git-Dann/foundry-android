@@ -26,6 +26,7 @@ import uk.co.gitwork.foundry.shell.OverdueRoute
 import uk.co.gitwork.foundry.shell.PeopleRoute
 import uk.co.gitwork.foundry.shell.PersonRoute
 import uk.co.gitwork.foundry.shell.StandupsRoute
+import uk.co.gitwork.foundry.ui.EmptyState
 
 /** The pages this area draws. A list and what it opens sit side by side on a wide screen. */
 fun EntryProviderScope<NavKey>.homeEntries() {
@@ -36,9 +37,9 @@ fun EntryProviderScope<NavKey>.homeEntries() {
     entry<StandupsRoute> { StandupsScreen() }
     entry<CalendarRoute> { AgendaScreen() }
     entry<NotificationsRoute> { NotificationsScreen() }
-    entry<MessagesRoute>(metadata = listPane("messages")) { MessagesScreen() }
+    entry<MessagesRoute>(metadata = listPane("messages") { EmptyState("Choose a message") }) { MessagesScreen() }
     entry<MessageRoute>(metadata = detailPane("messages")) { MessageScreen(it.id) }
-    entry<PeopleRoute>(metadata = listPane("people")) { PeopleScreen() }
+    entry<PeopleRoute>(metadata = listPane("people") { EmptyState("Choose a person") }) { PeopleScreen() }
     entry<PersonRoute>(metadata = detailPane("people")) { PersonScreen(it.recordId) }
     entry<MonitorsRoute> { MonitorsScreen() }
     entry<AccountRoute> { AccountScreen(LocalNavigator.current::back) }

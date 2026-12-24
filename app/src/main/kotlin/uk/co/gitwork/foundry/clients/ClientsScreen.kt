@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import uk.co.gitwork.foundry.dispatch.askDispatch
 import uk.co.gitwork.foundry.core.model.ClientSummary
 import uk.co.gitwork.foundry.core.model.DeletedClient
 import uk.co.gitwork.foundry.core.model.canManageClients
@@ -196,7 +197,7 @@ internal fun ClientCard(client: ClientSummary, modifier: Modifier = Modifier) {
                 }
             }
             ActionMenu(menu, { menu = false }, buildList {
-                if (app.me?.canUseDispatch == true) add(MenuAction("Ask Dispatch") { app.askDispatch(client, navigator) })
+                if (app.me?.canUseDispatch == true) add(MenuAction("Ask Dispatch") { app.askDispatch(navigator, client.slug, client.name) })
                 add(MenuAction("Open wiki") { navigator.open(WikiRoute(client.slug, name = client.name)) })
                 add(MenuAction("Open board") { navigator.open(BoardRoute(client.slug, client.name)) })
                 add(MenuAction("Share link") { app.shareClient(client, context) })

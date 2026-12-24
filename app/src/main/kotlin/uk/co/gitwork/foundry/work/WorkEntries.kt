@@ -17,7 +17,7 @@ private const val SIDE_BY_SIDE = "work"
 
 /** The pages this area draws. On a wide screen a task opens beside the Work tab's list. */
 fun EntryProviderScope<NavKey>.workEntries() {
-    entry<WorkRoute>(metadata = ListDetailSceneStrategy.listPane(SIDE_BY_SIDE) { EmptyState("Choose a task", "It opens here.") }) { WorkPage() }
+    entry<WorkRoute>(metadata = ListDetailSceneStrategy.listPane(SIDE_BY_SIDE) { EmptyState("Choose a task") }) { WorkPage() }
     entry<TaskRoute>(metadata = ListDetailSceneStrategy.detailPane(SIDE_BY_SIDE)) { TaskPage(it) }
     entry<ToDoRoute> { ToDoPage(it) }
     entry<BoardRoute> { BoardPage(it) }

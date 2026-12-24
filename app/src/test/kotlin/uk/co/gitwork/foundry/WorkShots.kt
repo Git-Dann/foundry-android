@@ -145,6 +145,10 @@ class WorkShots(private val look: Look) : ScreenshotTest(look) {
         RuntimeEnvironment.setQualifiers("+w1280dp-h800dp-land")
         board("wide")
     }
+    @Test fun workWideStart() {
+        RuntimeEnvironment.setQualifiers("+w1280dp-h800dp-land")
+        work("wide-start")
+    }
     @Test fun workWide() {
         RuntimeEnvironment.setQualifiers("+w1280dp-h800dp-land")
         work("wide") { tab("Assigned"); tap("Checkout fails") }
