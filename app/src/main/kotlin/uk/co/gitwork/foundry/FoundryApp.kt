@@ -19,7 +19,7 @@ import uk.co.gitwork.foundry.session.KeystoreSecretStore
 import uk.co.gitwork.foundry.session.Prefs
 import java.io.File
 
-/** The app's one client, credential and preferences, shared by the screens, the widgets and the checks for news. */
+/** The app's one client, credential and preferences, shared by the screens and the check for news. */
 open class FoundryApp : Application(), SingletonImageLoader.Factory {
     open val secrets: SecretStore by lazy { KeystoreSecretStore(this) }
     val prefs by lazy { Prefs(this) }

@@ -4,7 +4,7 @@ import java.math.BigInteger
 import java.text.Normalizer
 
 /** Matching and ordering names the way a person reads them. */
-internal object TextRules {
+object TextRules {
     private val marks = Regex("\\p{Mn}+")
     private val runs = Regex("[0-9]+|[^0-9]+")
 

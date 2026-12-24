@@ -3,12 +3,17 @@ package uk.co.gitwork.foundry.session
 import android.app.Application
 import android.app.NotificationManager
 import android.webkit.CookieManager
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.SingletonImageLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,10 +52,12 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var me by mutableStateOf<Me?>(null)
         private set
 
+    /** Holds the models that several pages share, and lets go of them at sign-out. */
+    val session = Session()
     val clientBook = ClientBook(api)
     val bell = Bell(api)
 
-    /** Asked for from a notification, a widget or a shortcut, and not yet opened. */
+    /** Asked for from a notification or a shortcut, and not yet opened. */
     var pending by mutableStateOf<AppRequest?>(null)
     /** The Work tab should open its new to-do, or Home its search, as soon as it's on screen. */
     var wantsNewToDo by mutableStateOf(false)
@@ -138,6 +145,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         wantsSearch = false
         clientBook.clear()
         bell.clear()
+        session.viewModelStore.clear()
         withContext(Dispatchers.IO) {
             api.credentials.clear()
             app.secrets.remove(USER_KEY)
@@ -145,12 +153,23 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             prefs.forgetPerson()
         }
         SingletonImageLoader.get(app).run { memoryCache?.clear(); diskCache?.clear() }
+        SignedInExtras.clear(app)
         app.getSystemService(NotificationManager::class.java).cancelAll()
         CookieManager.getInstance().removeAllCookies(null)
-        SignedInExtras.clear(app)
     }
 
     private companion object { const val USER_KEY = "session.user.v1" }
+}
+
+class Session : ViewModelStoreOwner {
+    override val viewModelStore = ViewModelStore()
+}
+
+/** One model for every page that asks, until sign-out: Home and the lists behind its figures show the same thing. */
+@Composable
+inline fun <reified T : ViewModel> sessionModel(crossinline make: (AppModel) -> T): T {
+    val app = LocalApp.current
+    return viewModel(app.session, key = "${app.user?.id}:${T::class.java.name}") { make(app) }
 }
 
 val LocalApp = staticCompositionLocalOf<AppModel> { error("No AppModel") }

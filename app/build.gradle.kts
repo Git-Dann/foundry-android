@@ -92,8 +92,6 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.adaptive.navigation3)
-    implementation(libs.androidx.glance.appwidget)
-    implementation(libs.androidx.glance.material3)
     implementation(libs.google.material)
     implementation(libs.google.zxing)
     implementation(libs.work.runtime)

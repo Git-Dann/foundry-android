@@ -1,15 +1,17 @@
 package uk.co.gitwork.foundry
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.view.PixelCopy
+import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -32,7 +34,10 @@ import uk.co.gitwork.foundry.ui.FoundryTheme
 import java.io.File
 
 /** The Keystore belongs to a phone, so tests keep the token in memory. */
-class TestApp : FoundryApp() {
+class TestApp : FoundryApp(), Configuration.Provider {
+    // The library starts itself through a provider that tests don't run.
+    override val workManagerConfiguration get() = Configuration.Builder().build()
+
     override val secrets: SecretStore = InMemorySecretStore()
 }
 
@@ -83,12 +88,23 @@ abstract class ScreenshotTest(private val look: Look) {
     /** Lets the sample answers come back and the motion finish. */
     fun settle() = repeat(12) { Thread.sleep(25); compose.waitForIdle() }
 
-    /** Saves the topmost window, so a dialog or a sheet is photographed rather than what's under it. */
+    /** Saves the screen as you'd see it: every window in turn, so a sheet or a menu sits over its page. */
     fun save(name: String) {
-        val roots = compose.onAllNodes(isRoot())
-        val image = roots[roots.fetchSemanticsNodes().lastIndex].captureToImage().asAndroidBitmap()
+        compose.waitForIdle()
+        val windows = WindowInspector.getGlobalWindowViews().filter { it.width > 0 && it.isShown }
+        val page = Bitmap.createBitmap(windows.first().width, windows.first().height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(page)
+        compose.runOnUiThread {
+            windows.forEach { window ->
+                val at = IntArray(2).also(window::getLocationOnScreen)
+                val picture = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
+                val request = PixelCopy.Request.Builder.ofWindow(window)
+                    .setSourceRect(Rect(0, 0, window.width, window.height)).setDestinationBitmap(picture).build()
+                PixelCopy.request(request, Runnable::run) { canvas.drawBitmap(picture, at[0].toFloat(), at[1].toFloat(), null) }
+            }
+        }
         // Small enough to look at, large enough to read.
-        val small = Bitmap.createScaledBitmap(image, image.width * 1100 / image.height, 1100, true)
+        val small = Bitmap.createScaledBitmap(page, page.width * 1100 / page.height, 1100, true)
         val file = File("build/shots/$name-${look.name.lowercase()}.png").apply { parentFile!!.mkdirs() }
         file.outputStream().use { small.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }

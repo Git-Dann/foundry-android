@@ -1,0 +1,67 @@
+package uk.co.gitwork.foundry.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+/** What a swipe across a row does. The same thing is always in the row's long-press menu too. */
+class SwipeAction(val label: String, val icon: ImageVector, val run: () -> Unit)
+
+/**
+ * A row you can swipe, as Gmail's are: [start] by swiping right, [end] by swiping left. The row comes
+ * back to where it was; if the action takes it off the list, the list closes up behind it.
+ */
+@Composable
+fun SwipeRow(position: RowPosition, start: SwipeAction? = null, end: SwipeAction? = null, modifier: Modifier = Modifier, row: @Composable () -> Unit) {
+    if (start == null && end == null) return row()
+    val state = rememberSwipeToDismissBoxState()
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val armed = state.targetValue != SwipeToDismissBoxValue.Settled
+    LaunchedEffect(armed) { if (armed) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
+    SwipeToDismissBox(
+        state,
+        modifier = modifier,
+        enableDismissFromStartToEnd = start != null,
+        enableDismissFromEndToStart = end != null,
+        onDismiss = { side ->
+            (if (side == SwipeToDismissBoxValue.StartToEnd) start else end)?.run?.invoke()
+            scope.launch { state.reset() }
+        },
+        backgroundContent = {
+            val fromStart = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            val action = if (fromStart) start else end
+            if (action != null && state.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                val colours = MaterialTheme.colorScheme
+                Row(
+                    Modifier.fillMaxSize()
+                        .padding(start = PageMargin, end = PageMargin, top = if (position.index > 0) ListItemDefaults.SegmentedGap else 0.dp)
+                        .clip(position.shapes.shape)
+                        .background(if (armed) colours.primary else colours.surfaceContainerHighest)
+                        .padding(horizontal = 24.dp),
+                    if (fromStart) Arrangement.Start else Arrangement.End, Alignment.CenterVertically,
+                ) { Icon(action.icon, action.label, tint = if (armed) colours.onPrimary else colours.onSurfaceVariant) }
+            }
+        },
+    ) { Row(Modifier.fillMaxWidth()) { row() } }
+}

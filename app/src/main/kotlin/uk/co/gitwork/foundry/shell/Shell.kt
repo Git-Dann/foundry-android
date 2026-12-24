@@ -59,6 +59,7 @@ import uk.co.gitwork.foundry.documents.documentEntries
 import uk.co.gitwork.foundry.home.homeEntries
 import uk.co.gitwork.foundry.pulse.pulseEntries
 import uk.co.gitwork.foundry.session.LocalApp
+import uk.co.gitwork.foundry.session.SignedInExtras
 import uk.co.gitwork.foundry.wiki.wikiEntries
 import uk.co.gitwork.foundry.work.workEntries
 
@@ -81,6 +82,8 @@ fun Shell() {
         val refreshing = scope.launch { app.refresh(); app.bell.refreshCounts() }
         onPauseOrDispose { refreshing.cancel() }
     }
+    val canUseDispatch = app.me?.canUseDispatch == true
+    LaunchedEffect(canUseDispatch) { SignedInExtras.start(context.applicationContext, canUseDispatch) }
     LaunchedEffect(app.pending) {
         val request = app.pending ?: return@LaunchedEffect
         // Clearing it restarts this effect, so nothing here may wait.
@@ -89,7 +92,7 @@ fun Shell() {
         when (request) {
             is AppRequest.Open -> navigator.open(request.link, context)
             is AppRequest.Page -> navigator.open(request.route, request.tab)
-            AppRequest.AskDispatch -> if (app.me?.canUseDispatch == true) navigator.select(Tab.DISPATCH)
+            AppRequest.AskDispatch -> if (canUseDispatch) navigator.select(Tab.DISPATCH)
             AppRequest.NewToDo -> { navigator.select(Tab.WORK); app.wantsNewToDo = true }
             AppRequest.Search -> { navigator.select(Tab.HOME); app.wantsSearch = true }
         }

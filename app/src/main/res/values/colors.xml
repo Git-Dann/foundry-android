@@ -3,4 +3,6 @@
     <color name="dot">#4F46E5</color>
     <color name="splash">#FAFAF9</color>
     <color name="launcher_background">#FFFFFF</color>
+    <color name="shortcut_background">#DDE1FF</color>
+    <color name="shortcut_icon">#0035B3</color>
 </resources>
