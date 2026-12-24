@@ -1,7 +1,5 @@
 package uk.co.gitwork.foundry.work.todos
 
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -9,7 +7,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -20,7 +17,7 @@ import uk.co.gitwork.foundry.core.model.ClientTask
 import uk.co.gitwork.foundry.core.model.TaskStatus
 import uk.co.gitwork.foundry.mywork.MyWorkStore
 import uk.co.gitwork.foundry.session.AppModel
-import uk.co.gitwork.foundry.session.LocalApp
+import uk.co.gitwork.foundry.session.sessionModel
 import uk.co.gitwork.foundry.work.tasks.TaskNews
 
 /**
@@ -64,7 +61,4 @@ class WorkModel(private val app: AppModel) : ViewModel() {
 
 /** The one [WorkModel], whichever page asks. */
 @Composable
-fun rememberWork(): WorkModel {
-    val app = LocalApp.current
-    return viewModel(LocalActivity.current as ComponentActivity, key = "work") { WorkModel(app) }
-}
+fun rememberWork(): WorkModel = sessionModel { WorkModel(it) }

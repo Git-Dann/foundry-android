@@ -41,8 +41,9 @@ interface Route : NavKey
 /** A client's wiki, at a section when a link names one ("board", "intake"). */
 @Serializable data class WikiRoute(val slug: String, val section: String? = null, val name: String = "") : Route
 
-// Backstage. [BackstageRoute.area] opens it at "leave", "expenses", "calendar" or "approvals".
-@Serializable data class BackstageRoute(val area: String? = null) : Route
+// Backstage: its own page, or one of the pages inside it.
+@Serializable data class BackstageRoute(val area: BackstageArea? = null) : Route
+@Serializable enum class BackstageArea { LEAVE, TEAM_LEAVE, EXPENSES, TEAM_EXPENSES, CALENDAR, COMING_UP, ALLOWANCES }
 
 // Documents and Pulse
 @Serializable data object DocumentsRoute : Route

@@ -30,8 +30,8 @@ import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.MenuAction
 import uk.co.gitwork.foundry.ui.RowPosition
-import uk.co.gitwork.foundry.work.SwipeAction
-import uk.co.gitwork.foundry.work.SwipeRow
+import uk.co.gitwork.foundry.ui.SwipeAction
+import uk.co.gitwork.foundry.ui.SwipeRow
 import java.time.LocalDate
 
 val ClientTask.dueOn: LocalDate? get() = dueDay?.let { runCatching { LocalDate.parse(it) }.getOrNull() }

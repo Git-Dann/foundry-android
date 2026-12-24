@@ -5,7 +5,7 @@ import android.content.Intent
 import uk.co.gitwork.foundry.MainActivity
 import uk.co.gitwork.foundry.core.model.NotificationRoute
 
-/** Something asked for from outside the pages: a notification, a widget or a shortcut. */
+/** Something asked for from outside the pages: a notification or a shortcut. */
 sealed interface AppRequest {
     data class Open(val link: NotificationRoute) : AppRequest
     data class Page(val route: Route, val tab: Tab) : AppRequest

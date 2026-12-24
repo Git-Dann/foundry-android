@@ -1,13 +1,16 @@
 package uk.co.gitwork.foundry.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -20,12 +23,14 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
@@ -36,6 +41,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,11 +51,25 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
+import uk.co.gitwork.foundry.core.api.ApiError
+
+/** Something Foundry refused, said once at the foot of the screen. */
+@Composable
+fun ErrorSnackbar(error: ApiError?, onShown: () -> Unit) {
+    val snackbar = LocalSnackbar.current
+    LaunchedEffect(error) {
+        if (error == null) return@LaunchedEffect
+        // Showing it takes seconds; clearing the error first would cancel this.
+        snackbar.showSnackbar(error.message)
+        onShown()
+    }
+}
 
 /** Short messages at the foot of the screen, with Undo where it makes sense. One host for the app. */
 val LocalSnackbar = staticCompositionLocalOf { SnackbarHostState() }
@@ -116,6 +136,30 @@ fun FoundrySheet(onDismiss: () -> Unit, title: String? = null, content: @Composa
     }
 }
 
+/** The choice at the foot of a sheet: the main action, and the other one beside it when there is one. */
+@Composable
+fun SheetButtons(
+    primary: String,
+    onPrimary: () -> Unit,
+    secondary: String? = null,
+    secondaryIsDestructive: Boolean = false,
+    enabled: Boolean = true,
+    onSecondary: () -> Unit = {},
+) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = PageMargin + 8.dp).padding(top = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        if (secondary != null) {
+            OutlinedButton(
+                onSecondary, Modifier.weight(1f).heightIn(min = 56.dp), enabled = enabled,
+                colors = if (secondaryIsDestructive) ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.outlinedButtonColors(),
+            ) { Text(secondary, textAlign = TextAlign.Center) }
+        }
+        Button(onPrimary, Modifier.weight(1f).heightIn(min = 56.dp), enabled = enabled) { Text(primary, textAlign = TextAlign.Center) }
+    }
+}
+
+/** Asked before a form is sent, when sending reaches other people. */
+class FormQuestion(val title: String, val text: String, val confirm: String)
+
 /**
  * A form over the whole screen, as Google Calendar edits an event: ✕, a title and one button.
  * [edited] asks before throwing changes away. [onSave] returns null when it worked, or what to say.
@@ -128,13 +172,22 @@ fun FormScreen(
     edited: Boolean,
     canSave: Boolean,
     onSave: suspend () -> String?,
+    question: FormQuestion? = null,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var saving by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     var discarding by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val save: () -> Unit = {
+        saving = true
+        scope.launch {
+            failure = try { onSave() } finally { saving = false }
+            if (failure == null) onDismiss()
+        }
+    }
     val close = { if (edited && !saving) discarding = true else if (!saving) onDismiss() }
 
     FullScreenDialog(close) {
@@ -147,13 +200,7 @@ fun FormScreen(
                     actions = {
                         actions()
                         Button(
-                            onClick = {
-                                saving = true
-                                scope.launch {
-                                    failure = try { onSave() } finally { saving = false }
-                                    if (failure == null) onDismiss()
-                                }
-                            },
+                            onClick = { if (question == null) save() else asking = true },
                             enabled = canSave && !saving,
                             modifier = Modifier.padding(horizontal = 8.dp),
                         ) { if (saving) LoadingIndicator(Modifier.size(24.dp)) else Text(saveLabel) }
@@ -169,6 +216,9 @@ fun FormScreen(
     }
     if (discarding) {
         ConfirmDialog("Discard your changes?", confirm = "Discard", dismiss = "Keep editing", onDismiss = { discarding = false }) { discarding = false; onDismiss() }
+    }
+    if (asking && question != null) {
+        ConfirmDialog(question.title, question.text, question.confirm, destructive = false, onDismiss = { asking = false }) { asking = false; save() }
     }
     failure?.let { MessageDialog("Couldn\u2019t save", it) { failure = null } }
 }

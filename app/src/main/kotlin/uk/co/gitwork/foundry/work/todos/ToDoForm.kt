@@ -25,11 +25,10 @@ import uk.co.gitwork.foundry.mywork.MyWorkPatch
 import uk.co.gitwork.foundry.mywork.MyWorkRepeat
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.ui.ChoiceRow
-import uk.co.gitwork.foundry.ui.ClientMark
+import uk.co.gitwork.foundry.ui.ClientPickerSheet
 import uk.co.gitwork.foundry.ui.ConfirmDialog
 import uk.co.gitwork.foundry.ui.DateRow
 import uk.co.gitwork.foundry.ui.FormScreen
-import uk.co.gitwork.foundry.ui.FoundrySheet
 import uk.co.gitwork.foundry.ui.GroupNote
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.LocalSnackbar
@@ -110,22 +109,22 @@ private fun MoveToClient(item: MyWorkItem, work: WorkModel, onDismiss: () -> Uni
     val scope = rememberCoroutineScope()
     var chosen by remember { mutableStateOf<TaskClientRef?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
-    FoundrySheet(onDismiss, "Whose board?") {
-        val clients = app.clientBook.menu
-        clients.forEachIndexed { index, client ->
-            GroupRow(client.name, position = RowPosition(index, clients.size), leading = { ClientMark(client.name, app.api.absoluteUrl(client.logoUrl), client.brandColour) }) {
-                chosen = TaskClientRef(client.id, client.name, client.slug)
-            }
+    var picking by remember { mutableStateOf(true) }
+    if (picking) {
+        ClientPickerSheet("Whose board?", selected = null, onDismiss = { picking = false; if (chosen == null) onDismiss() }) {
+            chosen = TaskClientRef(it.id, it.name, it.slug)
         }
     }
-    chosen?.let { client ->
+    // Gone as soon as it's confirmed: a second tap would make a second task.
+    var isMoving by remember { mutableStateOf(false) }
+    chosen?.takeUnless { isMoving }?.let { client ->
         ConfirmDialog(
-            "Move this to ${client.name}\u2019s board?", "The team will see it, with its notes. It leaves your own list.", "Move", destructive = false, onDismiss = { chosen = null },
+            "Move this to ${client.name}\u2019s board?", "The team will see it, with its notes. It leaves your own list.", "Move", destructive = false, onDismiss = onDismiss,
         ) {
-            chosen = null
             val me = app.user?.let { TaskUserRef(it.id, app.name, app.me?.avatarUrl) } ?: return@ConfirmDialog
+            isMoving = true
             scope.launch { failure = work.store?.makeClientTask(item, client, me); if (failure == null) onMoved() }
         }
     }
-    failure?.let { MessageDialog("Couldn\u2019t move it", it) { failure = null } }
+    failure?.let { MessageDialog("Couldn\u2019t move it", it, onDismiss) }
 }

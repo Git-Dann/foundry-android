@@ -1,0 +1,131 @@
+package uk.co.gitwork.foundry.home
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Snooze
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import uk.co.gitwork.foundry.core.model.ExpenseClaim
+import uk.co.gitwork.foundry.core.model.LeaveRequest
+import uk.co.gitwork.foundry.core.model.NeedsYouAction
+import uk.co.gitwork.foundry.core.model.NeedsYouHold
+import uk.co.gitwork.foundry.core.model.NeedsYouItem
+import uk.co.gitwork.foundry.core.model.NeedsYouUpdate
+import uk.co.gitwork.foundry.core.text.Dates
+import uk.co.gitwork.foundry.shell.LocalNavigator
+import uk.co.gitwork.foundry.shell.openWeb
+import uk.co.gitwork.foundry.ui.ChoiceRow
+import uk.co.gitwork.foundry.ui.ConfirmDialog
+import uk.co.gitwork.foundry.ui.Facts
+import uk.co.gitwork.foundry.ui.FoundrySheet
+import uk.co.gitwork.foundry.ui.GroupRow
+import uk.co.gitwork.foundry.ui.PageMargin
+import uk.co.gitwork.foundry.ui.RowPosition
+import uk.co.gitwork.foundry.ui.SheetButtons
+import uk.co.gitwork.foundry.ui.SwitchRow
+import uk.co.gitwork.foundry.ui.TextFieldRow
+
+/** What a row on Home opens. */
+sealed interface HomeSheet {
+    data class Item(val item: NeedsYouItem) : HomeSheet
+    data class Leave(val request: LeaveRequest) : HomeSheet
+    data class Expense(val claim: ExpenseClaim) : HomeSheet
+    data object Standup : HomeSheet
+}
+
+@Composable
+fun HomeSheetContent(sheet: HomeSheet, model: HomeModel, onDismiss: () -> Unit) {
+    when (sheet) {
+        is HomeSheet.Item -> NeedsYouSheet(sheet.item, model, onDismiss)
+        is HomeSheet.Leave -> LeaveSheet(sheet.request, model, onDismiss)
+        is HomeSheet.Expense -> ExpenseSheet(sheet.claim, model, onDismiss)
+        HomeSheet.Standup -> model.myDay.valueOrNull?.let { StandupForm(it, model, onDismiss) }
+    }
+}
+
+private val statuses = listOf("investigating", "identified", "monitoring", "resolved")
+
+/** The item in full: why it's here, what you can do about it and the way to it. */
+@Composable
+private fun NeedsYouSheet(item: NeedsYouItem, model: HomeModel, onDismiss: () -> Unit) = FoundrySheet(onDismiss, item.title) { close ->
+    val context = LocalContext.current
+    val navigator = LocalNavigator.current
+    val post = item.actions.firstOrNull { it is NeedsYouAction.PostUpdate }
+    val quick = item.actions.filter { it.runsInOneTap }
+    var status by remember { mutableStateOf(statuses.first()) }
+    var message by remember { mutableStateOf("") }
+    var isPublic by remember { mutableStateOf(false) }
+    var snoozing by remember { mutableStateOf(false) }
+    // Taking an incident on comes first; the words for an update are asked for only when you choose to post one.
+    var posting by remember { mutableStateOf(post != null && quick.isEmpty()) }
+
+    Column(Modifier.padding(horizontal = PageMargin + 8.dp).padding(bottom = 16.dp)) {
+        val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+        Text(listOfNotNull(item.sourceName, item.clientName, item.since?.let { Dates.ago(it) }).joinToString(" \u00B7 "), color = quiet, style = MaterialTheme.typography.bodyMedium)
+        if (item.detail.isNotEmpty()) Text(item.detail, Modifier.padding(top = 12.dp))
+        if (item.why.isNotEmpty()) Text(item.why, Modifier.padding(top = 8.dp), color = quiet)
+    }
+    if (posting && post != null) {
+        ChoiceRow("Status", status, statuses, { it.replaceFirstChar(Char::uppercase) }, RowPosition(0, 2)) { status = it }
+        SwitchRow("Show on the status page", isPublic, RowPosition(1, 2)) { isPublic = it }
+        TextFieldRow("What\u2019s happening", message, { message = it }, singleLine = false, minLines = 2)
+        SheetButtons("Post update", { model.run(post, item, NeedsYouUpdate(status, message.trim(), isPublic)); close() }, enabled = message.isNotBlank())
+    } else if (quick.isNotEmpty()) {
+        val other = quick.getOrNull(1) ?: post
+        SheetButtons(quick[0].title, { model.run(quick[0], item); close() }, other?.title, secondaryIsDestructive = other?.isDismissal == true) {
+            if (other == null || other == post) posting = true else { model.run(other, item); close() }
+        }
+    }
+
+    class Way(val title: String, val icon: ImageVector?, val run: () -> Unit)
+    val route = item.nativeRoute
+    val ways = buildList {
+        if (route != null) add(Way(item.action, null) { close(); navigator.open(route, context) })
+        else add(Way("${item.action} on the web", Icons.AutoMirrored.Rounded.OpenInNew) { openWeb(context, item.href) })
+        if (item.canHold && item.isOpen) add(Way("Snooze", Icons.Rounded.Snooze) { snoozing = true })
+        if (item.canHold && !item.isOpen) add(Way("Bring back", Icons.AutoMirrored.Rounded.Undo) { model.hold(item, NeedsYouHold.Clear); close() })
+        if (item.canDismiss && item.isOpen) add(Way("Dismiss", Icons.Rounded.Close) { model.hold(item, NeedsYouHold.Dismiss); close() })
+    }
+    Column(Modifier.padding(top = 20.dp)) {
+        ways.forEachIndexed { index, way ->
+            Box {
+                GroupRow(way.title, position = RowPosition(index, ways.size), trailing = way.icon?.let { { Icon(it, null) } }, onClick = way.run)
+                if (way.title == "Snooze") SnoozeMenu(snoozing, { snoozing = false }) { model.hold(item, it); close() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LeaveSheet(request: LeaveRequest, model: HomeModel, onDismiss: () -> Unit) = FoundrySheet(onDismiss, "${request.user.name}\u2019s leave") { close ->
+    Facts("Type" to request.typeLabel, "Dates" to Dates.range(request.startDate.localDay(), request.endDate.localDay()), "Working days" to request.length, "Reason" to request.reason)
+    var asking by remember { mutableStateOf(false) }
+    SheetButtons("Approve", { model.decide(request, true); close() }, "Decline", secondaryIsDestructive = true) { asking = true }
+    if (asking) ConfirmDialog("Decline ${request.user.name}\u2019s leave?", confirm = "Decline", onDismiss = { asking = false }) { asking = false; model.decide(request, false); close() }
+}
+
+@Composable
+private fun ExpenseSheet(claim: ExpenseClaim, model: HomeModel, onDismiss: () -> Unit) = FoundrySheet(onDismiss, claim.title) { close ->
+    Facts(
+        "Amount" to money(claim.amount, claim.currency), "Claimed by" to claim.user.name, "Date" to Dates.short(claim.occurredOn.localDay()),
+        "Category" to claim.category.lowercase().replaceFirstChar(Char::uppercase), "Receipt" to if (claim.hasReceipt) "Attached" else "None", "Notes" to claim.notes,
+    )
+    var asking by remember { mutableStateOf(false) }
+    SheetButtons("Approve", { model.review(claim, true); close() }, "Reject", secondaryIsDestructive = true) { asking = true }
+    if (asking) ConfirmDialog("Reject this expense?", confirm = "Reject", onDismiss = { asking = false }) { asking = false; model.review(claim, false); close() }
+}

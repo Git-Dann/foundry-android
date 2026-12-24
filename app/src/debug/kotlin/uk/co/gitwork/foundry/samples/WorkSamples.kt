@@ -115,7 +115,7 @@ object WorkSamples {
         request.match("api/board-columns") != null ->
             if (request.query["clientId"] == "c-harbour" && !isEmpty) """[{"id":"col-qa","name":"With the client","stage":"IN_REVIEW"}]""" else "[]"
         request.match("api/backstage/team") != null -> World.people.joinToString(prefix = "[", postfix = "]") { person ->
-            """{"id":"${person.id}","name":${string(person.name)},"avatarUrl":null,"role":"${person.role}",
+            """{"id":"${person.id}","name":${string(person.name)},"avatarUrl":${photo(person)},"role":"${person.role}",
             "assignedClientIds":[${World.clients.filter { person in it.team }.joinToString { "\"${it.id}\"" }}]}"""
         }
         request.match("api/dispatch/draft") != null -> """{"ready":true}"""
@@ -146,7 +146,7 @@ object WorkSamples {
     private fun parse(text: String): JsonElement = Json.parseToJsonElement(text)
     private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
     private val SampleRequest.json: JsonObject get() = parse(body).jsonObject
-    private val World.Person.ref: String get() = """{"id":"$id","name":${string(name)},"avatarUrl":null}"""
+    private val World.Person.ref: String get() = """{"id":"$id","name":${string(name)},"avatarUrl":${photo(this)}}"""
     private val World.Client.ref: String get() = """{"id":"$id","name":${string(name)},"slug":"$slug"}"""
 
     private fun startLists() = listOf("l1" to "Hiring", "l2" to "House").mapIndexed { index, (id, name) -> parse("""{"id":"$id","name":"$name","orderKey":$index}""").jsonObject }

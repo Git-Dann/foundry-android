@@ -1,7 +1,6 @@
 package uk.co.gitwork.foundry.work.tasks
 
 import android.content.Context
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
@@ -81,9 +80,11 @@ import uk.co.gitwork.foundry.core.model.TaskLabel
 import uk.co.gitwork.foundry.core.model.TaskPriority
 import uk.co.gitwork.foundry.core.model.TaskStatus
 import uk.co.gitwork.foundry.core.text.Dates
-import uk.co.gitwork.foundry.foundry
+import uk.co.gitwork.foundry.dispatch.askDispatch
 import uk.co.gitwork.foundry.session.LocalApp
+import uk.co.gitwork.foundry.session.AppModel
 import uk.co.gitwork.foundry.shell.LocalNavigator
+import uk.co.gitwork.foundry.shell.Navigator
 import uk.co.gitwork.foundry.shell.TaskRoute
 import uk.co.gitwork.foundry.shell.openWeb
 import uk.co.gitwork.foundry.ui.ActionMenu
@@ -113,6 +114,7 @@ import uk.co.gitwork.foundry.ui.group
 import uk.co.gitwork.foundry.ui.header
 import uk.co.gitwork.foundry.ui.inlineMarkdown
 import uk.co.gitwork.foundry.ui.pageBarColours
+import uk.co.gitwork.foundry.ui.shareText
 import java.time.LocalDate
 
 /** What's open over a task's page. */
@@ -166,7 +168,7 @@ private fun TaskContent(route: TaskRoute, model: TaskModel) {
                 actions = {
                     if (task != null) {
                         IconButton({ over = Over.Form(task) }) { Icon(Icons.Rounded.Edit, "Edit task") }
-                        OverflowMenu(menu(task, model, context) { over = it })
+                        OverflowMenu(menu(task, model, app, navigator, context) { over = it })
                     }
                 },
             )
@@ -200,20 +202,16 @@ private fun ClientLine(route: TaskRoute, model: TaskModel) {
     }
 }
 
-private fun menu(task: ClientTask, model: TaskModel, context: Context, open: (Over) -> Unit): List<MenuAction> = buildList {
+private fun menu(task: ClientTask, model: TaskModel, app: AppModel, navigator: Navigator, context: Context, open: (Over) -> Unit): List<MenuAction> = buildList {
+    if (app.me?.canUseDispatch == true) add(MenuAction("Ask Dispatch") { app.askDispatch(navigator, task.client.slug, task.client.name, task.id) })
     add(if (task.flag == null) MenuAction("Flag for follow-up") { open(Over.Flag) } else MenuAction("Clear flag") { model.unflag() })
     add(if (!task.isBlocked) MenuAction("Mark blocked") { open(Over.Block) } else MenuAction("Clear block") { model.unblock() })
     val address = "/app/portal/${task.client.slug}/tasks?task=${task.id}"
-    add(MenuAction("Share", group = 1) { share(context, task.title, context.foundry.api.absoluteUrl(address).orEmpty()) })
+    add(MenuAction("Share", group = 1) { shareText(context, app.api.absoluteUrl(address).orEmpty(), task.title) })
     add(MenuAction("Open in Foundry", group = 1) { openWeb(context, address) })
     // A subtask lives on its parent's page, so it isn't archived on its own.
     if (task.parentId == null) add(MenuAction(if (task.archivedAt == null) "Archive" else "Restore to board", group = 2) { model.archive() })
     add(MenuAction("Delete", destructive = true, group = 2) { open(Over.Delete) })
-}
-
-private fun share(context: Context, title: String, address: String) {
-    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, address)
-    context.startActivity(Intent.createChooser(send, null))
 }
 
 private fun LazyListScope.task(detail: TaskDetail, model: TaskModel, addPicture: () -> Unit, open: (Over) -> Unit) {
@@ -227,7 +225,7 @@ private fun LazyListScope.task(detail: TaskDetail, model: TaskModel, addPicture:
             }
         }
     }
-    item(key = "facts") { Facts(task) { open(Over.Form(task)) } }
+    item(key = "facts") { TaskFacts(task) { open(Over.Form(task)) } }
     if (!task.description.isNullOrBlank()) {
         header("Description")
         item(key = "description") { Prose(task.description.orEmpty()) }
@@ -318,29 +316,29 @@ private fun BlockedCard(task: ClientTask, model: TaskModel, onEdit: () -> Unit) 
     }
 }
 
-private class Fact(val label: String, val value: String, val isLate: Boolean = false, val opensForm: Boolean = true)
+private class TaskFact(val label: String, val value: String, val isLate: Boolean = false, val opensForm: Boolean = true)
 
-private fun facts(task: ClientTask): List<Fact> = buildList {
+private fun facts(task: ClientTask): List<TaskFact> = buildList {
     val due = task.dueOn
-    add(Fact("Due", due?.let { Dates.day(it) } ?: "No date", isLate = task.isOverdue(LocalDate.now())))
-    TaskPriority.entries.firstOrNull { it.name == task.priority }?.let { add(Fact("Priority", it.label)) }
-    task.release?.let { add(Fact("Release", listOfNotNull(it.number.ifEmpty { null }, it.name).joinToString(" \u00B7 "))) }
+    add(TaskFact("Due", due?.let { Dates.day(it) } ?: "No date", isLate = task.isOverdue(LocalDate.now())))
+    TaskPriority.entries.firstOrNull { it.name == task.priority }?.let { add(TaskFact("Priority", it.label)) }
+    task.release?.let { add(TaskFact("Release", listOfNotNull(it.number.ifEmpty { null }, it.name).joinToString(" \u00B7 "))) }
     val signOff = when (task.clientSignOff) {
         "approved" -> "Approved"
         "go_ahead" -> "Go ahead given"
         "changes_requested" -> "Changes requested"
         else -> null
     }
-    signOff?.let { add(Fact("Client sign-off", it, opensForm = false)) }
-    task.featureBlock?.let { add(Fact("Category", it.name)) }
-    task.productCard?.let { add(Fact("Delivers", it.title, opensForm = false)) }
-    task.estimateHours?.let { add(Fact("Estimate", if (it == 1.0) "1 hour" else "${hours(it)} hours")) }
-    TaskLabel.entries.firstOrNull { it.name == task.label }?.let { add(Fact("Label", it.label)) }
+    signOff?.let { add(TaskFact("Client sign-off", it, opensForm = false)) }
+    task.featureBlock?.let { add(TaskFact("Category", it.name)) }
+    task.productCard?.let { add(TaskFact("Delivers", it.title, opensForm = false)) }
+    task.estimateHours?.let { add(TaskFact("Estimate", if (it == 1.0) "1 hour" else "${hours(it)} hours")) }
+    TaskLabel.entries.firstOrNull { it.name == task.label }?.let { add(TaskFact("Label", it.label)) }
 }
 
 /** The short facts. Tapping one you can change opens the form. */
 @Composable
-private fun Facts(task: ClientTask, onEdit: () -> Unit) {
+private fun TaskFacts(task: ClientTask, onEdit: () -> Unit) {
     val api = LocalApp.current.api
     val facts = facts(task)
     val isLarge = LocalDensity.current.fontScale >= 1.5f

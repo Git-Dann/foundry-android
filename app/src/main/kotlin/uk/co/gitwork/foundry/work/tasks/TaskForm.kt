@@ -40,6 +40,7 @@ import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.ui.Avatar
 import uk.co.gitwork.foundry.ui.AvatarStack
 import uk.co.gitwork.foundry.ui.ChoiceRow
+import uk.co.gitwork.foundry.ui.ClientPickerSheet
 import uk.co.gitwork.foundry.ui.DateRow
 import uk.co.gitwork.foundry.ui.Face
 import uk.co.gitwork.foundry.ui.FormScreen
@@ -167,6 +168,7 @@ fun TaskForm(mode: TaskFormMode, onDismiss: () -> Unit, onSaved: (ClientTask) ->
     val api = app.api
     val state = remember(mode) { TaskFormState(mode) }
     var drafting by remember { mutableStateOf<DispatchDraftField?>(null) }
+    var choosingClient by remember { mutableStateOf(false) }
     var choosingPeople by remember { mutableStateOf(false) }
     val titleFocus = remember { FocusRequester() }
     val clientId = state.client?.id
@@ -200,8 +202,7 @@ fun TaskForm(mode: TaskFormMode, onDismiss: () -> Unit, onSaved: (ClientTask) ->
         if (offersDraft) DispatchDraftButton(state.details, Modifier.padding(horizontal = 8.dp)) { drafting = DispatchDraftField.DESCRIPTION }
         if (state.asksForClient) {
             Column(Modifier.padding(top = 12.dp)) {
-                val clients = app.clientBook.menu.map { TaskClientRef(it.id, it.name, it.slug) }
-                ChoiceRow("Client", state.client, clients, { it?.name ?: "Choose" }) { state.client = it }
+                GroupRow("Client", position = RowPosition.Only, supporting = state.client?.name ?: "Choose") { choosingClient = true }
             }
         }
         if (clientId != null) {
@@ -244,6 +245,9 @@ fun TaskForm(mode: TaskFormMode, onDismiss: () -> Unit, onSaved: (ClientTask) ->
     drafting?.let { field ->
         val request = remember(field) { state.request(field) }
         DispatchDraftSheet(request, { drafting = null }) { if (field == DispatchDraftField.DESCRIPTION) state.details = it else state.criteria = it }
+    }
+    if (choosingClient) {
+        ClientPickerSheet("Client", state.client?.slug, { choosingClient = false }) { state.client = TaskClientRef(it.id, it.name, it.slug) }
     }
     if (choosingPeople) PeoplePicker(state.people, state.assignees, { choosingPeople = false }) { state.assignees = it }
 }

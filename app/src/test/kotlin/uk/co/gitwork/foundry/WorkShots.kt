@@ -1,12 +1,6 @@
 package uk.co.gitwork.foundry
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Rect
-import android.view.Gravity
-import android.view.WindowManager
-import android.view.inspector.WindowInspector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -30,9 +24,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
-import androidx.core.graphics.scale
-import androidx.core.graphics.withTranslation
-import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -44,7 +35,6 @@ import uk.co.gitwork.foundry.shell.Tab
 import uk.co.gitwork.foundry.shell.TaskRoute
 import uk.co.gitwork.foundry.shell.ToDoRoute
 import uk.co.gitwork.foundry.shell.WorkRoute
-import java.io.File
 import java.nio.ByteBuffer
 
 private val harbour = BoardRoute("harbour-health", "Harbour Health")
@@ -59,32 +49,7 @@ class WorkShots(private val look: Look) : ScreenshotTest(look) {
         Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).copyPixelsToBuffer(ByteBuffer.allocateDirect(4))
     }
 
-    /** Everything on screen as one picture: menus are windows of their own, which [save] can't frame. */
-    private fun photograph(name: String) {
-        val windows = compose.runOnIdle { WindowInspector.getGlobalWindowViews().filter { it.isShown } }
-        val screen = compose.activity.window.decorView
-        // A picture fades in over the frames it is drawn in, so the first drawing only starts it.
-        compose.runOnIdle { windows.forEach { it.draw(Canvas(Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888))) } }
-        settle()
-        val whole = Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)
-        compose.runOnIdle {
-            val canvas = Canvas(whole)
-            for (view in windows) {
-                val at = view.layoutParams as WindowManager.LayoutParams
-                if (at.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND != 0) canvas.drawColor(Color.argb((at.dimAmount * 255).toInt(), 0, 0, 0))
-                val place = Rect()
-                Gravity.apply(at.gravity.takeIf { it != 0 } ?: Gravity.CENTER, view.width, view.height, Rect(0, 0, whole.width, whole.height), at.x, at.y, place)
-                canvas.withTranslation(place.left.toFloat(), place.top.toFloat()) { view.draw(this) }
-            }
-        }
-        val small = whole.scale(whole.width * 1100 / whole.height, 1100)
-        File("build/shots/$name-${look.name.lowercase()}.png").outputStream().use { small.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
-
-    private fun page(name: String, route: Route, then: () -> Unit) {
-        shot(name, route, Tab.WORK) { then(); settle() }
-        photograph(name)
-    }
+    private fun page(name: String, route: Route, then: () -> Unit) = shot(name, route, Tab.WORK, then)
 
     private fun tab(name: String) = compose.onAllNodes(isTab and hasText(name, substring = true)).onFirst().performSemanticsAction(SemanticsActions.OnClick).let { settle() }
     private fun tap(text: String) = compose.onAllNodes(hasText(text, substring = true) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick).let { settle() }
@@ -110,6 +75,10 @@ class WorkShots(private val look: Look) : ScreenshotTest(look) {
         compose.onAllNodes(hasSetTextAction()).onLast().performTextInput("Call Harry Fri 3pm #hiring")
     }
     @Test fun toDoForm() = work("todo-form") { tap("Call the accountant") }
+    @Test fun newClientTask() = work("new-client-task") { tab("Assigned"); tap("Client task") }
+    @Test fun whoseTask() = work("whose-task") { tab("Assigned"); tap("Client task"); tap("Choose") }
+    @Test fun whoseBoard() = work("whose-board") { tap("Call the accountant"); tap("Make it a client task") }
+    @Test fun moveToBoard() = work("move-to-board") { tap("Call the accountant"); tap("Make it a client task"); tap("Northwind") }
     @Test fun newList() = work("new-list") { compose.onNode(hasText("New list", substring = true)).performSemanticsAction(SemanticsActions.OnClick) }
     @Test fun toDoLink() = page("work-todo-link", ToDoRoute("m6")) {}
 
@@ -152,7 +121,7 @@ class WorkShots(private val look: Look) : ScreenshotTest(look) {
         val doing = isTab and isSelected() and hasText("Doing", substring = true)
         repeat(40) { if (compose.onAllNodes(doing).fetchSemanticsNodes().isEmpty()) compose.mainClock.advanceTimeBy(50) }
         compose.mainClock.advanceTimeBy(250)
-        photograph("board-turning")
+        save("board-turning")
         compose.onRoot().performTouchInput { up() }
         compose.mainClock.autoAdvance = true
         settle()
@@ -178,8 +147,6 @@ class WorkShots(private val look: Look) : ScreenshotTest(look) {
     }
     @Test fun workWide() {
         RuntimeEnvironment.setQualifiers("+w1280dp-h800dp-land")
-        // As a finger leaves it: with a keyboard, Android gives focus to the search field when the panes change.
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
         work("wide") { tab("Assigned"); tap("Checkout fails") }
     }
 

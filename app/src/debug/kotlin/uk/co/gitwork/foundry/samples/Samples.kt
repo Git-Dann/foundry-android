@@ -38,7 +38,8 @@ object Samples {
     @Volatile private var isOn = false
 
     /** Each area adds its own answers here. */
-    private val answers: List<SampleAnswer> = listOf(::shellSamples, ::workSamples)
+    private val answers: List<SampleAnswer> =
+        listOf(::clientSamples, ::shellSamples, ::homeSamples, ::backstageSamples, ::dispatchSamples, ::documentSamples, ::pulseSamples, ::workSamples)
 
     val signIn: (suspend (AppModel) -> Unit)? = { it.signIn(token) }
 
@@ -56,10 +57,10 @@ object Samples {
             .body(body(answer ?: """{"error":"No sample for ${sample.path}"}""")).build()
     }
 
-    /** An answer that's a "data:" address is a picture, sent as its bytes. */
-    private fun body(answer: String): ResponseBody =
-        if (!answer.startsWith("data:")) answer.toResponseBody("application/json".toMediaType())
-        else Base64.getDecoder().decode(answer.substringAfter(",")).toResponseBody("image/png".toMediaType())
+    /** A `data:…;base64,` address is a file; anything else is text (a live stream's lines start with `data:` too). */
+    private fun body(answer: String) =
+        if (!answer.startsWith("data:") || ";base64," !in answer.take(80)) answer.toResponseBody("application/json".toMediaType())
+        else Base64.getDecoder().decode(answer.substringAfter(',')).toResponseBody(answer.substringAfter("data:").substringBefore(';').toMediaType())
 
     private fun read(request: Request) = SampleRequest(
         request.method, request.url.encodedPath.trim('/'),

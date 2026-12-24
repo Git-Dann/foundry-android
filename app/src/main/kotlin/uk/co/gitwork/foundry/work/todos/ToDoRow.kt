@@ -42,8 +42,8 @@ import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.LocalSnackbar
 import uk.co.gitwork.foundry.ui.MenuAction
 import uk.co.gitwork.foundry.ui.RowPosition
-import uk.co.gitwork.foundry.work.SwipeAction
-import uk.co.gitwork.foundry.work.SwipeRow
+import uk.co.gitwork.foundry.ui.SwipeAction
+import uk.co.gitwork.foundry.ui.SwipeRow
 
 /** One of the person's own to-dos: tick it, swipe it, hold it, or tap to change it. */
 @Composable

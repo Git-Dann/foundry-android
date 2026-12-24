@@ -27,6 +27,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -42,7 +44,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -59,6 +63,7 @@ import uk.co.gitwork.foundry.documents.documentEntries
 import uk.co.gitwork.foundry.home.homeEntries
 import uk.co.gitwork.foundry.pulse.pulseEntries
 import uk.co.gitwork.foundry.session.LocalApp
+import uk.co.gitwork.foundry.session.SignedInExtras
 import uk.co.gitwork.foundry.wiki.wikiEntries
 import uk.co.gitwork.foundry.work.workEntries
 
@@ -81,6 +86,8 @@ fun Shell() {
         val refreshing = scope.launch { app.refresh(); app.bell.refreshCounts() }
         onPauseOrDispose { refreshing.cancel() }
     }
+    val canUseDispatch = app.me?.canUseDispatch == true
+    LaunchedEffect(canUseDispatch) { SignedInExtras.start(context.applicationContext, canUseDispatch) }
     LaunchedEffect(app.pending) {
         val request = app.pending ?: return@LaunchedEffect
         // Clearing it restarts this effect, so nothing here may wait.
@@ -89,7 +96,7 @@ fun Shell() {
         when (request) {
             is AppRequest.Open -> navigator.open(request.link, context)
             is AppRequest.Page -> navigator.open(request.route, request.tab)
-            AppRequest.AskDispatch -> if (app.me?.canUseDispatch == true) navigator.select(Tab.DISPATCH)
+            AppRequest.AskDispatch -> if (canUseDispatch) navigator.select(Tab.DISPATCH)
             AppRequest.NewToDo -> { navigator.select(Tab.WORK); app.wantsNewToDo = true }
             AppRequest.Search -> { navigator.select(Tab.HOME); app.wantsSearch = true }
         }
@@ -146,6 +153,16 @@ private val Tab.selectedIcon: ImageVector get() = when (this) {
     Tab.DISPATCH -> Icons.Rounded.AutoAwesome
 }
 
+/** Two panes where they fit. Material gives a new pane the focus, which in a list opens its search: right for a keyboard, wrong for a finger. */
+@Composable
+private fun paneDirective(): PaneScaffoldDirective = with(calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())) {
+    PaneScaffoldDirective(
+        maxHorizontalPartitions, horizontalPartitionSpacerSize, maxVerticalPartitions, verticalPartitionSpacerSize,
+        defaultPanePreferredWidth, defaultPanePreferredHeight, excludedBounds,
+        shouldAutoFocusCurrentDestination = LocalInputModeManager.current.inputMode == InputMode.Keyboard,
+    )
+}
+
 @Composable
 private fun Pages(navigator: Navigator) {
     val provider = remember {
@@ -182,7 +199,7 @@ private fun Pages(navigator: Navigator) {
             NavDisplay(
                 entries = shown,
                 modifier = Modifier.fillMaxSize(),
-                sceneStrategies = listOf(rememberListDetailSceneStrategy()),
+                sceneStrategies = listOf(rememberListDetailSceneStrategy(directive = paneDirective())),
                 sharedTransitionScope = this,
                 transitionSpec = { move(slideInHorizontally(slide) { it }, slideOutHorizontally(slide) { -it / 4 }) },
                 popTransitionSpec = { move(slideInHorizontally(slide) { -it / 4 }, slideOutHorizontally(slide) { it }) },
