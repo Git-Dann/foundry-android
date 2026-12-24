@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
@@ -32,14 +33,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.launch
@@ -90,16 +94,11 @@ fun MonitorsPage(model: WikiModel, wiki: ClientWiki) {
             padding, { model.load() }, model.rights.monitors,
             empty = if (monitors.isEmpty() && open.isEmpty() && resolved.isEmpty()) "No monitors" to "A monitor checks a site, an API or a port, and says when it goes down." else null,
         ) {
+            if (monitors.any { !it.isPaused }) item("health") { TextCard(Modifier.semantics(mergeDescendants = true) {}) { MonitorHealth(monitors) } }
             if (open.isNotEmpty()) header("Open incidents")
             group(open, { "incident:${it.id}" }) { incident, position -> IncidentRow(incident, position, Modifier.animateItem()) { open(incident.id) } }
             if (monitors.isNotEmpty()) header("Monitors")
-            group(monitors, { it.id }) { monitor, position ->
-                val up = monitor.uptime?.d30?.takeIf { !monitor.isStale }?.let(::percent)
-                GroupRow(
-                    monitor.name, Modifier.animateItem(), position, supporting = monitor.subtitle, leading = { MonitorIcon(monitor) },
-                    trailing = up?.let { { RowValue(it, Modifier.semantics { contentDescription = "$it uptime over 30 days" }) } },
-                ) { open(monitor.id) }
-            }
+            cards(monitors, "monitors") { monitor, cell -> MonitorCard(monitor, cell) { open(monitor.id) } }
             if (resolved.isNotEmpty()) {
                 header("Resolved")
                 item("fold") { FoldRow("${resolved.size} in the last 30 days", showsResolved, RowPosition(0, if (showsResolved) resolved.size + 1 else 1)) { showsResolved = !showsResolved } }
@@ -110,6 +109,46 @@ fun MonitorsPage(model: WikiModel, wiki: ClientWiki) {
         }
     }
     if (adding) MonitorForm(model, null) { adding = false }
+}
+
+/** What it watches, how often it was up, its latest checks, and how it is now. */
+@Composable
+private fun MonitorCard(monitor: ClientWiki.Monitor, modifier: Modifier, onClick: () -> Unit) = WikiCard(modifier, onClick) {
+    val up = monitor.uptime?.d30?.takeIf { !monitor.isStale }?.let(::percent)
+    CardWords(monitor.name, if (monitor.isHeartbeat) "Heartbeat" else monitor.target?.ifBlank { null }?.let(::hostOf), lines = 1)
+    Spacer(Modifier.weight(1f))
+    if (up != null) Text(
+        up, Modifier.padding(top = 12.dp).semantics { contentDescription = "$up uptime over 30 days" },
+        style = MaterialTheme.typography.titleLargeEmphasized.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+    )
+    if (!monitor.history.isNullOrEmpty()) Checks(monitor.history.orEmpty(), Modifier.padding(top = 8.dp).height(20.dp), latest = 20)
+    val day = monitor.checkedAt?.takeIf { monitor.isStale && !monitor.isPaused }
+    Status(if (day != null) "Not checked since ${day(day)}" else monitor.statusTitle, monitor.colour, Modifier.padding(top = 12.dp))
+}
+
+private val ClientWiki.Monitor.colour: Color @Composable get() = when {
+    isPaused || maintenance != null && !isStale -> MaterialTheme.colorScheme.onSurfaceVariant
+    else -> state.colour
+}
+
+/** How the client's monitors are doing: the words first, then how they divide, worst first. */
+@Composable
+internal fun MonitorHealth(monitors: List<ClientWiki.Monitor>) {
+    val watched = monitors.filter { !it.isPaused }
+    val down = watched.count { it.statusTitle == "Down" }
+    val words = when {
+        down > 0 -> if (down == 1) "1 is down" else "$down are down"
+        watched.all { it.statusTitle == "Up" } -> if (watched.size == 1) "It\u2019s up" else "All ${watched.size} are up"
+        else -> "Nothing\u2019s down"
+    }
+    val state = if (down > 0) State.DOWN else State.UP
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(state.icon, null, tint = state.colour)
+        Text(words, style = MaterialTheme.typography.titleLargeEmphasized)
+    }
+    val order = listOf("Down", "Slow", "Maintenance", "Not checked lately", "Waiting for a check", "Paused", "Up")
+    val shares = monitors.groupBy { it.statusTitle }.entries.sortedBy { order.indexOf(it.key) }.map { (title, like) -> Share(title.lowercase(), like.size, like.first().colour) }
+    if (shares.size > 1) Shares(shares, Modifier.padding(top = 16.dp))
 }
 
 /** One of the page's rows: an incident when that's what the id names. */
@@ -133,10 +172,6 @@ internal val ClientWiki.Monitor.statusTitle: String get() = when {
         else -> "Waiting for a check"
     }
 }
-
-private val ClientWiki.Monitor.subtitle: String get() =
-    if (isStale && !isPaused && checkedAt != null) "Not checked since ${day(checkedAt!!)}"
-    else listOfNotNull(statusTitle, if (isHeartbeat) "Heartbeat" else target?.ifBlank { null }?.let(::hostOf)).joinToString(" \u00B7 ")
 
 private val ClientWiki.Monitor.state: State get() = when {
     isStale -> State.STALE
@@ -205,7 +240,7 @@ private fun MonitorPage(model: WikiModel, monitor: ClientWiki.Monitor) {
                             monitor.checkedAt?.let { Text("Checked ${ago(it)}", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
-                    if (!monitor.history.isNullOrEmpty()) Checks(monitor.history.orEmpty())
+                    if (!monitor.history.isNullOrEmpty()) Checks(monitor.history.orEmpty(), Modifier.padding(top = 16.dp).height(32.dp))
                     listOfNotNull(monitor.error.takeIf { monitor.status?.uppercase() != "UP" }, monitor.remoteNote).filter { it.isNotBlank() }
                         .forEach { Text(it, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
@@ -248,8 +283,14 @@ private fun MonitorPage(model: WikiModel, monitor: ClientWiki.Monitor) {
             header("Uptime")
             item("uptime") {
                 val up = monitor.uptime
-                Column { listOf("24 hours" to up?.d1, "7 days" to up?.d7, "30 days" to up?.d30).forEachIndexed { index, (title, value) ->
-                    GroupRow(title, position = RowPosition(index, 3), trailing = { RowValue(value?.let(::percent) ?: "No data") })
+                val spans = listOf("24 hours" to up?.d1, "7 days" to up?.d7, "30 days" to up?.d30)
+                TextCard { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    spans.forEach { (span, value) ->
+                        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                            Text(value?.let(::percent) ?: "\u2013", style = MaterialTheme.typography.titleLargeEmphasized.copy(fontFeatureSettings = "tnum"), maxLines = 1, autoSize = TextAutoSize.StepBased(12.sp, MaterialTheme.typography.titleLargeEmphasized.fontSize))
+                            Text(span, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                 } }
             }
             header("Details")
@@ -291,12 +332,12 @@ private fun MonitorPage(model: WikiModel, monitor: ClientWiki.Monitor) {
 
 /** The latest checks, oldest first, each in the colour of what it found. Material has no strip like it. */
 @Composable
-private fun Checks(history: List<ClientWiki.Monitor.Check>) {
-    val shown = history.takeLast(40)
+private fun Checks(history: List<ClientWiki.Monitor.Check>, modifier: Modifier, latest: Int = 40) {
+    val shown = history.takeLast(latest)
     val down = shown.count { checkState(it.status) == State.DOWN }
     val slow = shown.count { checkState(it.status) == State.SLOW }
     Row(
-        Modifier.padding(top = 16.dp).fillMaxWidth().height(32.dp).semantics { contentDescription = "Recent checks: ${shown.size} checks, $down down, $slow slow" },
+        modifier.fillMaxWidth().semantics { contentDescription = "Recent checks: ${shown.size} checks, $down down, $slow slow" },
         Arrangement.spacedBy(2.dp),
     ) {
         shown.forEach { Box(Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.extraSmall).background(checkState(it.status).colour)) }

@@ -2,12 +2,15 @@ package uk.co.gitwork.foundry.wiki
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Android
@@ -35,7 +38,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -49,7 +51,7 @@ import uk.co.gitwork.foundry.core.model.WikiFiles
 import uk.co.gitwork.foundry.core.model.WikiSectionId
 import uk.co.gitwork.foundry.core.text.Dates
 import uk.co.gitwork.foundry.core.text.Markdown
-import uk.co.gitwork.foundry.core.text.plain
+import uk.co.gitwork.foundry.core.text.preview
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.WikiPageRoute
@@ -73,24 +75,21 @@ fun TextPagesPage(model: WikiModel, wiki: ClientWiki) {
     val pages = wiki.textPages.pages
     DetailPage("Pages", navigator::back) { padding ->
         WikiList(padding, { model.load() }, empty = if (pages.isEmpty()) "No pages yet" to "Pages written on the web appear here." else null) {
-            group(pages, { it.id }) { page, position ->
-                GroupRow(
-                    Modifier.animateItem(), position,
-                    supporting = {
-                        Column {
-                            StatusLine(null, Color.Unspecified, page.updatedAt?.let(::day), page.firstWords)
-                            if (page.teamOnly == true) Text("Team only")
-                        }
-                    },
-                    onClick = { navigator.open(WikiPageRoute(model.slug, WikiSectionId.PAGES, page.id)) },
-                ) { Text(page.title.ifBlank { "Untitled" }, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            cards(pages, "pages") { page, cell ->
+                WikiCard(cell, { navigator.open(WikiPageRoute(model.slug, WikiSectionId.PAGES, page.id)) }) {
+                    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+                    Text(page.title.ifBlank { "Untitled" }, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(page.firstWords, Modifier.padding(top = 4.dp), quiet, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.weight(1f))
+                    Text(listOfNotNull(page.updatedAt?.let(::day), "Team only".takeIf { page.teamOnly == true }).joinToString(" \u00B7 "), Modifier.padding(top = 12.dp), quiet, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
 }
 
 internal val ClientWiki.TextPage.firstWords: String
-    get() = Markdown.plain(content.orEmpty()).lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() && it != title } ?: "No additional text"
+    get() = Markdown.preview(content.orEmpty()).removePrefix(title).trim().ifEmpty { "No additional text" }
 
 @Composable
 fun TextPagePage(model: WikiModel, wiki: ClientWiki, id: String) {
@@ -107,13 +106,21 @@ fun DocsPage(model: WikiModel, wiki: ClientWiki) {
     val pages = wiki.visibleDocPages
     DetailPage("Docs", navigator::back) { padding ->
         WikiList(padding, { model.load() }, empty = if (pages.isEmpty()) "No docs yet" to "Docs written on the web appear here." else null) {
-            group(pages, { it.id }) { page, position ->
-                GroupRow(page.displayTitle, Modifier.animateItem(), position, supporting = page.updatedAt?.let { "Updated ${ago(it)}" }) {
-                    navigator.open(WikiPageRoute(model.slug, WikiSectionId.DOCS, page.id))
+            cards(pages, "docs") { page, cell ->
+                val endpoints = page.apiDocs?.endpoints?.size ?: 0
+                WikiCard(cell, { navigator.open(WikiPageRoute(model.slug, WikiSectionId.DOCS, page.id)) }) {
+                    CardHead(start = { Icon(page.icon, null, tint = MaterialTheme.colorScheme.primary) })
+                    CardWords(page.displayTitle, if (endpoints > 0) (if (endpoints == 1) "1 endpoint" else "$endpoints endpoints") else page.updatedAt?.let { "Updated ${ago(it)}" })
                 }
             }
         }
     }
+}
+
+private val ClientWiki.DocPage.icon: ImageVector get() = when {
+    apiDocs != null -> Icons.Rounded.Api
+    section == "ia" -> Icons.Rounded.AccountTree
+    else -> Icons.AutoMirrored.Rounded.MenuBook
 }
 
 /** A doc to read, the API reference, or one of its endpoints. */
@@ -215,14 +222,14 @@ fun PlatformsPage(model: WikiModel, wiki: ClientWiki) {
     val platforms = wiki.platforms.platforms
     DetailPage("Platforms", navigator::back) { padding ->
         WikiList(padding, { model.load() }, empty = if (platforms.isEmpty()) "No platforms" to "Platforms added in Portal appear here." else null) {
-            group(platforms, { it.id }) { platform, position ->
+            cards(platforms, "platforms") { platform, cell ->
                 val where = platform.url?.ifBlank { null }?.let(::hostOf) ?: platform.platformType?.ifBlank { null } ?: "No link yet"
-                GroupRow(
-                    platform.name, Modifier.animateItem(), position,
-                    supporting = listOfNotNull(where, platform.renewsOn?.let { "Renews ${utcDay(it)}" }).joinToString(" \u00B7 "),
-                    leading = { Icon(platformIcon(platform.url, platform.platformType), null) },
-                    trailing = if (platform.hasLogins == true) { { Icon(Icons.Rounded.Lock, "Sign-in details held by Gitwork") } } else null,
-                ) { navigator.open(WikiPageRoute(model.slug, WikiSectionId.PLATFORMS, platform.id)) }
+                WikiCard(cell, { navigator.open(WikiPageRoute(model.slug, WikiSectionId.PLATFORMS, platform.id)) }) {
+                    CardHead(start = { Icon(platformIcon(platform.url, platform.platformType), null, Modifier.size(32.dp), MaterialTheme.colorScheme.primary) }) {
+                        if (platform.hasLogins == true) Icon(Icons.Rounded.Lock, "Sign-in details held by Gitwork", Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    CardWords(platform.name, listOfNotNull(where, platform.renewsOn?.let { "Renews ${utcDay(it)}" }).joinToString("\n"), lines = 3)
+                }
             }
         }
     }
@@ -284,22 +291,21 @@ internal fun platformIcon(url: String?, type: String?): ImageVector {
 fun ResourcesPage(model: WikiModel, wiki: ClientWiki) {
     val api = LocalApp.current.api
     val context = LocalContext.current
-    val copy = rememberCopy()
     val opener = rememberFileOpener()
     val documents = wiki.documents.documents
     DetailPage("Resources", LocalNavigator.current::back) { padding ->
         WikiList(padding, { model.load() }, empty = if (documents.isEmpty()) "No resources" to "Files and links added on the web appear here." else null) {
-            group(documents, { it.id }) { document, position ->
+            cards(documents, "resources") { document, cell ->
                 val path = WikiFiles.document(model.slug, document.id)
-                val supporting = listOfNotNull(*document.words.toTypedArray(), document.addedAt?.let(::day)).joinToString(" \u00B7 ")
-                val leading: @Composable () -> Unit = { Icon(document.icon, null) }
-                if (document.isFile) GroupRow(
-                    document.title, Modifier.animateItem(), position, supporting, leading = leading,
-                    trailing = if (opener.busy == path) { { LoadingIndicator(Modifier.size(24.dp)) } } else null,
-                ) { opener.open(path, document.fileName ?: document.title) }
-                else api.absoluteUrl(document.url).let { url ->
-                    if (url == null) GroupRow(document.title, Modifier.animateItem(), position, supporting, leading = leading)
-                    else LinkRow(document.title, url, position, Modifier.animateItem(), supporting, leading)
+                val url = if (document.isFile) null else api.absoluteUrl(document.url)
+                WikiCard(
+                    cell, if (document.isFile) ({ opener.open(path, document.fileName ?: document.title) }) else url?.let { { openWeb(context, it) } },
+                    url?.let { linkActions(document.title, it) }.orEmpty(),
+                ) {
+                    CardHead(start = { Icon(document.icon, null, Modifier.size(32.dp), MaterialTheme.colorScheme.primary) }) {
+                        if (opener.busy == path) LoadingIndicator(Modifier.size(24.dp)) else if (url != null) WebArrow()
+                    }
+                    CardWords(document.title, listOfNotNull(document.words.joinToString(" \u00B7 ").ifEmpty { null }, document.addedAt?.let(::day)).joinToString("\n"), lines = 3)
                 }
             }
         }

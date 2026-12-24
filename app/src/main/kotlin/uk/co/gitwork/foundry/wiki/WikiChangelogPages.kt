@@ -2,7 +2,9 @@ package uk.co.gitwork.foundry.wiki
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -13,6 +15,8 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +32,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.LocalDate
@@ -62,7 +68,6 @@ import uk.co.gitwork.foundry.ui.SwipeRow
 import uk.co.gitwork.foundry.ui.SwitchRow
 import uk.co.gitwork.foundry.ui.TextFieldRow
 import uk.co.gitwork.foundry.ui.group
-import uk.co.gitwork.foundry.ui.header
 
 /** Release notes, newest version first, one group a version. [focus] is an entry to go to, from search. */
 @Composable
@@ -100,11 +105,10 @@ fun ChangelogPage(model: WikiModel, wiki: ClientWiki, focus: String?) {
     ) { padding ->
         WikiList(padding, { model.load() }, writes, if (versions.isEmpty()) "No release notes" to "What changed in each version appears here." else null, list) {
             versions.forEach { (version, entries) ->
-                val date = entries.mapNotNull { it.date }.maxOrNull()
-                header(listOfNotNull(if (version == null) "Unversioned" else "Version $version", date?.let(::day)).joinToString(" \u00B7 "), "version:$version")
+                item("version:$version") { VersionRow(version, entries, RowPosition(0, entries.size + 1), Modifier.animateItem().padding(top = if (version == versions.first().first) 0.dp else 24.dp)) }
                 group(entries, { it.id }) { entry, position ->
                     ChangeRow(
-                        entry, position, Modifier.animateItem(), platform = entry.platform?.takeIf { platform == null && platforms.size > 1 }?.let(::platformName),
+                        entry, RowPosition(position.index + 1, entries.size + 1), Modifier.animateItem(), platform = entry.platform?.takeIf { platform == null && platforms.size > 1 }?.let(::platformName),
                         actions = if (!writes) null else ChangeActions({ model.now { setApproved(entry.id, it) } }, { editing = entry.id }, { deleting = entry }),
                     )
                 }
@@ -135,6 +139,16 @@ internal fun platformName(platform: String): String = when (platform.uppercase()
     else -> platform.lowercase().replaceFirstChar(Char::uppercase)
 }
 
+/** The version large, then the day it came out and where. */
+@Composable
+private fun VersionRow(version: String?, entries: List<ChangelogEntry>, position: RowPosition, modifier: Modifier) = GroupRow(
+    modifier.semantics(mergeDescendants = true) { heading() }, position,
+    supporting = {
+        val on = entries.mapNotNull { it.platform }.distinctBy(String::uppercase).joinToString(", ", transform = ::platformName).ifEmpty { null }
+        StatusLine(null, Color.Unspecified, entries.mapNotNull { it.date }.maxOrNull()?.let(::day), on)
+    },
+) { Text(version ?: "Unversioned", style = FoundryTheme.figure) }
+
 private class ChangeActions(val approve: (Boolean) -> Unit, val edit: () -> Unit, val delete: () -> Unit)
 
 @Composable
@@ -158,6 +172,11 @@ private fun ChangeRow(entry: ChangelogEntry, position: RowPosition, modifier: Mo
                         }
                     }
                     if (!entry.body.isNullOrBlank()) MarkdownText(entry.body.orEmpty(), Modifier.padding(top = 8.dp))
+                    if (entry.isPending && actions != null) FilledTonalButton({ actions.approve(true) }, ButtonDefaults.shapes(), Modifier.padding(top = 8.dp)) {
+                        Icon(Icons.Rounded.Check, null, Modifier.size(ButtonDefaults.IconSize))
+                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                        Text("Approve")
+                    }
                     val at = entry.approvedAt
                     if (entry.approvedByName != null && at != null) Text(
                         "Approved by ${entry.approvedByName}, ${day(at)}", Modifier.padding(top = 8.dp),

@@ -6,7 +6,6 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,7 +21,6 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -38,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -118,8 +115,10 @@ fun LaunchpadPage(model: WikiModel, wiki: ClientWiki) {
             val (settled, total) = kit.progress
             if (total > 0) item("progress") {
                 TextCard(Modifier.semantics(mergeDescendants = true) {}) {
-                    Text(if (settled == total) "Everything\u2019s in" else "${total - settled} of $total still needed", style = MaterialTheme.typography.titleLarge)
-                    LinearWavyProgressIndicator({ settled.toFloat() / total }, Modifier.fillMaxWidth().padding(top = 12.dp).clearAndSetSemantics {})
+                    RingRow(settled.toFloat() / total, size = 96.dp) {
+                        Text(if (settled == total) "Everything\u2019s in" else "${total - settled} still needed", style = MaterialTheme.typography.titleLargeEmphasized)
+                        Text("$settled of $total in", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             kit.shownModules.forEach { (module, fields) ->

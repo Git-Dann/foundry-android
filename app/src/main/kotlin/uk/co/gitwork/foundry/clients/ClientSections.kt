@@ -43,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -53,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import java.time.LocalDate
 import uk.co.gitwork.foundry.core.model.ClientDetail
 import uk.co.gitwork.foundry.core.model.ClientFact
 import uk.co.gitwork.foundry.core.model.ClientSummary
@@ -71,7 +71,7 @@ import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.group
 import uk.co.gitwork.foundry.ui.header
-import java.time.LocalDate
+import uk.co.gitwork.foundry.ui.isLargeText
 
 /** What the rows on the page can do. */
 internal class SectionActions(
@@ -222,7 +222,7 @@ private fun ProjectRow(project: Project, showMoney: Boolean, position: RowPositi
 @Composable
 private fun fixed(size: Int) = with(LocalDensity.current) { size.dp.toSp() }
 
-/** The people on it, by their photos. A tap opens their card. */
+/** The people on it, by their photos, never dimmed: "Off bench" is said in words. A tap opens their card. */
 @Composable
 private fun Team(team: List<TeamMember>, onPerson: (TeamMember) -> Unit) {
     val app = LocalApp.current
@@ -233,7 +233,7 @@ private fun Team(team: List<TeamMember>, onPerson: (TeamMember) -> Unit) {
                 Modifier.clip(MaterialTheme.shapes.large).clickable(onClickLabel = "Open their card") { onPerson(member) }.width(width).padding(vertical = 8.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Avatar(member.name, app.api.absoluteUrl(member.avatar), Modifier.alpha(if (member.offBench) 0.5f else 1f), size = 88.dp)
+                Avatar(member.name, app.api.absoluteUrl(member.avatar), size = 88.dp)
                 Text(member.name, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val under = if (member.offBench) "Off bench" else member.role
                 if (under != null) Text(under, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -43,40 +43,33 @@ fun ClientWiki.shownSections(invoices: WikiInvoices?): List<WikiSectionId> = sec
     }
 }
 
-/** The few words a section's row says about it. */
-fun ClientWiki.stateOf(section: WikiSectionId, invoices: WikiInvoices?): String? {
-    fun count(value: Int) = value.takeIf { it > 0 }?.toString()
+/** The one thing a section's card says about it: a [figure], and what it counts or what's newest. [spoken] is the figure read aloud, where [words] don't say what it counts. */
+data class SectionState(val figure: String? = null, val words: String? = null, val spoken: String? = figure)
+
+fun ClientWiki.stateOf(section: WikiSectionId, invoices: WikiInvoices?): SectionState {
+    val none = SectionState()
+    fun count(value: Int, words: String) = if (value > 0) SectionState("%,d".format(value), words) else none
+    /** Where the title already says what's counted ("Pages 3"), the line under it names what's there. */
+    fun naming(value: Int, one: String, line: String?) = if (value > 0) SectionState("%,d".format(value), line, "%,d".format(value) + " " + if (value == 1) one else "${one}s") else none
     return when (section) {
         WikiSectionId.INTAKE -> {
             val waiting = blockers.count { !it.isAnswered }
-            val open = requests.count { it.isOpen }
-            if (waiting > 0) "$waiting waiting" else if (open > 0) "$open open" else null
+            if (waiting > 0) count(waiting, "waiting on the client") else count(requests.count { it.isOpen }, "open")
         }
-        WikiSectionId.MONITORS -> {
-            val live = monitors.monitors.filter { !it.isPaused }
-            fun number(status: String) = live.count { it.status?.uppercase() == status && !it.isStale }
-            when {
-                live.isEmpty() -> null
-                number("DOWN") > 0 -> "${number("DOWN")} down"
-                number("DEGRADED") > 0 -> "${number("DEGRADED")} slow"
-                number("UP") == live.size -> "All up"
-                else -> null
-            }
-        }
-        WikiSectionId.LAUNCHPAD -> launchpad?.progress?.let { it.total - it.settled }?.takeIf { it > 0 }?.let { "$it needed" }
-        WikiSectionId.CHANGELOG -> changelog.maxByOrNull { it.date ?: Instant.MIN }?.version
-        WikiSectionId.PAGES -> count(textPages.pages.size)
-        WikiSectionId.DOCS -> count(visibleDocPages.size)
-        WikiSectionId.DOCUMENTS -> count(documents.documents.size)
-        WikiSectionId.PLATFORMS -> count(platforms.platforms.size)
-        WikiSectionId.TEAM -> count(team.size + productTeam.size)
-        WikiSectionId.MEETINGS -> meetings.meetings.firstOrNull()?.startedAt?.let { day(it) }
-        WikiSectionId.METRICS -> monthName(metrics.period)
-        WikiSectionId.INVOICES -> count(invoices?.invoices?.size ?: 0)
-        WikiSectionId.DELIVERY -> deliverySummary().percent?.let { "$it%" }
-        WikiSectionId.UPDATES -> updatesSummary?.latest?.weekStart?.let { utcDay(it) }
-        WikiSectionId.COURSE_REQUESTS -> courseRequestCounts?.new?.takeIf { it > 0 }?.let { "%,d new".format(it) }
-        else -> null
+        WikiSectionId.MONITORS -> monitors.monitors.size.let { count(it, if (it == 1) "monitor" else "monitors") }
+        WikiSectionId.LAUNCHPAD -> launchpad?.progress?.let { count(it.total - it.settled, "still needed") } ?: none
+        WikiSectionId.CHANGELOG -> changelog.maxByOrNull { it.date ?: Instant.MIN }?.let { SectionState(it.version, it.date?.let(Dates::ago)) } ?: none
+        WikiSectionId.PAGES -> naming(textPages.pages.size, "page", textPages.pages.maxByOrNull { it.updatedAt ?: Instant.MIN }?.title)
+        WikiSectionId.DOCS -> naming(visibleDocPages.size, "document", visibleDocPages.take(3).joinToString(", ") { it.displayTitle })
+        WikiSectionId.DOCUMENTS -> count(documents.documents.size, "files and links")
+        WikiSectionId.PLATFORMS -> naming(platforms.platforms.size, "platform", platforms.platforms.take(3).joinToString(", ") { it.name })
+        WikiSectionId.TEAM -> (team.size + productTeam.size).let { count(it, if (it == 1) "person" else "people") }
+        WikiSectionId.MEETINGS -> naming(meetings.meetings.size, "meeting", meetings.meetings.firstOrNull()?.startedAt?.let { "Latest ${day(it)}" })
+        WikiSectionId.METRICS -> SectionState(words = monthName(metrics.period))
+        WikiSectionId.INVOICES -> naming(invoices?.invoices?.size ?: 0, "invoice", invoices?.invoices?.mapNotNull { it.date }?.maxOrNull()?.let { "Latest ${utcDay(it)}" })
+        WikiSectionId.UPDATES -> SectionState(words = updatesSummary?.latest?.weekStart?.let { "Week of ${utcDay(it)}" })
+        WikiSectionId.COURSE_REQUESTS -> count(courseRequestCounts?.new ?: 0, "new")
+        else -> none
     }
 }
 

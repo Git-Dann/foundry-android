@@ -105,12 +105,11 @@ fun GonePage(title: String) {
     DetailPage(title, LocalNavigator.current::back) { EmptyState("This isn\u2019t here any more.", modifier = Modifier.padding(it)) }
 }
 
-/** Words on a card: a description, a summary, an answer. */
+/** Words on a card across the page: a description, a summary, an answer. */
 @Composable
 fun TextCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Card(
-        modifier.padding(horizontal = PageMargin).fillMaxWidth(),
-        shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = FoundryTheme.card),
+        modifier.acrossPage(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = FoundryTheme.card),
     ) { Column(Modifier.padding(16.dp), content = content) }
 }
 
@@ -137,27 +136,28 @@ fun ShareButton(url: String, title: String) {
 
 /** A link: tap to open it, long press to copy or share it. */
 @Composable
-fun LinkRow(
-    title: String,
-    address: String,
-    position: RowPosition = RowPosition.Only,
-    modifier: Modifier = Modifier,
-    supporting: String = hostOf(address),
-    leading: (@Composable () -> Unit)? = null,
-) {
+fun LinkRow(title: String, address: String, position: RowPosition = RowPosition.Only, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val copy = rememberCopy()
     var menu by remember { mutableStateOf(false) }
+    val more = linkActions(title, address)
     Box(modifier) {
         GroupRow(
-            title, position = position, supporting = supporting, leading = leading, trailing = { WebArrow() },
+            title, position = position, supporting = hostOf(address), trailing = { WebArrow() },
             onLongClick = { menu = true }, onLongClickLabel = "More actions",
         ) { openWeb(context, address) }
-        ActionMenu(menu, { menu = false }, listOf(
-            MenuAction("Copy link", Icons.Rounded.ContentCopy) { copy(title, address) },
-            MenuAction("Share", Icons.Rounded.Share) { shareText(context, address, title) },
-        ))
+        ActionMenu(menu, { menu = false }, more)
     }
+}
+
+/** What else can be done with a link. */
+@Composable
+fun linkActions(title: String, address: String): List<MenuAction> {
+    val context = LocalContext.current
+    val copy = rememberCopy()
+    return listOf(
+        MenuAction("Copy link", Icons.Rounded.ContentCopy) { copy(title, address) },
+        MenuAction("Share", Icons.Rounded.Share) { shareText(context, address, title) },
+    )
 }
 
 /** It leaves the app. */

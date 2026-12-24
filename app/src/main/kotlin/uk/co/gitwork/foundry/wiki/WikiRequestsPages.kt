@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import java.time.Instant
@@ -72,11 +74,12 @@ import uk.co.gitwork.foundry.core.model.WikiRequestStatus
 import uk.co.gitwork.foundry.core.model.WikiSectionId
 import uk.co.gitwork.foundry.core.model.chosenStatus
 import uk.co.gitwork.foundry.core.text.Dates
+import uk.co.gitwork.foundry.core.text.Markdown
+import uk.co.gitwork.foundry.core.text.preview
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.WikiPageRoute
 import uk.co.gitwork.foundry.shell.openWeb
-import uk.co.gitwork.foundry.ui.ActionRow
 import uk.co.gitwork.foundry.ui.AddButton
 import uk.co.gitwork.foundry.ui.Avatar
 import uk.co.gitwork.foundry.ui.ChoiceRow
@@ -97,6 +100,7 @@ import uk.co.gitwork.foundry.ui.PictureMenu
 import uk.co.gitwork.foundry.ui.PictureViewer
 import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.SwipeAction
+import uk.co.gitwork.foundry.ui.SwipeRow
 import uk.co.gitwork.foundry.ui.TextFieldRow
 import uk.co.gitwork.foundry.ui.group
 import uk.co.gitwork.foundry.ui.header
@@ -116,15 +120,24 @@ fun RequestsPage(model: WikiModel, wiki: ClientWiki) {
             padding, { model.load() }, button = true,
             empty = if (wiki.requests.isEmpty() && wiki.blockers.isEmpty()) "No requests" to "Bugs, feedback and requests raised in the wiki appear here." else null,
         ) {
+            if (open.isNotEmpty()) item("open") {
+                TextCard(Modifier.semantics(mergeDescendants = true) {}) {
+                    Text("${open.size} open", style = MaterialTheme.typography.titleLargeEmphasized)
+                    val stages = open.groupBy { it.stageTitle }.entries.sortedBy { stageOrder.indexOf(it.key) }.map { (title, like) -> Share(title.lowercase(), like.size, stageColour(like.first().stage)) }
+                    if (stages.size > 1) Shares(stages, Modifier.padding(top = 16.dp))
+                }
+            }
             if (waiting.isNotEmpty()) {
                 header("Waiting on ${wiki.clientName}")
                 group(waiting, { "waiting:${it.id}" }) { blocker, position -> BlockerRow(blocker, position) }
                 item("waiting-note") { GroupNote("Questions the developers need answered before they can carry on.") }
             }
             if (open.isNotEmpty()) header("Open")
-            group(open, { it.id }) { request, position ->
+            items(open, { it.id }) { request ->
                 val deal = SwipeAction("Dealt with", Icons.Rounded.Check) { model.now { setRequest(request, WikiRequestStatus.DEALT_WITH) } }
-                ActionRow(position, Modifier.animateItem(), end = deal) { menu -> RequestRow(request, position, onLongClick = menu) { open(request) } }
+                Box(Modifier.animateItem().padding(bottom = 8.dp)) {
+                    SwipeRow(RowPosition.Only, end = deal) { RequestCard(request, MenuAction(deal.label, deal.icon, run = deal.run)) { open(request) } }
+                }
             }
             val done = finished.size + answered.size
             if (done > 0) {
@@ -142,28 +155,39 @@ fun RequestsPage(model: WikiModel, wiki: ClientWiki) {
     if (adding) RequestForm(model, wiki) { adding = false }
 }
 
-/** What it is, where it has got to and what kind it is. The rest is on the request. */
+private val stageOrder = listOf("New", "Reviewing", "Scheduled", "In progress", "In review")
+
+/** What was asked, the start of why, where it has got to, and whether anyone has replied. */
 @Composable
-private fun RequestRow(request: ClientWiki.Request, position: RowPosition, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    val replies = request.thread.size
-    GroupRow(
-        modifier, position, supporting = { StatusLine(request.stageTitle, stageColour(request.stage), request.typeTitle) },
-        trailing = if (replies == 0) null else {
-            {
-                Row(Modifier.semantics(mergeDescendants = true) { contentDescription = if (replies == 1) "1 reply" else "$replies replies" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Rounded.Chat, null, Modifier.size(16.dp))
-                    Text("$replies")
-                }
-            }
-        },
-        onLongClick = onLongClick, onLongClickLabel = "More actions", onClick = onClick,
-    ) { Text(request.title) }
+private fun RequestCard(request: ClientWiki.Request, deal: MenuAction, onClick: () -> Unit) = WikiCard(Modifier.acrossPage(), onClick, listOf(deal)) {
+    val about = Markdown.preview(request.description.orEmpty())
+    Text(request.title, style = MaterialTheme.typography.titleMedium)
+    if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Status(listOfNotNull(request.stageTitle, request.typeTitle).joinToString(" \u00B7 "), stageColour(request.stage), Modifier.weight(1f, fill = false))
+        if (request.thread.isNotEmpty()) Replies(request.thread.size)
+    }
 }
 
 @Composable
+private fun Replies(count: Int) = Row(Modifier.semantics(mergeDescendants = true) { contentDescription = if (count == 1) "1 reply" else "$count replies" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    Icon(Icons.AutoMirrored.Rounded.Chat, null, Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("$count", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+}
+
+/** A finished one, in the list folded away: what it was and how it ended. */
+@Composable
+private fun RequestRow(request: ClientWiki.Request, position: RowPosition, modifier: Modifier = Modifier, onClick: () -> Unit) = GroupRow(
+    modifier, position, supporting = { StatusLine(request.stageTitle, stageColour(request.stage), request.typeTitle) },
+    trailing = if (request.thread.isEmpty()) null else { { Replies(request.thread.size) } }, onClick = onClick,
+) { Text(request.title) }
+
+@Composable
 private fun stageColour(stage: String?): Color = when (stage?.uppercase()) {
-    null, "NEW", "IN_PROGRESS", "IN_REVIEW" -> MaterialTheme.colorScheme.primary
-    "REVIEWING", "SCHEDULED" -> FoundryTheme.severity.warning
+    null, "NEW" -> MaterialTheme.colorScheme.secondary
+    "IN_PROGRESS", "IN_REVIEW" -> MaterialTheme.colorScheme.primary
+    "SCHEDULED" -> MaterialTheme.colorScheme.tertiary
+    "REVIEWING" -> FoundryTheme.severity.warning
     "DONE" -> FoundryTheme.severity.success
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }

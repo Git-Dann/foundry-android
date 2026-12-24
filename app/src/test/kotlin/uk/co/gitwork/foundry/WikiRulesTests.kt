@@ -12,7 +12,10 @@ import uk.co.gitwork.foundry.core.model.WikiCourseRequests.CourseRequest
 import uk.co.gitwork.foundry.core.model.WikiInvoices
 import uk.co.gitwork.foundry.core.model.WikiSectionId
 import uk.co.gitwork.foundry.core.model.WikiUpdates
+import uk.co.gitwork.foundry.core.text.Markdown
+import uk.co.gitwork.foundry.core.text.preview
 import uk.co.gitwork.foundry.wiki.CourseFilter
+import uk.co.gitwork.foundry.wiki.SectionState
 import uk.co.gitwork.foundry.wiki.UpdatesRow
 import uk.co.gitwork.foundry.wiki.away
 import uk.co.gitwork.foundry.wiki.changeWords
@@ -29,6 +32,7 @@ import uk.co.gitwork.foundry.wiki.snippet
 import uk.co.gitwork.foundry.wiki.stateOf
 import uk.co.gitwork.foundry.wiki.versions
 import uk.co.gitwork.foundry.wiki.webAddress
+import uk.co.gitwork.foundry.wiki.words
 import java.time.Instant
 import java.time.LocalDate
 
@@ -92,17 +96,22 @@ class WikiRulesTests {
     }
 
     @Test fun aRowSaysTheWorstNews() {
-        fun monitors(vararg statuses: String) = wiki(
-            """{"monitors":{"enabled":true,"monitors":[${statuses.mapIndexed { i, status -> """{"id":"$i","name":"M$i","status":"$status","lastCheckedAt":"${Instant.now()}"}""" }.joinToString(",")}]}}""",
-        ).stateOf(WikiSectionId.MONITORS, null)
-        assertNull(monitors())
-        assertEquals("All up", monitors("UP", "UP"))
-        assertEquals("1 slow", monitors("UP", "DEGRADED"))
-        assertEquals("1 down", monitors("DOWN", "DEGRADED"))
-
+        val none = SectionState()
         val requests = """"intakeItems":[{"id":"r1","title":"One","stage":"NEW"},{"id":"r2","title":"Two","stage":"DONE"}]"""
-        assertEquals("1 open", wiki("{$requests}").stateOf(WikiSectionId.INTAKE, null))
-        assertEquals("1 waiting", wiki("""{$requests,"blockers":[{"id":"b1","title":"Which?","taskId":"t1","question":"Which?"}]}""").stateOf(WikiSectionId.INTAKE, null))
+        assertEquals(SectionState("1", "open"), wiki("{$requests}").stateOf(WikiSectionId.INTAKE, null))
+        val asked = wiki("""{$requests,"blockers":[{"id":"b1","title":"Which?","taskId":"t1","question":"Which?"}]}""")
+        assertEquals(SectionState("1", "waiting on the client"), asked.stateOf(WikiSectionId.INTAKE, null))
+        assertEquals(none, wiki("{}").stateOf(WikiSectionId.MONITORS, null))
+        assertEquals(none, wiki("{}").stateOf(WikiSectionId.PAGES, null))
+    }
+
+    @Test fun invoicesSayPenceOnlyWhenThereAreSome() {
+        assertEquals("\u00A312,600", WikiInvoices.Amount(1_260_000, "GBP").words)
+        assertEquals("\u00A39,450.50", WikiInvoices.Amount(945_050, "GBP").words)
+    }
+
+    @Test fun aPreviewIsWordsNotMarks() {
+        assertEquals("Launch Tell Ana Check the menu Said once", Markdown.preview("# Launch\n\n- [ ] Tell **Ana**\n1. Check the menu\n\n---\n> Said once"))
     }
 
     @Test fun quietWeeksFoldButTheNewestAndALoneOneDont() {

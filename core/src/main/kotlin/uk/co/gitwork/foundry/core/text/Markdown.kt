@@ -162,6 +162,14 @@ fun Markdown.plain(markdown: String): String = markdown.lines()
     .joinToString("\n") { line -> inline(line.trim().trimStart('#', '>', ' ')).joinToString("") { it.text } }
     .trim()
 
+private val listMark = Regex("""^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]]\s+)?""")
+
+/** The words on one line, for a card's preview: no list, task or quote marks, no rules or fences. */
+fun Markdown.preview(markdown: String): String = markdown.lines()
+    .filterNot { line -> line.trim().let { it.startsWith("```") || it.startsWith("~~~") || (it.length >= 3 && it.all { c -> c in "-*_ |:" }) } }
+    .joinToString("\n") { it.replaceFirst(listMark, "") }
+    .let(::plain).lines().map(String::trim).filter(String::isNotEmpty).joinToString(" ")
+
 private class InlineParser(private val source: String) {
     private val out = mutableListOf<Span>()
     private val plain = StringBuilder()

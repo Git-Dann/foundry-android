@@ -10,24 +10,26 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.time.Instant
 import uk.co.gitwork.foundry.core.model.ClientWiki
 import uk.co.gitwork.foundry.core.model.WikiSectionId
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.WikiPageRoute
 import uk.co.gitwork.foundry.ui.Avatar
+import uk.co.gitwork.foundry.ui.CardGrid
 import uk.co.gitwork.foundry.ui.DetailPage
 import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.GroupNote
@@ -37,7 +39,6 @@ import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.group
 import uk.co.gitwork.foundry.ui.header
-import java.time.Instant
 
 /** The route's item for the tasks that are in no phase. */
 private const val NO_PHASE = "unassigned"
@@ -58,31 +59,31 @@ fun DeliveryPage(model: WikiModel, wiki: ClientWiki) {
         ) {
             item("hero") {
                 TextCard(Modifier.semantics(mergeDescendants = true) {}) {
-                    Text(summary.percent?.let { "$it%" } ?: "\u2013", style = FoundryTheme.figure)
-                    if (summary.percent != null) LinearWavyProgressIndicator(
-                        { summary.percent!! / 100f }, Modifier.fillMaxWidth().padding(vertical = 12.dp).clearAndSetSemantics {},
-                    )
-                    Text("${summary.done} of ${summary.total} done")
-                    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-                    Text("${summary.phasesComplete} of ${phases.size} ${if (phases.size == 1) "phase" else "phases"} complete", color = quiet)
+                    RingRow((summary.percent ?: 0) / 100f, size = 96.dp) {
+                        Text("${summary.done} of ${summary.total} done", style = MaterialTheme.typography.titleLargeEmphasized)
+                        Text("${summary.phasesComplete} of ${phases.size} ${if (phases.size == 1) "phase" else "phases"} complete", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-            header("Now")
-            item("flight") { GroupRow("In flight", position = RowPosition(0, 3), trailing = { RowValue("${summary.phasesInFlight}") }) }
-            item("ahead") { GroupRow("Not started", position = RowPosition(1, 3), trailing = { RowValue("${summary.phasesNotStarted}") }) }
-            item("waiting") {
-                val count = summary.waitingOnClient
-                GroupRow(
-                    "Waiting on ${wiki.clientName}", position = RowPosition(2, 3),
-                    trailing = { RowValue("$count", color = if (count > 0) FoundryTheme.severity.warning else MaterialTheme.colorScheme.onSurfaceVariant) },
-                    onClick = if (count > 0) ({ navigator.open(WikiPageRoute(model.slug, WikiSectionId.INTAKE)) }) else null,
-                )
+            item("now") {
+                val waiting = summary.waitingOnClient
+                CardGrid(3, Modifier.padding(top = 8.dp)) { index, cell ->
+                    when (index) {
+                        0 -> FigureCard("${summary.phasesInFlight}", "In flight", cell)
+                        1 -> FigureCard("${summary.phasesNotStarted}", "Not started", cell)
+                        else -> FigureCard(
+                            "$waiting", "Waiting on ${wiki.clientName}", cell, if (waiting > 0) FoundryTheme.severity.warning else Color.Unspecified,
+                            if (waiting > 0) ({ navigator.open(WikiPageRoute(model.slug, WikiSectionId.INTAKE)) }) else null,
+                        )
+                    }
+                }
             }
-            header("By phase")
-            val rows = phases.size + if (loose.isEmpty()) 0 else 1
-            group(phases, { it.id }) { phase, position -> PhaseRow(phase, RowPosition(position.index, rows)) { open(phase.id) } }
+            header("Phases")
+            cards(phases, "phases") { phase, cell ->
+                PhaseCard(phase.name, phase.done, phase.total, cell, if (phase.tasks.isNullOrEmpty()) null else ({ open(phase.id) }))
+            }
             if (loose.isNotEmpty()) item(NO_PHASE) {
-                GroupRow("Not in a phase", position = RowPosition(rows - 1, rows), trailing = { RowValue("${loose.count { it.done == true }}/${loose.size}") }) { open(NO_PHASE) }
+                PhaseCard("Not in a phase", loose.count { it.done == true }, loose.size, Modifier.padding(top = 8.dp).acrossPage()) { open(NO_PHASE) }
             }
             val milestones = wiki.timeline.milestones.sortedBy { it.date }
             if (milestones.isNotEmpty()) header("Milestones")
@@ -94,22 +95,11 @@ fun DeliveryPage(model: WikiModel, wiki: ClientWiki) {
     }
 }
 
-/** A phase nobody has broken into tasks says so: an empty bar would read as "not started". */
+/** A phase nobody has broken into tasks says so: an empty ring would read as "not started". */
 @Composable
-private fun PhaseRow(phase: ClientWiki.Phase, position: RowPosition, onClick: () -> Unit) {
-    val percent = phase.percent
-    GroupRow(
-        position = position,
-        supporting = {
-            if (percent == null) Text("Not planned yet")
-            else LinearProgressIndicator(
-                { percent / 100f }, Modifier.fillMaxWidth().padding(top = 8.dp).clearAndSetSemantics {},
-                color = if (percent == 100) FoundryTheme.severity.success else MaterialTheme.colorScheme.primary,
-            )
-        },
-        trailing = if (phase.total > 0) { { RowValue("${phase.done}/${phase.total}") } } else null,
-        onClick = if (phase.tasks.isNullOrEmpty()) null else onClick,
-    ) { Text(phase.name) }
+private fun PhaseCard(name: String, done: Int, total: Int, modifier: Modifier, onClick: (() -> Unit)?) = WikiCard(modifier, onClick) {
+    if (total > 0) Ring(done.toFloat() / total, Modifier.padding(bottom = 12.dp), colour = if (done == total) FoundryTheme.severity.success else MaterialTheme.colorScheme.primary)
+    CardWords(name, if (total == 0) "Not planned yet" else "$done of $total done")
 }
 
 @Composable
@@ -158,11 +148,15 @@ fun TeamPage(model: WikiModel, wiki: ClientWiki) {
             for ((title, people) in listOf("Product team" to wiki.productTeam, "Developers" to wiki.team)) {
                 if (people.isEmpty()) continue
                 header(title)
-                group(people, { "$title:${it.id}" }) { person, position ->
-                    GroupRow(
-                        person.name, position = position, supporting = (person.profile?.role ?: person.bio)?.ifBlank { null },
-                        leading = { TeamPhoto(person) },
-                    ) { navigator.open(WikiPageRoute(model.slug, WikiSectionId.TEAM, person.id)) }
+                cards(people, "people:$title") { person, cell ->
+                    WikiCard(cell, { navigator.open(WikiPageRoute(model.slug, WikiSectionId.TEAM, person.id)) }) {
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            TeamPhoto(person, 88.dp)
+                            Text(person.name, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                            val role = (person.profile?.role?.ifBlank { null } ?: person.bio)?.ifBlank { null }
+                            if (role != null) Text(role, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
         }
@@ -196,5 +190,5 @@ fun PersonPage(model: WikiModel, person: ClientWiki.TeamMember) {
 }
 
 @Composable
-private fun TeamPhoto(person: ClientWiki.TeamMember, size: Dp = 40.dp) =
+private fun TeamPhoto(person: ClientWiki.TeamMember, size: Dp) =
     Avatar(person.name, LocalApp.current.api.absoluteUrl(person.avatarUrl), size = size)

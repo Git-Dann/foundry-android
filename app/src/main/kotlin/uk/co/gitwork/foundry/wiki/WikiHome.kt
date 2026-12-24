@@ -2,17 +2,26 @@ package uk.co.gitwork.foundry.wiki
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,7 +36,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -41,12 +52,14 @@ import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.WikiPageRoute
 import uk.co.gitwork.foundry.shell.WikiRoute
 import uk.co.gitwork.foundry.shell.openWeb
+import uk.co.gitwork.foundry.ui.AvatarStack
+import uk.co.gitwork.foundry.ui.CardGrid
 import uk.co.gitwork.foundry.ui.ClientMark
 import uk.co.gitwork.foundry.ui.EmptyState
+import uk.co.gitwork.foundry.ui.Face
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.MenuAction
 import uk.co.gitwork.foundry.ui.OverflowMenu
-import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.Refreshable
 import uk.co.gitwork.foundry.ui.SearchPage
 import uk.co.gitwork.foundry.ui.group
@@ -99,43 +112,110 @@ fun WikiHome(route: WikiRoute) = WikiFrame(route.slug, route.name) { model, wiki
 }
 
 private fun LazyListScope.sections(model: WikiModel, wiki: ClientWiki, opening: WikiSectionId?, open: (WikiSectionId) -> Unit) {
-    item("client") { ClientHeader(model, wiki, Modifier.animateItem()) }
-    val links = listOf("Production" to wiki.headerLinks?.productionUrl, "Staging" to wiki.headerLinks?.stagingUrl)
-        .mapNotNull { (title, link) -> webAddress(link)?.let { title to it } }
-    group(links, { "link:${it.first}" }) { (title, link), position -> LinkRow(title, link, position, Modifier.animateItem()) }
+    item("client") { ClientCard(model, wiki, Modifier.animateItem()) }
     WikiSectionGroup.entries.forEach { group ->
-        val shown = model.sections.filter { it.group == group }
-        if (shown.isEmpty()) return@forEach
+        val (wide, small) = model.sections.filter { it.group == group }.partition { it.hasGlance(wiki) }
+        if (wide.isEmpty() && small.isEmpty()) return@forEach
         header(group.title)
-        group(shown, { it.id }) { section, position ->
-            val state = wiki.stateOf(section, model.invoices)
-            GroupRow(
-                section.title, Modifier.animateItem(), position,
-                trailing = when {
-                    opening == section -> { { LoadingIndicator(Modifier.size(24.dp)) } }
-                    !section.isNative -> { { WebArrow() } }
-                    state != null -> { { RowValue(state) } }
-                    else -> null
-                },
-            ) { open(section) }
+        // What's worth more than a figure takes the width of the page; the rest sit side by side.
+        wide.forEachIndexed { index, section ->
+            item(section.id) { GlanceCard(section, wiki, Modifier.animateItem().padding(top = if (index > 0) 8.dp else 0.dp).acrossPage()) { open(section) } }
+        }
+        if (small.isNotEmpty()) item("cards:${group.id}") {
+            CardGrid(small.size, Modifier.animateItem().padding(top = if (wide.isEmpty()) 0.dp else 8.dp)) { index, cell ->
+                val section = small[index]
+                SectionCard(section, wiki.stateOf(section, model.invoices), opening == section, cell) { open(section) }
+            }
         }
     }
     item("foot") { Spacer(Modifier.padding(12.dp)) }
 }
 
+/** The client in their own colours, with their live and staging sites a tap away. */
 @Composable
-private fun ClientHeader(model: WikiModel, wiki: ClientWiki, modifier: Modifier) {
+private fun ClientCard(model: WikiModel, wiki: ClientWiki, modifier: Modifier) {
     val app = LocalApp.current
+    val context = LocalContext.current
     val client = app.clientBook.find(model.slug)
+    val scheme = MaterialTheme.colorScheme
     val under = wiki.updatedAt?.let { "Updated ${ago(it)}" } ?: wiki.website?.takeIf { it.isNotBlank() }?.let(::hostOf)
-    Row(
-        modifier.padding(horizontal = PageMargin + 4.dp, vertical = 12.dp).semantics(mergeDescendants = true) {},
-        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-    ) {
-        ClientMark(model.name, app.api.absoluteUrl(client?.logoUrl), client?.brandColour, size = 64.dp)
-        Column {
-            Text(wiki.clientName, style = MaterialTheme.typography.headlineSmallEmphasized)
-            if (under != null) Text(under, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Card(modifier.padding(top = 8.dp).acrossPage(), MaterialTheme.shapes.extraLarge, CardDefaults.cardColors(scheme.secondaryContainer, scheme.onSecondaryContainer)) {
+        Column(Modifier.padding(20.dp)) {
+            ClientMark(model.name, app.api.absoluteUrl(client?.logoUrl), client?.brandColour, size = 80.dp)
+            Column(Modifier.padding(top = 16.dp).semantics(mergeDescendants = true) {}) {
+                Text(wiki.clientName, style = MaterialTheme.typography.headlineMediumEmphasized)
+                if (under != null) Text(under)
+            }
+            val live = webAddress(wiki.headerLinks?.productionUrl)
+            val staging = webAddress(wiki.headerLinks?.stagingUrl)
+            if (live != null || staging != null) FlowRow(Modifier.padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
+                if (live != null) Button({ openWeb(context, live) }, ButtonDefaults.shapes()) { SiteLabel("Live site", Icons.Rounded.Language) }
+                if (staging != null) Button({ openWeb(context, staging) }, ButtonDefaults.shapes(), colors = ButtonDefaults.buttonColors(scheme.surfaceBright, scheme.onSurface)) { SiteLabel("Staging", Icons.Rounded.Construction) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SiteLabel(text: String, icon: ImageVector) {
+    Icon(icon, null, Modifier.size(ButtonDefaults.IconSize))
+    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+    Text(text)
+}
+
+/** A section: what it is, the figure across from it, and what the figure counts or what's newest. */
+@Composable
+private fun SectionCard(section: WikiSectionId, state: SectionState, opening: Boolean, modifier: Modifier, onClick: () -> Unit) = WikiCard(modifier, onClick) {
+    CardHead(start = { Icon(section.icon, null, tint = MaterialTheme.colorScheme.primary) }) {
+        if (opening) LoadingIndicator(Modifier.size(24.dp))
+        else if (!section.isNative) WebArrow()
+        else if (state.figure != null) Text(
+            state.figure, Modifier.semantics { contentDescription = state.spoken ?: state.figure }, maxLines = 1,
+            style = MaterialTheme.typography.titleLargeEmphasized.copy(fontFeatureSettings = "tnum"),
+        )
+    }
+    CardWords(section.title, state.words)
+}
+
+private val ClientWiki.headline: ClientWiki.Metric? get() = metrics.metrics.firstOrNull { it.hidden != true && it.value != null && it.history.orEmpty().filterNotNull().size >= 2 }
+
+/** The sections whose state is worth more than a figure. */
+internal fun WikiSectionId.hasGlance(wiki: ClientWiki): Boolean = when (this) {
+    WikiSectionId.DELIVERY -> wiki.deliverySummary().percent != null
+    WikiSectionId.METRICS -> wiki.headline != null
+    WikiSectionId.MONITORS -> wiki.monitors.monitors.any { !it.isPaused }
+    WikiSectionId.TEAM -> wiki.team.size + wiki.productTeam.size > 1
+    else -> false
+}
+
+/** How far along the work is, the main figure and its line, whether everything's up, or the faces of who's on it. */
+@Composable
+private fun GlanceCard(section: WikiSectionId, wiki: ClientWiki, modifier: Modifier, onClick: () -> Unit) = WikiCard(modifier, onClick) {
+    Row(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Icon(section.icon, null, tint = MaterialTheme.colorScheme.primary)
+        Text(section.title, style = MaterialTheme.typography.titleMedium)
+    }
+    when (section) {
+        WikiSectionId.DELIVERY -> {
+            val summary = wiki.deliverySummary()
+            RingRow((summary.percent ?: 0) / 100f) {
+                CardWords("${summary.done} of ${summary.total} done", summary.nextMilestone?.let { "Next: ${it.name}, ${utcDay(it.date)}" })
+            }
+        }
+        WikiSectionId.METRICS -> wiki.headline?.let { metric ->
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
+                MetricWords(metric, Modifier.weight(1f))
+                MetricLine(metric, Modifier.weight(1f).height(56.dp))
+            }
+        }
+        WikiSectionId.MONITORS -> MonitorHealth(wiki.monitors.monitors)
+        else -> {
+            val app = LocalApp.current
+            val people = wiki.productTeam + wiki.team
+            AvatarStack(
+                people.map { Face(it.name, app.api.absoluteUrl(it.avatarUrl)) },
+                Modifier.semantics { contentDescription = people.joinToString(", ") { it.name } }, size = 48.dp, max = 6,
+            )
         }
     }
 }

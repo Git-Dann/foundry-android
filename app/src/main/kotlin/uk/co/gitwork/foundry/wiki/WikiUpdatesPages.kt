@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.time.Instant
@@ -52,7 +49,7 @@ import uk.co.gitwork.foundry.core.model.WikiUpdateDraft
 import uk.co.gitwork.foundry.core.model.WikiUpdates
 import uk.co.gitwork.foundry.core.text.Dates
 import uk.co.gitwork.foundry.core.text.Markdown
-import uk.co.gitwork.foundry.core.text.plain
+import uk.co.gitwork.foundry.core.text.preview
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.WikiPageRoute
 import uk.co.gitwork.foundry.ui.AddButton
@@ -115,6 +112,18 @@ fun UpdatesPage(model: WikiModel) {
 }
 
 private fun LazyListScope.standing(state: WikiUpdates.State, client: String) {
+    state.nextRelease?.let { release ->
+        item("release") {
+            TextCard(Modifier.semantics(mergeDescendants = true) {}) {
+                RingRow(release.done.toFloat() / release.total.coerceAtLeast(1), size = 96.dp) {
+                    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+                    Text("Next release", color = quiet)
+                    Text(release.label, style = MaterialTheme.typography.titleLargeEmphasized)
+                    Text(listOfNotNull("${release.done} of ${release.total} done", release.endDate?.let { "due ${utcDay(it)}" }).joinToString(", "), color = quiet)
+                }
+            }
+        }
+    }
     val waiting = state.waitingOnClient.take(5)
     if (waiting.isNotEmpty()) header("Waiting on $client")
     group(waiting, { "waiting:${it.id}" }) { item, position ->
@@ -122,19 +131,6 @@ private fun LazyListScope.standing(state: WikiUpdates.State, client: String) {
             position = position,
             supporting = { StatusLine(item.since?.let { "Waiting since ${day(it)}" }, FoundryTheme.severity.warning, item.need, lines = 4) },
         ) { Text(item.title) }
-    }
-    state.nextRelease?.let { release ->
-        header("Next release")
-        item("release") {
-            TextCard(Modifier.semantics(mergeDescendants = true) {}) {
-                Text(release.label, style = MaterialTheme.typography.titleMedium)
-                LinearWavyProgressIndicator(
-                    { release.done.toFloat() / release.total.coerceAtLeast(1) },
-                    Modifier.fillMaxWidth().padding(vertical = 12.dp).clearAndSetSemantics {},
-                )
-                StatusLine("${release.done} of ${release.total} done", Color.Unspecified, release.endDate?.let { "Due ${utcDay(it)}" })
-            }
-        }
     }
     tasks("In progress", state.inProgress.take(6))
     tasks("Up next", state.upNext.take(5))
@@ -168,7 +164,7 @@ private fun LazyListScope.week(row: UpdatesRow.Week, open: (String) -> Unit) {
         item("update:${update.id}") {
             GroupRow(
                 update.subject, position = RowPosition(0, items.size + 1), overline = "Weekly update",
-                supporting = Markdown.plain(update.body).replace('\n', ' '),
+                supporting = Markdown.preview(update.body),
             ) { open(update.weekStart) }
         }
     }

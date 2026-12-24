@@ -1,9 +1,7 @@
 package uk.co.gitwork.foundry.wiki
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -12,7 +10,6 @@ import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.ViewKanban
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,10 +23,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.core.api.ApiError
 import uk.co.gitwork.foundry.core.model.TaskStatus
@@ -61,7 +58,6 @@ import uk.co.gitwork.foundry.ui.SwitchRow
 import uk.co.gitwork.foundry.ui.TextFieldRow
 import uk.co.gitwork.foundry.ui.group
 import uk.co.gitwork.foundry.ui.header
-import java.time.LocalDate
 
 private val WikiPlan.Stage.title get() = release?.label ?: "Not in a release"
 
@@ -99,7 +95,7 @@ fun PlanPage(model: WikiModel) {
             WikiList(padding, { model.loadPlan() }, writes, if (plan.stages.isEmpty() && dates.isEmpty()) "Nothing planned yet" to "Releases and their cards appear here." else null) {
                 if (dates.isNotEmpty()) header("Key dates")
                 group(dates, { "date:${it.id}" }) { date, position ->
-                    GroupRow(date.title, Modifier.animateItem(), position, supporting = date.note?.ifBlank { null }, trailing = { RowValue(day(date.date)) })
+                    GroupRow(date.title, Modifier.animateItem(), position, supporting = listOfNotNull(day(date.date), date.note?.ifBlank { null }).joinToString(" \u00B7 "), leading = { DayMark(localDate(date.date)) })
                 }
                 ahead.forEach { stage ->
                     val (done, open) = stage.cards.partition { it.status == TaskStatus.DONE }
@@ -151,13 +147,11 @@ private fun Progress(release: WikiPlan.Release, stage: WikiPlan.Stage, position:
     val late = release.endDate?.let { localDate(it) < LocalDate.now() } == true
     GroupRow(
         modifier, position,
+        leading = if (stage.total > 0) { { Ring(stage.done.toFloat() / stage.total) } } else null,
         supporting = {
-            Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                if (stage.total > 0) LinearProgressIndicator({ stage.done.toFloat() / stage.total }, Modifier.padding(top = 8.dp).fillMaxWidth().clearAndSetSemantics {})
-                val due = release.endDate?.let { "Due ${day(it)}" }
-                val hidden = "Hidden from the client".takeIf { release.hidden == true }
-                if (due != null || hidden != null) StatusLine(due, if (late) FoundryTheme.severity.danger else Color.Unspecified, hidden)
-            }
+            val due = release.endDate?.let { "Due ${day(it)}" }
+            val hidden = "Hidden from the client".takeIf { release.hidden == true }
+            if (due != null || hidden != null) StatusLine(due, if (late) FoundryTheme.severity.danger else Color.Unspecified, hidden)
         },
         onClick = onEdit,
     ) { Text(if (stage.total == 0) "Nothing in it yet" else "${stage.done} of ${stage.total} done", style = MaterialTheme.typography.titleMedium) }

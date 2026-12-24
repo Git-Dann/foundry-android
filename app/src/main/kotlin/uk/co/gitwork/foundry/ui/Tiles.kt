@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -31,18 +32,30 @@ import androidx.compose.ui.unit.dp
  */
 class Tile(val title: String, val value: String?, val urgent: Boolean = false, val progress: Float? = null, val onClick: () -> Unit)
 
-/** Tiles two to a row, or four on a wide screen. A short last row stretches, so there's never a hole. */
+/** Tiles two to a row, or four on a wide screen. */
 @Composable
-fun Tiles(tiles: List<Tile>, modifier: Modifier = Modifier) {
+fun Tiles(tiles: List<Tile>, modifier: Modifier = Modifier) = CardGrid(tiles.size, modifier, stacks = false) { index, cell -> TileCard(tiles[index], cell) }
+
+/** The reader has made text large enough that things side by side have to stack. */
+val isLargeText: Boolean @Composable get() = LocalDensity.current.fontScale > 1.3f
+
+/**
+ * Cards two to a row, or four on a wide screen, a row's cards the same height; one to a row in large
+ * text if it [stacks]. A short last row stretches, so there's never a hole. A cell can't hold anything
+ * that measures itself late (a lazy list, `BoxWithConstraints`).
+ */
+@Composable
+fun CardGrid(count: Int, modifier: Modifier = Modifier, stacks: Boolean = true, cell: @Composable (index: Int, modifier: Modifier) -> Unit) {
+    val large = stacks && isLargeText
     BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = PageMargin)) {
-        val perRow = if (maxWidth >= 600.dp) 4 else 2
+        val perRow = (if (maxWidth >= 600.dp) 4 else 2) / if (large) 2 else 1
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             var start = 0
-            tileRows(tiles.size, perRow).forEach { count ->
-                val row = tiles.subList(start, start + count)
-                start += count
+            tileRows(count, perRow).forEach { inRow ->
+                val first = start
+                start += inRow
                 Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
-                    row.forEach { TileCard(it, Modifier.weight(1f).fillMaxHeight()) }
+                    repeat(inRow) { cell(first + it, Modifier.weight(1f).fillMaxHeight()) }
                 }
             }
         }

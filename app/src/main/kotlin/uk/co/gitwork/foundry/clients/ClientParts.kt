@@ -30,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +52,7 @@ import uk.co.gitwork.foundry.shell.WikiRoute
 import uk.co.gitwork.foundry.shell.openWeb
 import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.PageMargin
+import uk.co.gitwork.foundry.ui.isLargeText
 
 /** Whether prices show at all: the business's own switch, on top of what the server lets this person see. */
 internal val AppModel.showMoney: Boolean get() = me?.showDevRates == true
@@ -102,9 +102,6 @@ internal fun Modifier.bleed(margin: Dp) = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra))
     layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
 }
-
-/** The reader has made text large enough that things side by side have to stack. */
-internal val isLargeText: Boolean @Composable get() = LocalDensity.current.fontScale > 1.3f
 
 /** Figures in even columns, however many there are: a row of up to three, else two by two. */
 @Composable

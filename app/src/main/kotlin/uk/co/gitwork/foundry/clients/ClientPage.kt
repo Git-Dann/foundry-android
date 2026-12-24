@@ -61,12 +61,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import uk.co.gitwork.foundry.dispatch.askDispatch
 import uk.co.gitwork.foundry.core.model.ClientFact
 import uk.co.gitwork.foundry.core.model.ClientSummary
 import uk.co.gitwork.foundry.core.model.canManageClients
 import uk.co.gitwork.foundry.core.model.canPlaceDevelopers
 import uk.co.gitwork.foundry.core.model.portalUrl
+import uk.co.gitwork.foundry.dispatch.askDispatch
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.shell.BoardRoute
 import uk.co.gitwork.foundry.shell.ClientRoute
@@ -88,6 +88,7 @@ import uk.co.gitwork.foundry.ui.OverflowMenu
 import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.Refreshable
 import uk.co.gitwork.foundry.ui.TextFieldRow
+import uk.co.gitwork.foundry.ui.isLargeText
 
 /**
  * A client's page, in the colours of their logo: who they are and where to go at the top, on a band
