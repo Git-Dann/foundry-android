@@ -7,16 +7,20 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import uk.co.gitwork.foundry.R
+import uk.co.gitwork.foundry.foundry
+import uk.co.gitwork.foundry.notes.NoteNotices
 import uk.co.gitwork.foundry.notifications.NewsCheck
 import uk.co.gitwork.foundry.shell.AppRequest
 
 /** What the phone does for someone outside the app while they're signed in: shortcuts, and the check for news. */
 object SignedInExtras {
-    private val ids = listOf("ask-dispatch", "new-to-do", "search")
+    private val ids = listOf("ask-dispatch", "new-to-do", "search", "record")
 
-    fun start(context: Context, canUseDispatch: Boolean) {
+    fun start(context: Context, canUseDispatch: Boolean, canRecord: Boolean) {
         NewsCheck.start(context)
+        if (canRecord) { NoteNotices.start(context); context.foundry.recordings.start() }
         val shortcuts = listOfNotNull(
+            shortcut(context, ids[3], "Record", R.drawable.shortcut_record, AppRequest.record(context)).takeIf { canRecord },
             shortcut(context, ids[0], "Ask Dispatch", R.drawable.shortcut_dispatch, AppRequest.askDispatch(context)).takeIf { canUseDispatch },
             shortcut(context, ids[1], "New to-do", R.drawable.shortcut_new_to_do, AppRequest.newToDo(context)),
             shortcut(context, ids[2], "Search", R.drawable.shortcut_search, AppRequest.search(context)),

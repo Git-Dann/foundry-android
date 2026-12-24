@@ -12,3 +12,5 @@ local.properties
 signing.properties
 google-services.json
 captures/
+# Fetched by the build and checked against a hash.
+third_party/

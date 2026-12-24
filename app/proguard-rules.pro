@@ -6,3 +6,6 @@
     public static final ** INSTANCE;
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# The speech engine's native code finds these classes and their fields by name.
+-keep class com.k2fsa.sherpa.onnx.** { *; }

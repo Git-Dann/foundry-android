@@ -50,7 +50,6 @@ fun TabPage(
     val app = LocalApp.current
     val navigator = LocalNavigator.current
     val context = LocalContext.current
-    val openMenu = LocalOpenMenu.current
     val scope = rememberCoroutineScope()
     val model = viewModel { SearchModel(app) }
     val bar = rememberContainedSearchBarState()
@@ -107,16 +106,8 @@ fun TabPage(
                     searchBarColors = SearchBarDefaults.colors(containerColor = FoundryTheme.card),
                     appBarContainerColor = FoundryTheme.page, scrolledAppBarContainerColor = FoundryTheme.page,
                 ),
-                navigationIcon = {
-                    IconButton(openMenu) {
-                        BadgedBox({ if (app.bell.unread > 0) Badge() }) {
-                            Icon(Icons.Rounded.Menu, if (app.bell.unread > 0) "Menu, ${app.bell.unread} unread" else "Menu")
-                        }
-                    }
-                },
-                actions = {
-                    IconButton({ navigator.open(AccountRoute) }) { Avatar(app.name, app.api.absoluteUrl(app.me?.avatarUrl), size = 32.dp) }
-                },
+                navigationIcon = { MenuButton() },
+                actions = { AccountButton() },
             )
             ExpandedFullScreenContainedSearchBar(bar, field) {
                 SearchResultsList(model, onClient = { leave { navigator.open(ClientRoute(it.slug, it.name)) } }, onHit = ::open)
@@ -126,4 +117,21 @@ fun TabPage(
         containerColor = FoundryTheme.page,
         snackbarHost = { SnackbarHost(LocalSnackbar.current) },
     ) { content(it) }
+}
+
+/** Opens the side menu, with a dot while there's something unread in it. */
+@Composable
+internal fun MenuButton() {
+    val unread = LocalApp.current.bell.unread
+    IconButton(LocalOpenMenu.current) {
+        BadgedBox({ if (unread > 0) Badge() }) { Icon(Icons.Rounded.Menu, if (unread > 0) "Menu, $unread unread" else "Menu") }
+    }
+}
+
+/** Your picture, which opens your account. */
+@Composable
+internal fun AccountButton() {
+    val app = LocalApp.current
+    val navigator = LocalNavigator.current
+    IconButton({ navigator.open(AccountRoute) }) { Avatar(app.name, app.api.absoluteUrl(app.me?.avatarUrl), size = 32.dp) }
 }

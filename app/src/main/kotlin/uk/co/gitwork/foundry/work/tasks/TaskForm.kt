@@ -54,7 +54,9 @@ import java.time.LocalDate
 
 sealed interface TaskFormMode {
     /** With no client, the form asks which. */
-    data class New(val client: TaskClientRef?, val laneId: String? = null) : TaskFormMode
+    data class New(val client: TaskClientRef?, val laneId: String? = null, val start: Start = Start()) : TaskFormMode
+    /** What's already known about a new one. With no [due], it's due today, as the web's new task starts. */
+    data class Start(val title: String = "", val details: String = "", val due: LocalDate? = null)
     data class Edit(val task: ClientTask) : TaskFormMode
 }
 
@@ -63,16 +65,15 @@ sealed interface TaskFormMode {
 private class TaskFormState(mode: TaskFormMode) {
     val editing = (mode as? TaskFormMode.Edit)?.task
     val asksForClient = mode is TaskFormMode.New && mode.client == null
-    private val opened = LocalDate.now()
+    private val start = (mode as? TaskFormMode.New)?.start ?: TaskFormMode.Start()
 
-    var title by mutableStateOf(editing?.title.orEmpty())
-    var details by mutableStateOf(editing?.description.orEmpty())
+    var title by mutableStateOf(editing?.title ?: start.title)
+    var details by mutableStateOf(editing?.description ?: start.details)
     var criteria by mutableStateOf(editing?.acceptanceCriteria.orEmpty())
     var client by mutableStateOf(editing?.client ?: (mode as? TaskFormMode.New)?.client)
     var laneId by mutableStateOf((mode as? TaskFormMode.New)?.laneId ?: TaskStatus.BACKLOG.name)
     var assignees by mutableStateOf(editing?.assignees.orEmpty())
-    /** Today for a new one, as the web's new task starts. */
-    var due by mutableStateOf(if (editing == null) opened else editing.dueOn)
+    var due by mutableStateOf(if (editing == null) start.due ?: LocalDate.now() else editing.dueOn)
     var priority by mutableStateOf(TaskPriority.entries.firstOrNull { it.name == editing?.priority } ?: TaskPriority.MEDIUM)
     var label by mutableStateOf(TaskLabel.entries.firstOrNull { it.name == editing?.label })
     var releaseId by mutableStateOf(editing?.release?.id)
@@ -86,7 +87,7 @@ private class TaskFormState(mode: TaskFormMode) {
     private val estimateHours: Double? get() = estimate.trim().replace(',', '.').toDoubleOrNull()
     val estimateIsWrong get() = estimate.isNotBlank() && estimateHours?.let { it in 0.0..10_000.0 } != true
     val canSave get() = cleanTitle.isNotEmpty() && cleanTitle.length <= 200 && client != null && !estimateIsWrong
-    val edited get() = if (editing != null) patch(editing) != TaskPatch() else cleanTitle.isNotEmpty() || details.isNotEmpty() || criteria.isNotEmpty()
+    val edited get() = if (editing != null) patch(editing) != TaskPatch() else cleanTitle != start.title || details != start.details || criteria.isNotEmpty()
 
     val lanes: List<BoardLane> get() = TaskBoard.lanes(choices.columns)
     val people: List<TaskUserRef> get() = TaskPerson.assignable(choices.people, client?.id.orEmpty(), editing?.assignees ?: assignees)

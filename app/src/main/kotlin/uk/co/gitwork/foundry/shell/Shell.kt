@@ -19,10 +19,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
@@ -67,6 +69,7 @@ import uk.co.gitwork.foundry.clients.clientEntries
 import uk.co.gitwork.foundry.dispatch.dispatchEntries
 import uk.co.gitwork.foundry.documents.documentEntries
 import uk.co.gitwork.foundry.home.homeEntries
+import uk.co.gitwork.foundry.notes.noteEntries
 import uk.co.gitwork.foundry.pulse.pulseEntries
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.session.SignedInExtras
@@ -94,7 +97,7 @@ fun Shell() {
         onPauseOrDispose { refreshing.cancel() }
     }
     val canUseDispatch = app.me?.canUseDispatch == true
-    LaunchedEffect(canUseDispatch) { SignedInExtras.start(context.applicationContext, canUseDispatch) }
+    LaunchedEffect(canUseDispatch, app.isInternal) { SignedInExtras.start(context.applicationContext, canUseDispatch, canRecord = app.isInternal) }
     LaunchedEffect(app.pending) {
         val request = app.pending ?: return@LaunchedEffect
         // Clearing it restarts this effect, so nothing here may wait.
@@ -105,6 +108,7 @@ fun Shell() {
             is AppRequest.Page -> navigator.open(request.route, request.tab)
             AppRequest.AskDispatch -> if (canUseDispatch) navigator.select(Tab.DISPATCH)
             AppRequest.NewToDo -> { navigator.select(Tab.WORK); app.wantsNewToDo = true }
+            AppRequest.Record -> if (app.isInternal) { navigator.select(Tab.NOTES); app.wantsRecording = true }
             AppRequest.Search -> { navigator.select(Tab.HOME); app.wantsSearch = true }
         }
     }
@@ -131,6 +135,7 @@ private fun Tabs(navigator: Navigator, content: @Composable () -> Unit) {
         navigationItems = {
             Tab.entries.forEach { tab ->
                 if (tab == Tab.DISPATCH && app.me?.canUseDispatch != true) return@forEach
+                if (tab == Tab.NOTES && !app.isInternal) return@forEach
                 val selected = navigator.tab == tab
                 NavigationSuiteItem(
                     selected, onClick = { navigator.select(tab) },
@@ -156,6 +161,7 @@ private val Tab.icon: ImageVector get() = when (this) {
     Tab.HOME -> Icons.Outlined.Home
     Tab.WORK -> Icons.Outlined.CheckCircle
     Tab.CLIENTS -> Icons.Outlined.People
+    Tab.NOTES -> Icons.Outlined.Mic
     Tab.DISPATCH -> Icons.Outlined.AutoAwesome
 }
 
@@ -163,6 +169,7 @@ private val Tab.selectedIcon: ImageVector get() = when (this) {
     Tab.HOME -> Icons.Rounded.Home
     Tab.WORK -> Icons.Rounded.CheckCircle
     Tab.CLIENTS -> Icons.Rounded.People
+    Tab.NOTES -> Icons.Rounded.Mic
     Tab.DISPATCH -> Icons.Rounded.AutoAwesome
 }
 
@@ -184,6 +191,7 @@ private fun Pages(navigator: Navigator) {
             workEntries()
             clientEntries()
             wikiEntries()
+            noteEntries()
             dispatchEntries()
             documentEntries()
             pulseEntries()

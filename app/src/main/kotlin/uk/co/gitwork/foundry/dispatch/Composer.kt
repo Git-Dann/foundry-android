@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -54,20 +56,35 @@ import uk.co.gitwork.foundry.ui.CompanyMark
 import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.PageMargin
 
-/** One box for the question, who it's about, and the button that sends it or stops the answer. */
+/** The box for a question to Dispatch, with who it's about in it. */
 @Composable
 internal fun Composer(chat: DispatchChat, onPickClient: () -> Unit, modifier: Modifier = Modifier) {
     val focus = remember { FocusRequester() }
-    val haptics = LocalHapticFeedback.current
-    val isEmpty by remember(chat) { derivedStateOf { chat.draft.text.isBlank() } }
     LaunchedEffect(chat.focusRequests) { if (chat.focusRequests > 0) focus.requestFocus() }
+    QuestionBox(chat.draft, "Ask Dispatch", chat.isAnswering, chat::ask, chat::stop, modifier, focus) { Scope(chat, onPickClient, it) }
+}
+
+/** One box for the question, whatever belongs beside it, and the button that sends it or stops the answer. */
+@Composable
+internal fun QuestionBox(
+    draft: TextFieldState,
+    placeholder: String,
+    isAnswering: Boolean,
+    onAsk: (String) -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+    focus: FocusRequester = remember { FocusRequester() },
+    beside: @Composable (Modifier) -> Unit = { Spacer(it) },
+) {
+    val haptics = LocalHapticFeedback.current
+    val isEmpty by remember(draft) { derivedStateOf { draft.text.isBlank() } }
 
     fun send() {
-        if (isEmpty || chat.isAnswering) return
-        val question = chat.draft.text.toString()
-        chat.draft.clearText()
+        if (isEmpty || isAnswering) return
+        val question = draft.text.toString()
+        draft.clearText()
         haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-        chat.ask(question)
+        onAsk(question)
     }
 
     Surface(
@@ -76,8 +93,8 @@ internal fun Composer(chat: DispatchChat, onPickClient: () -> Unit, modifier: Mo
     ) {
         Column {
             TextField(
-                chat.draft, Modifier.fillMaxWidth().focusRequester(focus),
-                placeholder = { Text("Ask Dispatch") },
+                draft, Modifier.fillMaxWidth().focusRequester(focus),
+                placeholder = { Text(placeholder) },
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
                 onKeyboardAction = { send() },
@@ -87,12 +104,12 @@ internal fun Composer(chat: DispatchChat, onPickClient: () -> Unit, modifier: Mo
                 ),
             )
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Scope(chat, onPickClient, Modifier.weight(1f, fill = false))
+                beside(Modifier.weight(1f, fill = false))
                 FilledIconButton(
-                    { if (chat.isAnswering) chat.stop() else send() }, IconButtonDefaults.shapes(), Modifier.padding(start = 8.dp),
-                    enabled = chat.isAnswering || !isEmpty,
+                    { if (isAnswering) onStop() else send() }, IconButtonDefaults.shapes(), Modifier.padding(start = 8.dp),
+                    enabled = isAnswering || !isEmpty,
                 ) {
-                    AnimatedContent(chat.isAnswering) { answering ->
+                    AnimatedContent(isAnswering) { answering ->
                         if (answering) Icon(Icons.Rounded.Stop, "Stop") else Icon(Icons.Rounded.ArrowUpward, "Send")
                     }
                 }

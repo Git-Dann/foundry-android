@@ -100,7 +100,7 @@ a second one, and say so in your report.
   `FoundrySheet(onDismiss, title) { close -> }`, `FormScreen(title, saveLabel, onDismiss, edited, canSave, onSave)`
   (`onSave` returns null or what went wrong), `ConfirmDialog`, `MessageDialog`, `FullScreenDialog`, `LocalSnackbar`.
 - **`ui/Fields.kt`** `TextFieldRow`, `SwitchRow`, `ChoiceRow`, `ChoiceMenu`, `ActionMenu(open, onDismiss, listOf(MenuAction(…)))`,
-  `OverflowMenu(actions)`, `DateRow`, `DayPicker`, `TimeRow`.
+  `OverflowMenu(actions)`, `EitherButtons(first, second, isSecond)`, `DateRow`, `DayPicker`, `TimeRow`.
 - **`ui/Logo.kt`** `ClientMark(name, logoUrl, brandHex, size)`, `ClientTheme(name, logoUrl, brandHex) { }`,
   `Avatar(name, url, size)`, `AvatarStack(listOf(Face(name, url)))`. Pass URLs through `api.absoluteUrl(…)`.
 - **`ui/MarkdownText.kt`** `MarkdownText(markdown, folds, streaming)`, `inlineMarkdown(text)`.
@@ -108,6 +108,9 @@ a second one, and say so in your report.
   `LocalNavigator.current.open(route)`, `.back()`, `.reselected` (scroll to top), `openWeb(context, link)`.
 - **`session/`** `LocalApp.current`: `api`, `me`, `can("permission")`, `sees("module")`, `clientBook`,
   `bell`, `prefs`. A `ViewModel` is made with `viewModel(key = id) { MyModel(app, id) }`.
+
+- **`notes/`** Recording, transcripts and uploads outlive any screen: they belong to `app.recordings`
+  (`Recordings.kt`), and the rules are in `:core`'s `recorder/`. Read `docs/recordings.md` first.
 
 Each area owns one package and its `…Entries.kt`, which says which page each route draws. On a wide
 screen a list and its detail sit side by side through the entry's `ListDetailSceneStrategy` metadata.

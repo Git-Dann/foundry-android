@@ -30,6 +30,7 @@ fun SearchPage(
     query: String,
     onQueryChange: (String) -> Unit,
     onBack: () -> Unit,
+    navigationIcon: @Composable () -> Unit = { BackButton(onBack) },
     actions: (@Composable RowScope.() -> Unit)? = null,
     floatingActionButton: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
@@ -51,7 +52,7 @@ fun SearchPage(
                         },
                     )
                 },
-                navigationIcon = { BackButton(onBack) },
+                navigationIcon = navigationIcon,
                 actions = actions,
                 colors = SearchBarDefaults.appBarWithSearchColors(
                     searchBarColors = SearchBarDefaults.colors(containerColor = FoundryTheme.card),

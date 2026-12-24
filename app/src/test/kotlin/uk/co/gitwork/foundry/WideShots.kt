@@ -16,6 +16,7 @@ import uk.co.gitwork.foundry.shell.ClientsRoute
 import uk.co.gitwork.foundry.shell.DispatchRoute
 import uk.co.gitwork.foundry.shell.DocumentsRoute
 import uk.co.gitwork.foundry.shell.HomeRoute
+import uk.co.gitwork.foundry.shell.NotesRoute
 import uk.co.gitwork.foundry.shell.PeopleRoute
 import uk.co.gitwork.foundry.shell.PulseRoute
 import uk.co.gitwork.foundry.shell.Route
@@ -35,6 +36,7 @@ class WideShots(look: Look) : ScreenshotTest(look) {
 
     @Test fun home() = wide("home", HomeRoute)
     @Test fun dispatch() = wide("dispatch", DispatchRoute, Tab.DISPATCH)
+    @Test fun notes() = wide("notes", NotesRoute, Tab.NOTES, open = "Booking app check-in")
     @Test fun backstage() = wide("backstage", BackstageRoute())
     @Test fun calendar() = wide("team-calendar", BackstageRoute(BackstageArea.CALENDAR))
     @Test fun agenda() = wide("agenda", CalendarRoute)

@@ -39,6 +39,8 @@ import uk.co.gitwork.foundry.notifications.rememberNotificationAccess
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.session.Prefs
 import uk.co.gitwork.foundry.shell.BackstageRoute
+import kotlinx.coroutines.flow.map
+import uk.co.gitwork.foundry.notes.RecordingSettingsSheet
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.Tab
 import uk.co.gitwork.foundry.shell.openWeb
@@ -64,6 +66,9 @@ fun AccountScreen(onBack: () -> Unit) {
     var profile by remember { mutableStateOf<MyPublicProfile?>(null) }
     var showingMeetingCard by remember { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf(false) }
+    var showingRecordings by remember { mutableStateOf(false) }
+    // What would be left behind on this phone, for the person deciding whether to sign out.
+    val unsent by remember { app.recordings.store.recordings.map { all -> all.count { it.owner == app.recordings.owner && !it.finished } } }.collectAsStateWithLifecycle(0)
 
     LaunchedEffect(Unit) {
         profile = app.api.cached(PublicProfileApi.mine())
@@ -91,16 +96,26 @@ fun AccountScreen(onBack: () -> Unit) {
                 GroupRow("Open Foundry on the web", position = if (app.canUseBackstage) RowPosition(3, 4) else RowPosition(2, 3)) { openWeb(context, "/app") }
             }
             header("This phone")
+            val phoneRows = if (app.isInternal) 3 else 2
             item {
-                SwitchRow("Notifications", notifications.isOn, RowPosition(0, 2), supporting = "Only what\u2019s for you. Everything else waits in Foundry.") { notifications.change() }
-                SwitchRow("Match my wallpaper", useWallpaper, RowPosition(1, 2), supporting = "Use your phone\u2019s colours instead of ${app.me?.workspace?.name ?: "Foundry"}\u2019s") { on -> scope.launch { app.prefs.set(Prefs.WALLPAPER, on) } }
+                SwitchRow("Notifications", notifications.isOn, RowPosition(0, phoneRows), supporting = "Only what\u2019s for you. Everything else waits in Foundry.") { notifications.change() }
+                SwitchRow("Match my wallpaper", useWallpaper, RowPosition(1, phoneRows), supporting = "Use your phone\u2019s colours instead of ${app.me?.workspace?.name ?: "Foundry"}\u2019s") { on -> scope.launch { app.prefs.set(Prefs.WALLPAPER, on) } }
+                if (app.isInternal) GroupRow("Recordings", position = RowPosition(2, phoneRows), supporting = "Uploads and transcripts") { showingRecordings = true }
             }
             item { GroupRow("Sign out", Modifier.padding(top = 24.dp)) { signingOut = true } }
             item { GroupNote("Foundry ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.padding(bottom = 24.dp)) }
         }
     }
     if (showingMeetingCard) MeetingCardSheet { showingMeetingCard = false }
-    if (signingOut) ConfirmDialog("Sign out of Foundry?", confirm = "Sign out", onDismiss = { signingOut = false }) { app.signOut() }
+    if (showingRecordings) RecordingSettingsSheet { showingRecordings = false }
+    if (signingOut) ConfirmDialog(
+        "Sign out of Foundry?",
+        when (unsent) {
+            0 -> null
+            1 -> "One recording hasn\u2019t reached Foundry yet. It stays on this phone, and carries on when you sign back in."
+            else -> "$unsent recordings haven\u2019t reached Foundry yet. They stay on this phone, and carry on when you sign back in."
+        },
+        confirm = "Sign out", onDismiss = { signingOut = false }) { app.signOut() }
 }
 
 @Composable

@@ -15,6 +15,7 @@ interface Route : NavKey
 @Serializable data object HomeRoute : Route
 @Serializable data object WorkRoute : Route
 @Serializable data object ClientsRoute : Route
+@Serializable data object NotesRoute : Route
 @Serializable data object DispatchRoute : Route
 
 // Home
@@ -35,6 +36,13 @@ interface Route : NavKey
 /** A client's task. [title] shows until the task has loaded. */
 @Serializable data class TaskRoute(val id: String, val clientSlug: String, val title: String = "") : Route
 @Serializable data class ToDoRoute(val id: String) : Route
+
+// Notes
+/** The recording being made now. */
+@Serializable data object RecorderRoute : Route
+/** A note, or the recording it's still being made from. */
+@Serializable data class NoteRoute(val id: String) : Route
+@Serializable data class AskNoteRoute(val id: String, val title: String) : Route
 
 // Clients
 @Serializable data class ClientRoute(val slug: String, val name: String = "") : Route

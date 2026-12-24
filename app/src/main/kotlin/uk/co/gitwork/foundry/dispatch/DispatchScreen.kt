@@ -29,9 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,13 +63,13 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
+import kotlin.math.max
 import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.core.model.Dispatch
 import uk.co.gitwork.foundry.session.LocalApp
-import uk.co.gitwork.foundry.shell.AccountRoute
+import uk.co.gitwork.foundry.shell.AccountButton
 import uk.co.gitwork.foundry.shell.LocalNavigator
-import uk.co.gitwork.foundry.shell.LocalOpenMenu
-import uk.co.gitwork.foundry.ui.Avatar
+import uk.co.gitwork.foundry.shell.MenuButton
 import uk.co.gitwork.foundry.ui.ClientChoices
 import uk.co.gitwork.foundry.ui.ClientPickerSheet
 import uk.co.gitwork.foundry.ui.FoundryTheme
@@ -81,10 +78,9 @@ import uk.co.gitwork.foundry.ui.LocalSnackbar
 import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.SnackbarMessage
 import uk.co.gitwork.foundry.ui.pageBarColours
-import kotlin.math.max
 
 /** The chat's column: the whole width of a phone, a readable measure on anything wider. */
-private val chatWidth = 720.dp
+internal val chatWidth = 720.dp
 
 /** Dispatch: the brief it opens on, the conversation, and the question box riding on the keyboard. */
 @Composable
@@ -146,21 +142,13 @@ fun DispatchScreen() {
 /** The bar of an assistant's own app: the menu, its name, your earlier chats and a new one. */
 @Composable
 private fun DispatchBar(onHistory: (() -> Unit)?, onNew: (() -> Unit)?) {
-    val app = LocalApp.current
-    val navigator = LocalNavigator.current
     TopAppBar(
         title = { Text("Dispatch") },
-        navigationIcon = {
-            IconButton(LocalOpenMenu.current) {
-                BadgedBox({ if (app.bell.unread > 0) Badge() }) {
-                    Icon(Icons.Rounded.Menu, if (app.bell.unread > 0) "Menu, ${app.bell.unread} unread" else "Menu")
-                }
-            }
-        },
+        navigationIcon = { MenuButton() },
         actions = {
             if (onNew != null) IconButton(onNew) { Icon(Icons.Rounded.Add, "New chat") }
             if (onHistory != null) IconButton(onHistory) { Icon(Icons.Rounded.History, "Earlier chats") }
-            IconButton({ navigator.open(AccountRoute) }) { Avatar(app.name, app.api.absoluteUrl(app.me?.avatarUrl), size = 32.dp) }
+            AccountButton()
         },
         colors = pageBarColours(),
     )
@@ -224,14 +212,16 @@ private fun Conversation(chat: DispatchChat, padding: PaddingValues) {
 private fun Working(chat: DispatchChat) {
     val writing = chat.status == null && chat.turns.lastOrNull() is Turn.Answer
     if (writing) return
-    val text = chat.status ?: "Thinking\u2026"
-    Row(
-        Modifier.padding(horizontal = PageMargin).semantics(mergeDescendants = true) { contentDescription = "Dispatch is working: $text"; liveRegion = LiveRegionMode.Polite },
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-    ) {
-        LoadingIndicator(Modifier.size(28.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    Thinking(chat.status ?: "Thinking\u2026")
+}
+
+@Composable
+internal fun Thinking(text: String) = Row(
+    Modifier.padding(horizontal = PageMargin).semantics(mergeDescendants = true) { contentDescription = "Dispatch is working: $text"; liveRegion = LiveRegionMode.Polite },
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+) {
+    LoadingIndicator(Modifier.size(28.dp))
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /**
@@ -239,7 +229,7 @@ private fun Working(chat: DispatchChat) {
  * includes the tab bar under this page, so what's already beneath the page is taken off first.
  */
 @Composable
-private fun AboveKeyboard(content: @Composable () -> Unit) {
+internal fun AboveKeyboard(content: @Composable () -> Unit) {
     val keyboard = WindowInsets.ime
     val bar = WindowInsets.navigationBars
     var beneath by remember { mutableIntStateOf(0) }

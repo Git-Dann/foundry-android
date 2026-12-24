@@ -20,6 +20,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import uk.co.gitwork.foundry.core.model.ClientsApi
+import uk.co.gitwork.foundry.core.recorder.CaptureMode
+import uk.co.gitwork.foundry.core.recorder.CaptureState
+import uk.co.gitwork.foundry.core.recorder.LocalRecording
 import uk.co.gitwork.foundry.samples.Samples
 import uk.co.gitwork.foundry.session.AppModel
 import uk.co.gitwork.foundry.session.Prefs
@@ -43,7 +46,7 @@ class SignOutTests {
             app.prefs.set(Prefs.WALLPAPER, true)
         }
         val file = File(phone.cacheDir, "shared/a/Receipt.jpg").apply { parentFile!!.mkdirs(); writeText("x") }
-        SignedInExtras.start(phone, canUseDispatch = true)
+        SignedInExtras.start(phone, canUseDispatch = true, canRecord = true)
         assertNotNull(run { app.api.cached(ClientsApi.list()) })
         assertTrue(ShortcutManagerCompat.getDynamicShortcuts(phone).isNotEmpty())
 
@@ -63,6 +66,21 @@ class SignOutTests {
         assertEquals(emptyList<Any>(), ShortcutManagerCompat.getDynamicShortcuts(phone))
         // How the phone looks is the phone's, not the person's.
         assertTrue(run { app.prefs.useWallpaper.first() })
+    }
+
+    @Test fun `a recording that hasn't reached Foundry waits for its owner, out of anyone else's sight`() {
+        val phone = ApplicationProvider.getApplicationContext<FoundryApp>()
+        val app = AppModel(phone)
+        run { Samples.signIn!!(app) }
+        val made = LocalRecording("mine", app.recordings.owner!!, "Call", CaptureMode.MEETING, 0, capture = CaptureState.SAVED)
+        run { app.recordings.store.add(made); app.recordings.store.add(made.copy(id = "theirs", owner = "someone-else")) }
+        assertEquals(listOf("mine"), run { app.recordings.mine() }.map { it.id })
+
+        app.signOut()
+        until { app.user == null && app.me == null }
+
+        assertEquals(setOf("mine", "theirs"), run { app.recordings.store.load() }.map { it.id }.toSet())
+        assertEquals(emptyList<Any>(), run { app.recordings.mine() })
     }
 
     /** Lets the phone's main thread work while waiting for it, as it does outside a test. */

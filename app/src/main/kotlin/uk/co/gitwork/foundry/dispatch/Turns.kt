@@ -83,7 +83,7 @@ internal fun TurnView(turn: Turn, chat: DispatchChat, modifier: Modifier) = Box(
 
 /** What the person asked, in a bubble of their own. */
 @Composable
-private fun Question(text: String) {
+internal fun Question(text: String) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
@@ -108,7 +108,7 @@ private fun Answer(answer: Turn.Answer) = Column(Modifier.fillMaxWidth(), Arrang
 }
 
 @Composable
-private fun AnswerActions(text: String) {
+internal fun AnswerActions(text: String) {
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

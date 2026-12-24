@@ -2,14 +2,8 @@ package uk.co.gitwork.foundry.pulse
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,9 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import uk.co.gitwork.foundry.core.api.ApiError
@@ -32,11 +23,10 @@ import uk.co.gitwork.foundry.core.model.PulseTarget
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.ui.ChoiceRow
 import uk.co.gitwork.foundry.ui.ClientPickerSheet
+import uk.co.gitwork.foundry.ui.EitherButtons
 import uk.co.gitwork.foundry.ui.FormScreen
-import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.GroupNote
 import uk.co.gitwork.foundry.ui.GroupRow
-import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.TextFieldRow
 
@@ -80,10 +70,7 @@ internal fun NewScanForm(desk: PulseDesk, onDone: (String?) -> Unit) {
         },
     ) {
         Column(Modifier.padding(top = 8.dp), Arrangement.spacedBy(16.dp)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = PageMargin), Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                Kind("Address", !described, true, Modifier.weight(1f)) { described = false }
-                Kind("Description", described, false, Modifier.weight(1f)) { described = true }
-            }
+            EitherButtons("Address", "Description", described) { described = it }
             if (described) {
                 TextFieldRow(
                     "What it does and where it\u2019s up to", details, { details = it }, singleLine = false, minLines = 5, isError = tooLong,
@@ -114,10 +101,3 @@ internal fun NewScanForm(desk: PulseDesk, onDone: (String?) -> Unit) {
     }
     if (picking) ClientPickerSheet("Client", client?.slug, { picking = false }, first = "None", onFirst = { client = null }) { client = it }
 }
-
-@Composable
-private fun Kind(label: String, selected: Boolean, isFirst: Boolean, modifier: Modifier, onSelect: () -> Unit) = ToggleButton(
-    selected, { onSelect() }, modifier.semantics { role = Role.RadioButton },
-    shapes = if (isFirst) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
-    colors = ToggleButtonDefaults.colors(containerColor = FoundryTheme.card),
-) { Text(label, maxLines = 1) }

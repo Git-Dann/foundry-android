@@ -39,7 +39,7 @@ object Samples {
 
     /** Each area adds its own answers here. */
     private val answers: List<SampleAnswer> =
-        listOf(::clientSamples, ::shellSamples, ::homeSamples, ::backstageSamples, ::dispatchSamples, ::documentSamples, ::pulseSamples, ::workSamples, ::wikiSamples)
+        listOf(::clientSamples, ::shellSamples, ::homeSamples, ::backstageSamples, ::dispatchSamples, ::documentSamples, ::pulseSamples, ::workSamples, ::wikiSamples, ::noteSamples)
 
     val signIn: (suspend (AppModel) -> Unit)? = { it.signIn(token) }
 

@@ -1,3 +1,6 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -17,6 +20,8 @@ android {
         versionCode = System.getenv("FOUNDRY_VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The speech engine is native code, and every phone this runs on is 64-bit Arm.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     // Release signing comes from the environment, never the repo. Without it, the release build is unsigned.
@@ -34,6 +39,7 @@ android {
         debug {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
+            ndk { abiFilters += "x86_64" }
         }
         release {
             isMinifyEnabled = true
@@ -43,6 +49,9 @@ android {
         }
     }
 
+    // The engine's C and C++ doors, which only native apps use. Its Java one doesn't lean on them.
+    packaging { jniLibs { excludes += listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so") } }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -50,7 +59,10 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.maxHeapSize = "2g"; it.maxParallelForks = 2 }
+        unitTests.all { test ->
+            test.maxHeapSize = "2g"
+            test.maxParallelForks = 2
+        }
     }
 }
 
@@ -68,7 +80,28 @@ kotlin {
     }
 }
 
+// Speech to text on the phone. The project publishes its Android library on its own releases page and
+// nowhere else, so it is fetched once and held to this hash.
+val sherpaVersion = "2.0.2"
+val sherpaSha256 = "6420cfb86c2ef8462dadd77b2202b7430487bdfb2bc715e9ce2864871209a80e"
+val sherpaAar = rootProject.layout.projectDirectory.file("third_party/sherpa-onnx-$sherpaVersion.aar").asFile
+val fetchSherpa = tasks.register("fetchSherpa") {
+    val target = sherpaAar
+    val wanted = sherpaSha256
+    val from = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/sherpa-onnx-$sherpaVersion.aar"
+    outputs.file(target)
+    doLast {
+        fun hash() = MessageDigest.getInstance("SHA-256").digest(target.readBytes()).joinToString("") { "%02x".format(it) }
+        if (target.exists() && hash() == wanted) return@doLast
+        target.parentFile.mkdirs()
+        URI(from).toURL().openStream().use { input -> target.outputStream().use { input.copyTo(it) } }
+        if (hash() != wanted) { target.delete(); throw GradleException("sherpa-onnx didn't match its hash, so it was thrown away.") }
+    }
+}
+tasks.named("preBuild") { dependsOn(fetchSherpa) }
+
 dependencies {
+    implementation(files(sherpaAar))
     implementation(project(":core"))
     implementation(project(":mywork"))
     implementation(platform(libs.compose.bom))
@@ -98,6 +131,9 @@ dependencies {
     implementation(libs.google.document.scanner)
     implementation(libs.google.text.recognition)
     implementation(libs.kotlinx.coroutines.play.services)
+    // Playing a recording back, from the phone's own files or from Foundry.
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.datasource.okhttp)
     implementation(libs.work.runtime)
     implementation(libs.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)

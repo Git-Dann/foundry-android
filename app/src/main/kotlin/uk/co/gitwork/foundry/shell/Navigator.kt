@@ -21,6 +21,7 @@ enum class Tab(val root: Route, val title: String) {
     HOME(HomeRoute, "Home"),
     WORK(WorkRoute, "Work"),
     CLIENTS(ClientsRoute, "Clients"),
+    NOTES(NotesRoute, "Notes"),
     DISPATCH(DispatchRoute, "Dispatch"),
 }
 
@@ -68,6 +69,12 @@ class Navigator(selected: MutableState<Tab>, private val stacks: Map<Tab, NavBac
         tab = on
         if (route != on.root && current != route) stack(on).add(route)
         movedTab = moving
+    }
+
+    /** Puts a page where this one was, so Back doesn't return to something that's over. */
+    fun replace(route: Route) {
+        movedTab = false
+        stack(tab).run { this[lastIndex] = route }
     }
 
     fun back() {

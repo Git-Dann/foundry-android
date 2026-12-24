@@ -15,6 +15,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.SingletonImageLoader
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,9 +32,9 @@ import uk.co.gitwork.foundry.core.model.cachedMe
 import uk.co.gitwork.foundry.core.model.me
 import uk.co.gitwork.foundry.dispatch.DispatchDesk
 import uk.co.gitwork.foundry.foundry
+import uk.co.gitwork.foundry.notes.Recordings
 import uk.co.gitwork.foundry.notifications.Bell
 import uk.co.gitwork.foundry.shell.AppRequest
-import java.io.File
 
 /** Who is signed in, what they may do, and the client every screen talks to Foundry through. */
 class AppModel(application: Application) : AndroidViewModel(application) {
@@ -56,6 +57,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     /** Holds the models that several pages share, and lets go of them at sign-out. */
     val session = Session()
+    val recordings: Recordings = app.recordings
     val clientBook = ClientBook(api)
     val bell = Bell(api)
     val dispatch = DispatchDesk(api, prefs, viewModelScope)
@@ -65,6 +67,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** The Work tab should open its new to-do, or Home its search, as soon as it's on screen. */
     var wantsNewToDo by mutableStateOf(false)
     var wantsSearch by mutableStateOf(false)
+    /** Notes should start recording. */
+    var wantsRecording by mutableStateOf(false)
 
     val user: SignedInUser? get() = (phase as? Phase.SignedIn)?.user
     val name: String get() = me?.displayName ?: user?.displayName.orEmpty()
@@ -84,7 +88,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             phase = if (user == null) Phase.SignedOut else Phase.SignedIn(user)
         }
         // A credential refused deep inside any request returns the whole app to sign-in at once.
-        viewModelScope.launch { api.credentials.invalidated.collect { endSession() } }
+        viewModelScope.launch { api.credentials.invalidated.collect { endSession(byPerson = false) } }
     }
 
     fun can(permission: String) = me?.can(permission) == true
@@ -137,15 +141,18 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         try { me = api.me() } catch (_: ApiError) { }
     }
 
-    fun signOut() { viewModelScope.launch { endSession() } }
+    fun signOut() { viewModelScope.launch { endSession(byPerson = true) } }
 
     /** Nothing fetched for this person outlives their session on this phone. */
-    private suspend fun endSession() {
+    private suspend fun endSession(byPerson: Boolean) {
+        // Their sign-in running out mustn't cut a meeting short: that recording goes on until it's stopped.
+        recordings.stop(alsoRecording = byPerson)
         phase = Phase.SignedOut
         me = null
         pending = null
         wantsNewToDo = false
         wantsSearch = false
+        wantsRecording = false
         clientBook.clear()
         bell.clear()
         session.viewModelStore.clear()

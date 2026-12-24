@@ -1,0 +1,201 @@
+package uk.co.gitwork.foundry.notes
+
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import uk.co.gitwork.foundry.R
+import uk.co.gitwork.foundry.core.api.ApiError
+import uk.co.gitwork.foundry.core.recorder.CaptureStatus
+import uk.co.gitwork.foundry.core.recorder.SpeechException
+import uk.co.gitwork.foundry.core.recorder.SpeechPack
+import uk.co.gitwork.foundry.core.recorder.StopReason
+import uk.co.gitwork.foundry.core.recorder.orNull
+import uk.co.gitwork.foundry.foundry
+import uk.co.gitwork.foundry.shell.AppRequest
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** What goes on after the Stop button, whether or not Foundry is open. */
+object NoteWork {
+    private const val TRANSCRIBE = "notes-transcribe"
+    private const val UPLOAD = "notes-upload"
+    private const val UPLOAD_LATER = "notes-upload-later"
+    private const val SPEECH = "notes-speech"
+    internal const val PERCENT = "percent"
+    internal const val ERROR = "error"
+    internal const val WIFI = "wifi"
+
+    // A request made just as a run ends isn't lost: it goes on the end.
+    fun transcribe(context: Context) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            TRANSCRIBE, ExistingWorkPolicy.APPEND_OR_REPLACE,
+            OneTimeWorkRequestBuilder<TranscribeWorker>().setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build()).build(),
+        )
+    }
+
+    /** Now, or [at] a time: two queues, so waiting to try one again never holds up a new one. */
+    fun upload(context: Context, wifiOnly: Boolean, at: Long? = null) {
+        val request = OneTimeWorkRequestBuilder<UploadWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
+            .apply { if (at != null) setInitialDelay((at - System.currentTimeMillis()).coerceAtLeast(1_000), TimeUnit.MILLISECONDS) }
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            if (at == null) UPLOAD else UPLOAD_LATER, if (at == null) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE, request,
+        )
+    }
+
+    /** Started only by a tap. */
+    fun download(context: Context, wifiOnly: Boolean) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            SPEECH, ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<SpeechDownloadWorker>()
+                .setInputData(workDataOf(WIFI to wifiOnly))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).setRequiresStorageNotLow(true).build())
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
+                .build(),
+        )
+    }
+
+    fun cancelDownload(context: Context) { WorkManager.getInstance(context).cancelUniqueWork(SPEECH) }
+
+    fun cancel(context: Context) = with(WorkManager.getInstance(context)) { listOf(TRANSCRIBE, UPLOAD, UPLOAD_LATER).forEach { cancelUniqueWork(it) } }
+
+    fun downloading(context: Context): Flow<SpeechDownload> = WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(SPEECH).map { infos ->
+        val info = infos.lastOrNull()
+        when (info?.state) {
+            WorkInfo.State.RUNNING -> SpeechDownload.Running(info.progress.getInt(PERCENT, 0))
+            WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> SpeechDownload.Waiting(info.constraints.requiredNetworkType == NetworkType.UNMETERED)
+            WorkInfo.State.FAILED -> SpeechDownload.Failed(info.outputData.getString(ERROR) ?: "The download stopped.")
+            else -> SpeechDownload.None
+        }
+    }
+}
+
+sealed interface SpeechDownload {
+    data object None : SpeechDownload
+    data class Waiting(val forWifi: Boolean) : SpeechDownload
+    data class Running(val percent: Int) : SpeechDownload
+    data class Failed(val why: String) : SpeechDownload
+}
+
+class TranscribeWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result {
+        // Android may refuse the notification from the background. It still runs, in shorter goes that carry on.
+        applicationContext.foundry.recordings.transcribe({ !isStopped }) { r ->
+            orNull { setForeground(NoteNotices.working(applicationContext, NoteNotices.TRANSCRIBING, "Transcribing", r.title)) }
+        }
+        return Result.success()
+    }
+}
+
+class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result {
+        val foundry = applicationContext.foundry
+        orNull { setForeground(NoteNotices.working(applicationContext, NoteNotices.SENDING, "Sending to Foundry", null)) }
+        val next = try { foundry.recordings.upload() } catch (_: ApiError) { null }
+        if (next != null) NoteWork.upload(applicationContext, wifiOnly = foundry.prefs.get(Recordings.WIFI_ONLY) == true, at = next)
+        return Result.success()
+    }
+}
+
+class SpeechDownloadWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result {
+        val recordings = applicationContext.foundry.recordings
+        val pack = SpeechPack.TRANSCRIPTION
+        orNull { setForeground(NoteNotices.working(applicationContext, NoteNotices.DOWNLOADING, "Downloading on-phone transcripts", "${pack.bytes / 1_000_000} MB")) }
+        var shown = -1
+        try {
+            recordings.packs.download(pack) { held ->
+                val percent = (held * 100 / pack.bytes).toInt()
+                if (percent != shown) { shown = percent; setProgress(workDataOf(NoteWork.PERCENT to percent)) }
+            }
+        } catch (_: SpeechException) {
+            return failed("What was downloaded wasn\u2019t right, so it was thrown away. Try again.")
+        } catch (_: IOException) {
+            // What it has is kept, and the next go carries on from there.
+            return if (runAttemptCount < 5) Result.retry() else failed("The download kept stopping. Try again on a better connection.")
+        }
+        recordings.work()
+        return Result.success()
+    }
+
+    private fun failed(why: String) = Result.failure(workDataOf(NoteWork.ERROR to why))
+}
+
+internal object NoteNotices {
+    const val RECORDING = "recording"
+    const val TRANSCRIBING = 3001
+    const val DOWNLOADING = 3002
+    const val SENDING = 3003
+    private const val WORKING = "notes-working"
+    private const val READY = "notes-ready"
+
+    fun start(context: Context) = context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
+        NotificationChannel(RECORDING, "Recording", NotificationManager.IMPORTANCE_LOW).apply { description = "Shown while Foundry is recording"; setShowBadge(false) },
+        NotificationChannel(WORKING, "Transcribing and sending", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
+        NotificationChannel(READY, "Notes", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "When a note is ready to read" },
+    ))
+
+    fun working(context: Context, id: Int, title: String, text: String?): ForegroundInfo = ForegroundInfo(
+        id,
+        NotificationCompat.Builder(context, WORKING)
+            .setSmallIcon(R.drawable.ic_notification).setContentTitle(title).setContentText(text)
+            .setContentIntent(open(context, AppRequest.notes(context), id))
+            .setOngoing(true).setSilent(true).setProgress(0, 0, true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .build(),
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+    )
+
+    fun written(context: Context, title: String, noteId: String) = tell(context, noteId, "Your note is ready", title, AppRequest.note(context, noteId))
+
+    fun stopped(context: Context, status: CaptureStatus.Stopped) {
+        tell(context, status.id, "Recording stopped", status.reason.words ?: return, AppRequest.note(context, status.id))
+    }
+
+    @SuppressLint("MissingPermission") // areNotificationsEnabled covers it.
+    private fun tell(context: Context, tag: String, title: String, text: String, intent: Intent) {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+        manager.notify(
+            tag, 1,
+            NotificationCompat.Builder(context, READY)
+                .setSmallIcon(R.drawable.ic_notification).setContentTitle(title).setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(open(context, intent, tag.hashCode())).setAutoCancel(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .build(),
+        )
+    }
+
+    private fun open(context: Context, intent: Intent, code: Int) =
+        PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+}
+
+/** Why a recording stopped by itself. Null when the person stopped it. */
+internal val StopReason.words: String?
+    get() = when (this) {
+        StopReason.PERSON -> null
+        StopReason.STORAGE_LOW -> "This phone\u2019s storage is nearly full. Everything up to then is saved."
+        StopReason.MICROPHONE_LOST -> "The microphone stopped working. Everything up to then is saved."
+        StopReason.TOO_LONG -> "Nine hours is as long as one can be. It\u2019s all saved."
+    }
