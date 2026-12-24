@@ -1,0 +1,347 @@
+package uk.co.gitwork.foundry.work.todos
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import uk.co.gitwork.foundry.core.model.ClientTask
+import uk.co.gitwork.foundry.mywork.CalendarDay
+import uk.co.gitwork.foundry.mywork.MyWorkDraft
+import uk.co.gitwork.foundry.mywork.MyWorkItem
+import uk.co.gitwork.foundry.mywork.MyWorkList
+import uk.co.gitwork.foundry.mywork.MyWorkPlace
+import uk.co.gitwork.foundry.mywork.MyWorkRow
+import uk.co.gitwork.foundry.mywork.MyWorkRules
+import uk.co.gitwork.foundry.mywork.MyWorkState
+import uk.co.gitwork.foundry.session.LocalApp
+import uk.co.gitwork.foundry.shell.BoardRoute
+import uk.co.gitwork.foundry.shell.LocalNavigator
+import uk.co.gitwork.foundry.shell.TabPage
+import uk.co.gitwork.foundry.shell.TaskRoute
+import uk.co.gitwork.foundry.ui.AddButton
+import uk.co.gitwork.foundry.ui.ClientMark
+import uk.co.gitwork.foundry.ui.ConfirmDialog
+import uk.co.gitwork.foundry.ui.EmptyState
+import uk.co.gitwork.foundry.ui.FormScreen
+import uk.co.gitwork.foundry.ui.FoundryTheme
+import uk.co.gitwork.foundry.ui.GroupRow
+import uk.co.gitwork.foundry.ui.LoadingState
+import uk.co.gitwork.foundry.ui.LocalSnackbar
+import uk.co.gitwork.foundry.ui.MenuAction
+import uk.co.gitwork.foundry.ui.OverflowMenu
+import uk.co.gitwork.foundry.ui.PageMargin
+import uk.co.gitwork.foundry.ui.Refreshable
+import uk.co.gitwork.foundry.ui.RowPosition
+import uk.co.gitwork.foundry.ui.TextFieldRow
+import uk.co.gitwork.foundry.ui.group
+import uk.co.gitwork.foundry.ui.header
+import uk.co.gitwork.foundry.work.tasks.CountedLabel
+import uk.co.gitwork.foundry.work.tasks.TaskForm
+import uk.co.gitwork.foundry.work.tasks.TaskFormMode
+import uk.co.gitwork.foundry.work.tasks.TaskNews
+import uk.co.gitwork.foundry.work.tasks.TaskRow
+
+/** The tabs across the top. A place is one of the person's own; the last two are the clients' work. */
+private sealed interface WorkTab {
+    val id: String
+
+    data class Place(val place: MyWorkPlace, override val id: String) : WorkTab
+    data object Calendar : WorkTab { override val id = "calendar" }
+    data object Assigned : WorkTab { override val id = "assigned" }
+    data object Boards : WorkTab { override val id = "boards" }
+}
+
+private fun tabs(isInternal: Boolean, lists: List<MyWorkList>): List<WorkTab> = buildList {
+    if (isInternal) {
+        add(WorkTab.Place(MyWorkPlace.Today, "today"))
+        add(WorkTab.Place(MyWorkPlace.Upcoming, "upcoming"))
+        add(WorkTab.Calendar)
+    }
+    add(WorkTab.Assigned)
+    add(WorkTab.Boards)
+    if (isInternal) {
+        add(WorkTab.Place(MyWorkPlace.Unsorted, "unsorted"))
+        lists.forEach { add(WorkTab.Place(MyWorkPlace.InList(it.id), "list:${it.id}")) }
+    }
+}
+
+/**
+ * The Work tab, laid out as Google Tasks lays out its lists: a tab each, and one button that adds to
+ * the one you're on.
+ */
+@Composable
+fun WorkPage() {
+    val app = LocalApp.current
+    val work = rememberWork()
+    val store = work.store
+    val scope = rememberCoroutineScope()
+    val snackbar = LocalSnackbar.current
+    val state by remember(store) { store?.state ?: MutableStateFlow(MyWorkState()) }.collectAsState()
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    var day by rememberSaveable { mutableStateOf(CalendarDay.today()) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var starting by remember { mutableStateOf<MyWorkDraft?>(null) }
+    var editing by remember { mutableStateOf<MyWorkItem?>(null) }
+    var namingList by remember { mutableStateOf(false) }
+    var newTask by remember { mutableStateOf(false) }
+
+    val tabs = tabs(app.isInternal, state.lists)
+    val tab = tabs.firstOrNull { it.id == chosen } ?: tabs.first()
+    val isPersonal = tab !is WorkTab.Assigned && tab !is WorkTab.Boards
+
+    LifecycleResumeEffect(store) {
+        val loading = scope.launch { store?.load() }
+        val clients = scope.launch { app.clientBook.refresh() }
+        onPauseOrDispose { loading.cancel(); clients.cancel() }
+    }
+    LaunchedEffect(state.failure) { state.failure?.let { store?.clearFailure(); scope.launch { snackbar.showSnackbar(it) } } }
+    LaunchedEffect(app.wantsNewToDo) {
+        if (!app.wantsNewToDo) return@LaunchedEffect
+        app.wantsNewToDo = false
+        if (app.isInternal) adding = true
+    }
+
+    TabPage(floatingActionButton = {
+        val canAdd = if (isPersonal) app.isInternal else app.clientBook.menu.isNotEmpty()
+        if (canAdd) AddButton(if (isPersonal) "New to-do" else "New client task") { if (isPersonal) adding = true else newTask = true }
+    }) { padding ->
+        // The search bar scrolls away; the tabs stop under the clock.
+        val top = maxOf(padding.calculateTopPadding(), WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
+        val bottom = padding.calculateBottomPadding() + 88.dp
+        Column(Modifier.fillMaxSize().padding(top = top)) {
+            Tabs(tabs, tab, state, app.isInternal, onNewList = { namingList = true }) { chosen = it.id }
+            val holder = rememberSaveableStateHolder()
+            val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+            Refreshable({ store?.load(); app.clientBook.refresh() }) {
+                AnimatedContent(tab, transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) }, contentKey = { it.id }, label = "tab") { tab ->
+                    holder.SaveableStateProvider(tab.id) {
+                        TabContent(tab, state, work, bottom, day, { day = it }, retry = { scope.launch { store?.load() } }) { editing = it }
+                    }
+                }
+            }
+        }
+    }
+
+    if (adding) {
+        QuickAddSheet(
+            (tab as? WorkTab.Place)?.place, day.takeIf { tab is WorkTab.Calendar }, state.lists,
+            onDismiss = { adding = false }, onDetails = { starting = it }, onAdd = { draft -> work.run { it.add(draft) } },
+        )
+    }
+    starting?.let { ToDoForm(null, it, state.lists, work) { starting = null } }
+    editing?.let { ToDoForm(it, null, state.lists, work) { editing = null } }
+    if (namingList) NameList("New list", "", { namingList = false }) { name -> work.run { made -> made.createList(name)?.let { chosen = "list:${it.id}" } } }
+    if (newTask) TaskForm(TaskFormMode.New(null), { newTask = false }) { TaskNews.changed(it, from = Unit) }
+}
+
+@Composable
+private fun Tabs(tabs: List<WorkTab>, selected: WorkTab, state: MyWorkState, isInternal: Boolean, onNewList: () -> Unit, onSelect: (WorkTab) -> Unit) {
+    val index = tabs.indexOfFirst { it.id == selected.id }.coerceAtLeast(0)
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    PrimaryScrollableTabRow(
+        index, containerColor = FoundryTheme.page, edgePadding = 4.dp, minTabWidth = 48.dp,
+        divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) },
+    ) {
+        tabs.forEach { tab ->
+            val (name, count) = when (tab) {
+                is WorkTab.Place -> when (val place = tab.place) {
+                    MyWorkPlace.Today -> "Today"
+                    MyWorkPlace.Upcoming -> "Upcoming"
+                    MyWorkPlace.Unsorted -> "Unsorted"
+                    is MyWorkPlace.InList -> state.list(place.id)?.name.orEmpty()
+                } to state.count(tab.place)
+                WorkTab.Calendar -> "Calendar" to 0
+                WorkTab.Assigned -> "Assigned" to state.openTasks.size
+                WorkTab.Boards -> "Boards" to 0
+            }
+            Tab(tab.id == selected.id, { onSelect(tab) }, text = { CountedLabel(name, count) }, unselectedContentColor = quiet)
+        }
+        if (isInternal) Tab(false, onNewList, text = { Text("+ New list", maxLines = 1) }, unselectedContentColor = quiet)
+    }
+}
+
+@Composable
+private fun TabContent(tab: WorkTab, state: MyWorkState, work: WorkModel, bottom: Dp, day: String, onDay: (String) -> Unit, retry: () -> Unit, onEdit: (MyWorkItem) -> Unit) {
+    val navigator = LocalNavigator.current
+    val list = rememberLazyListState()
+    LaunchedEffect(navigator.reselected) { if (navigator.reselected > 0) list.animateScrollToItem(0) }
+    val openTask = { task: ClientTask -> navigator.open(TaskRoute(task.id, task.client.slug, task.title)) }
+    val padding = PaddingValues(top = 8.dp, bottom = bottom)
+
+    when (val phase = state.phase) {
+        MyWorkState.Phase.Loading -> if (tab != WorkTab.Boards) return LoadingState()
+        is MyWorkState.Phase.Failed -> if (tab != WorkTab.Boards) {
+            return EmptyState("Couldn\u2019t load your work", phase.message, action = "Try again", onAction = retry)
+        }
+        MyWorkState.Phase.Loaded -> {}
+    }
+    when (tab) {
+        is WorkTab.Place -> PlaceList(tab.place, state, work, list, padding, onEdit, openTask)
+        WorkTab.Calendar -> WorkCalendar(state, day, onDay, bottom) { row, position, modifier ->
+            WorkRow(row, state, work, position, modifier, hidesDay = true, place = null, onEdit, openTask)
+        }
+        WorkTab.Assigned -> {
+            val byClient = state.openTasks.groupBy { it.client }.toList().sortedBy { it.first.name.lowercase() }
+            if (byClient.isEmpty()) return EmptyState("Nothing assigned", "Client tasks assigned to you show here.")
+            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = bottom)) {
+                byClient.forEach { (client, tasks) ->
+                    header(client.name, key = "client:${client.id}", action = "Board") { navigator.open(BoardRoute(client.slug, client.name)) }
+                    group(tasks.sortedWith(compareBy({ it.dueDay ?: "9999" }, { it.orderKey })), key = { it.id }) { task, position ->
+                        TaskRow(task, position, showsClient = false, { openTask(task) }, { work.setStatus(task, it) }, Modifier.animateItem())
+                    }
+                }
+            }
+        }
+        WorkTab.Boards -> Boards(state, list, padding)
+    }
+}
+
+/** One of the person's own places: what's open, then what's done if they ask. */
+@Composable
+private fun PlaceList(
+    place: MyWorkPlace, state: MyWorkState, work: WorkModel, list: LazyListState, padding: PaddingValues,
+    onEdit: (MyWorkItem) -> Unit, onTask: (ClientTask) -> Unit,
+) {
+    var showsDone by rememberSaveable { mutableStateOf(false) }
+    val rows = state.rows(place)
+    val today = CalendarDay.today()
+    val own = (place as? MyWorkPlace.InList)?.let { state.list(it.id) }
+    if (rows.open.isEmpty() && rows.done.isEmpty() && own == null) {
+        return EmptyState(when (place) {
+            MyWorkPlace.Today -> "Nothing for today"
+            MyWorkPlace.Upcoming -> "Nothing coming up"
+            else -> "No to-dos"
+        })
+    }
+    fun LazyListScope.rows(rows: List<MyWorkRow>, hidesDay: Boolean) = group(rows, key = { it.id }) { row, position ->
+        WorkRow(row, state, work, position, Modifier.animateItem(), hidesDay, place, onEdit, onTask)
+    }
+    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = padding) {
+        if (own != null) item(key = "list") { ListHeading(own, work) }
+        when (place) {
+            MyWorkPlace.Upcoming -> MyWorkRules.groupedByDay(rows.open).forEach { day ->
+                header(CalendarDay.label(day.day), key = "day:${day.day}")
+                rows(day.rows, hidesDay = true)
+            }
+            MyWorkPlace.Today -> {
+                val (late, now) = rows.open.partition { row -> row.day.let { it != null && it < today } }
+                if (late.isNotEmpty()) {
+                    header("Overdue")
+                    rows(late, hidesDay = false)
+                    if (now.isNotEmpty()) header("Today")
+                }
+                rows(now, hidesDay = false)
+            }
+            else -> rows(rows.open, hidesDay = false)
+        }
+        if (rows.open.isEmpty()) item(key = "clear") {
+            EmptyState(if (place == MyWorkPlace.Today) "All done for today" else "No to-dos", modifier = Modifier.fillParentMaxHeight(0.4f))
+        }
+        if (rows.done.isNotEmpty()) {
+            header("Completed \u00B7 ${rows.done.size}", key = "header:done", action = if (showsDone) "Hide" else "Show") { showsDone = !showsDone }
+            if (showsDone) rows(rows.done, hidesDay = false)
+        }
+    }
+}
+
+@Composable
+private fun WorkRow(
+    row: MyWorkRow, state: MyWorkState, work: WorkModel, position: RowPosition, modifier: Modifier, hidesDay: Boolean, place: MyWorkPlace?,
+    onEdit: (MyWorkItem) -> Unit, onTask: (ClientTask) -> Unit,
+) = when (row) {
+    is MyWorkRow.Item -> ToDoRow(row.item, state.lists, position, work, modifier, hidesDay || row.saysToday(place), place) { onEdit(row.item) }
+    is MyWorkRow.Task -> TaskRow(row.task, position, showsClient = true, { onTask(row.task) }, { work.setStatus(row.task, it) }, modifier, hidesDay || row.saysToday(place))
+}
+
+/** "Today" under Today says nothing. */
+private fun MyWorkRow.saysToday(place: MyWorkPlace?) = place == MyWorkPlace.Today && day == CalendarDay.today()
+
+@Composable
+private fun ListHeading(list: MyWorkList, work: WorkModel) {
+    var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(start = PageMargin + 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(list.name, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        OverflowMenu(listOf(
+            MenuAction("Rename list") { renaming = true },
+            MenuAction("Delete list", destructive = true) { deleting = true },
+        ), description = "List options")
+    }
+    if (renaming) NameList("Rename list", list.name, { renaming = false }) { name -> work.run { it.renameList(list, name) } }
+    if (deleting) ConfirmDialog("Delete ${list.name}?", "Its to-dos stay, in Unsorted.", "Delete list", onDismiss = { deleting = false }) {
+        deleting = false
+        work.run { it.deleteList(list) }
+    }
+}
+
+@Composable
+private fun NameList(title: String, start: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf(start) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    FormScreen(title, "Save", onDismiss, edited = name.trim() != start, canSave = name.isNotBlank(), onSave = { onSave(name.trim()); null }) {
+        TextFieldRow("Name", name, { name = it.take(60) }, Modifier.focusRequester(focus))
+    }
+}
+
+/** Every client's board, the ones you have work on first. */
+@Composable
+private fun Boards(state: MyWorkState, list: LazyListState, padding: PaddingValues) {
+    val app = LocalApp.current
+    val navigator = LocalNavigator.current
+    val open = state.openTasks.groupingBy { it.client.id }.eachCount()
+    val clients = app.clientBook.menu.sortedWith(compareBy({ if (state.tasks.any { task -> task.client.id == it.id }) 0 else 1 }, { it.name.lowercase() }))
+    if (clients.isEmpty()) {
+        if (app.clientBook.clients == null && app.clientBook.failure == null) return LoadingState()
+        return EmptyState("No client boards", app.clientBook.failure?.message ?: "Clients you work with show here.")
+    }
+    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = padding) {
+        group(clients, key = { it.id }) { client, position ->
+            GroupRow(
+                client.name, Modifier.animateItem(), position,
+                supporting = when (val count = open[client.id] ?: 0) { 0 -> null; 1 -> "1 task for you"; else -> "$count tasks for you" },
+                leading = { ClientMark(client.name, app.api.absoluteUrl(client.logoUrl), client.brandColour) },
+            ) { navigator.open(BoardRoute(client.slug, client.name)) }
+        }
+    }
+}

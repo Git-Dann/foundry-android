@@ -73,12 +73,8 @@ class ClientShots(look: Look) : ScreenshotTest(look) {
 /** An unfolded phone or a tablet: the list and the client side by side. */
 @Config(application = TestApp::class, qualifiers = "w1000dp-h800dp-xhdpi")
 class ClientWideShots(look: Look) : ScreenshotTest(look) {
-    // With no touch to say otherwise, a wide window starts on its search box.
-    private fun closeSearch() { compose.onAllNodes(hasContentDescription("Back")).onFirst().performClick(); settle() }
-
-    @Test fun list() = shot("clients-wide", ClientsRoute, Tab.CLIENTS) { closeSearch() }
+    @Test fun list() = shot("clients-wide", ClientsRoute, Tab.CLIENTS)
     @Test fun client() = shot("client-wide", ClientsRoute, Tab.CLIENTS) {
-        closeSearch()
         compose.onAllNodes(hasText("Harbour Health") and hasText("Retainer")).onFirst().performClick()
     }
 }
