@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -118,9 +119,19 @@ fun GroupNote(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** What something is, over its name: how Google Contacts lists a person's details. */
+/** One thing about something: what it is and what it says. With [onClick] it leads somewhere, so its label comes first. */
+class Fact(val label: String, val value: String?, val colour: Color = Color.Unspecified, val onClick: (() -> Unit)? = null)
+
+/** The facts there are, as one group: what each is, over what it says, as Google Contacts lists a person's details. */
 @Composable
-fun Facts(vararg facts: Pair<String, String?>) {
-    val shown = facts.filter { !it.second.isNullOrBlank() }
-    shown.forEachIndexed { index, (label, value) -> GroupRow(value.orEmpty(), overline = label, position = RowPosition(index, shown.size), titleLines = 12) }
+fun Facts(facts: List<Fact?>) {
+    val shown = facts.filterNotNull().filter { it.onClick != null || !it.value.isNullOrBlank() }
+    shown.forEachIndexed { index, fact ->
+        val position = RowPosition(index, shown.size)
+        if (fact.onClick != null) GroupRow(fact.label, position = position, supporting = fact.value, onClick = fact.onClick)
+        else GroupRow(position = position, overline = { Text(fact.label) }) { Text(fact.value.orEmpty(), color = fact.colour, maxLines = 12, overflow = TextOverflow.Ellipsis) }
+    }
 }
+
+@Composable
+fun Facts(vararg facts: Pair<String, String?>) = Facts(facts.map { (label, value) -> Fact(label, value) })

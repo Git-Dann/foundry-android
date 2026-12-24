@@ -42,7 +42,6 @@ import uk.co.gitwork.foundry.core.model.ClientSummary
 import uk.co.gitwork.foundry.core.model.NotificationRoute
 import uk.co.gitwork.foundry.core.model.portalUrl
 import uk.co.gitwork.foundry.session.AppModel
-import uk.co.gitwork.foundry.session.DispatchSubject
 import uk.co.gitwork.foundry.shell.ClientRoute
 import uk.co.gitwork.foundry.shell.DocumentRoute
 import uk.co.gitwork.foundry.shell.LocalSharedTransition
@@ -58,7 +57,7 @@ import uk.co.gitwork.foundry.ui.PageMargin
 internal val AppModel.showMoney: Boolean get() = me?.showDevRates == true
 
 internal fun AppModel.askDispatch(client: ClientSummary, navigator: Navigator) {
-    dispatchSubject = DispatchSubject(client.slug, client.name)
+    dispatch.open(client.slug, client.name)
     navigator.select(Tab.DISPATCH)
 }
 

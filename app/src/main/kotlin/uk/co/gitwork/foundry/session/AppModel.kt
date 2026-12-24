@@ -29,9 +29,11 @@ import uk.co.gitwork.foundry.core.model.SignInResponse
 import uk.co.gitwork.foundry.core.model.SignedInUser
 import uk.co.gitwork.foundry.core.model.cachedMe
 import uk.co.gitwork.foundry.core.model.me
+import uk.co.gitwork.foundry.dispatch.DispatchDesk
 import uk.co.gitwork.foundry.foundry
 import uk.co.gitwork.foundry.notifications.Bell
 import uk.co.gitwork.foundry.shell.AppRequest
+import java.io.File
 
 /** Who is signed in, what they may do, and the client every screen talks to Foundry through. */
 class AppModel(application: Application) : AndroidViewModel(application) {
@@ -56,6 +58,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     val session = Session()
     val clientBook = ClientBook(api)
     val bell = Bell(api)
+    val dispatch = DispatchDesk(api, prefs, viewModelScope)
 
     /** Asked for from a notification or a shortcut, and not yet opened. */
     var pending by mutableStateOf<AppRequest?>(null)
@@ -146,7 +149,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         clientBook.clear()
         bell.clear()
         session.viewModelStore.clear()
+        dispatch.clear()
         withContext(Dispatchers.IO) {
+            File(app.cacheDir, "shared").deleteRecursively()
             api.credentials.clear()
             app.secrets.remove(USER_KEY)
             api.cache.clear()
