@@ -173,7 +173,7 @@ fun ComingUpScreen() {
 }
 
 /** "United Kingdom" for "GB". */
-internal fun countryName(code: String): String = Locale.of("", code).getDisplayCountry(Locale.UK).ifEmpty { code }
+internal fun countryName(code: String): String = Locale.forLanguageTag("und-$code").getDisplayCountry(Locale.UK).ifEmpty { code }
 
 /** What each person has left of their year, for whoever approves leave, and HR. */
 @Composable

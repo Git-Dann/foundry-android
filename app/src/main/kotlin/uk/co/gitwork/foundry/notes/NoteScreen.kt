@@ -214,14 +214,7 @@ private fun NoteContent(model: NoteModel) {
                         }
                         if (hasSummary && !showsTranscript) summary(note!!, model, onOpen = { over = Over.Action(it) })
                         else transcript(transcript, note?.speakers.orEmpty(), current, onVoice = { over = Over.Voice(it) }, onLine = player?.let { p -> { line -> p.playFrom(line.startMs) } })
-                        if (model.bookmarks.isNotEmpty() && player != null && !showsTranscript) {
-                            header("Bookmarks")
-                            item("bookmarks") {
-                                LazyRow(contentPadding = PaddingValues(horizontal = PageMargin), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    items(model.bookmarks) { at -> AssistChip({ player.playFrom(at) }, { Text(Notes.clock(at)) }, Modifier.semantics { contentDescription = "Play from ${Notes.clock(at)}" }) }
-                                }
-                            }
-                        }
+                        if (!showsTranscript) bookmarks(model.bookmarks, onPlay = player?.let { p -> { at -> p.playFrom(at) } })
                         if (transcript.isNotEmpty()) item("check") { GroupNote("Check names and numbers before you rely on them.") }
                     }
                 }
@@ -324,6 +317,20 @@ private fun LazyListScope.summary(note: Note, model: NoteModel, onOpen: (NoteAct
     lines("Dates", note.analysis?.dates.orEmpty().map { it.line })
     lines("Follow-ups", note.analysis?.followUps.orEmpty().map { it.text })
     lines("Open questions", note.analysis?.openQuestions.orEmpty().map { it.text })
+}
+
+/** When each was, and what was being said. They play from there while there's sound to play. */
+private fun LazyListScope.bookmarks(bookmarks: List<Note.Bookmark>, onPlay: ((Long) -> Unit)?) {
+    if (bookmarks.isEmpty()) return
+    header("Bookmarks")
+    group(bookmarks) { mark, position ->
+        val at = Notes.clock(mark.at)
+        GroupRow(
+            mark.words ?: "Bookmark", position = position, titleLines = 2,
+            leading = { Text(at, style = MaterialTheme.typography.labelLarge, color = if (onPlay != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
+            onClick = onPlay?.let { play -> { play(mark.at) } },
+        )
+    }
 }
 
 private fun LazyListScope.lines(title: String, lines: List<String>) {

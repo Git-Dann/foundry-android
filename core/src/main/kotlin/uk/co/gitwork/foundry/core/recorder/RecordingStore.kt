@@ -57,14 +57,11 @@ class RecordingStore(private val root: File, private val format: RecordingFormat
         }
     }
 
-    /**
-     * Foundry has everything, so the sound goes, and usually the rest with it. Bookmarks stay, and so
-     * does the word that nothing was heard, because Foundry is told neither.
-     */
+    /** Foundry has everything, so it all goes. Bookmarks it wouldn't take are kept, without the sound. */
     suspend fun finish(id: String) {
         val r = get(id) ?: return
-        if (r.bookmarks.isEmpty() && !r.hasNoWords) return remove(id)
-        update(id) { it.copy(finished = true, nothingHeard = it.hasNoWords, transcript = it.transcript.copy(lines = emptyList())) }
+        if (r.bookmarks.isEmpty() || r.upload.bookmarksSent) return remove(id)
+        update(id) { it.copy(finished = true, transcript = it.transcript.copy(lines = emptyList())) }
         locked { r.parts.forEach { file(id, it.index).delete() } }
     }
 
@@ -114,7 +111,7 @@ class RecordingStore(private val root: File, private val format: RecordingFormat
         state.value = state.value.map { if (it.id == id) it.copy(capture = CaptureState.UNREADABLE) else it }
     }
 
-    /** Bookmarks outlive the sound by a month, which is as long as Foundry keeps it to play. */
+    /** Bookmarks that couldn't be sent outlive the sound by a month, which is as long as Foundry keeps it to play. */
     suspend fun prune(now: Long) = load().filter { it.finished && now - it.startedAt > KEPT_MS }.forEach { remove(it.id) }
 
     private suspend fun <T> locked(work: () -> T): T = withContext(Dispatchers.IO) {

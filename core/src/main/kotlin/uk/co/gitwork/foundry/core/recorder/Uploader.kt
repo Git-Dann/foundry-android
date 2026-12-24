@@ -30,9 +30,11 @@ class Uploader(private val store: RecordingStore, private val api: ApiClient, pr
         try {
             val r = store.get(id) ?: return
             if (r.deleting) return remove(r)
+            if (r.finished) return handOver(r)
             if (r.upload.noteId == null) sendSound(id)
             val here = store.get(id) ?: return
             file(here)
+            mark(here)
             if (!here.upload.transcriptSent && here.transcript.state == TranscriptState.READY && sendWords(here)) here.upload.noteId?.let { onWritten(here.title, it) }
             if (store.get(id)?.upload?.transcriptSent == true) store.finish(id)
         } catch (e: ApiError) {
@@ -84,15 +86,14 @@ class Uploader(private val store: RecordingStore, private val api: ApiClient, pr
     /** True if this is what gave Foundry the words, so there's a new note to tell someone about. */
     private suspend fun sendWords(r: LocalRecording): Boolean {
         val upload = r.upload.uploadId ?: return false
-        // Silence isn't offered: Foundry would only refuse it.
-        if (r.transcript.lines.isEmpty()) { done(r.id); return false }
         try {
+            // Sent even with nothing in it, which is how Foundry knows nothing was heard.
             api.send(NotesApi.sendTranscript(upload, r.newTranscript()))
             done(r.id)
-            return true
+            return r.transcript.lines.isNotEmpty()
         } catch (e: ApiError) {
             when {
-                // It already has one (ours, if the answer to the last go was lost) or found no words in this one.
+                // It already has one (ours, if the answer to the last go was lost).
                 e is ApiError.Rejected && (e.status == 409 || e.status == 422) -> done(r.id)
                 // Deleted on the web, or only this address is missing for now. Sound and words go only for the first.
                 e == ApiError.NotFound && isGone(r.upload.noteId) -> done(r.id)
@@ -119,6 +120,25 @@ class Uploader(private val store: RecordingStore, private val api: ApiClient, pr
         store.update(r.id) { it.copy(client = if (it.client == r.client) null else it.client, renamed = it.renamed && it.title != r.title) }
     }
 
+    /** The moments marked while recording. Never worth holding the words up for: they're kept, and offered again. */
+    private suspend fun mark(r: LocalRecording): Boolean {
+        val note = r.upload.noteId ?: return false
+        if (r.bookmarks.isEmpty() || r.upload.bookmarksSent) return true
+        try { api.send(NotesApi.setBookmarks(note, r.bookmarks)) } catch (e: ApiError) {
+            if (e == ApiError.Offline || e == ApiError.SignedOut) throw e
+            return false
+        }
+        change(r.id) { it.copy(bookmarksSent = true) }
+        return true
+    }
+
+    /** What's left of one whose sound and words went earlier, once Foundry can be told the rest. */
+    private suspend fun handOver(r: LocalRecording) {
+        if (!mark(r) && !isGone(r.upload.noteId)) return later(r.id, null)
+        if (r.nothingHeard) sendWords(r)
+        store.remove(r.id)
+    }
+
     private suspend fun remove(r: LocalRecording) {
         try { r.upload.uploadId?.let { api.send(NotesApi.deleteUpload(it)) } } catch (e: ApiError) { if (e != ApiError.NotFound) throw e }
         store.remove(r.id)
@@ -141,8 +161,8 @@ class Uploader(private val store: RecordingStore, private val api: ApiClient, pr
         internal fun wait(attempts: Int): Long = minOf(LONG_MS, SHORT_MS shl (attempts - 1).coerceIn(0, 10))
 
         /** Whether there's a step to take for this one: the sound, the words, or a deletion. */
-        fun wants(r: LocalRecording, owner: String): Boolean = r.owner == owner && !r.isUnfinished && !r.finished && !r.upload.stuck && when {
-            r.deleting -> true
+        fun wants(r: LocalRecording, owner: String): Boolean = r.owner == owner && !r.isUnfinished && !r.upload.stuck && when {
+            r.deleting || r.finished -> true
             r.sound.isEmpty() -> false
             r.upload.noteId == null || r.client != null || r.renamed -> true
             else -> r.transcript.state == TranscriptState.READY

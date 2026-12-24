@@ -28,6 +28,7 @@ fun noteSamples(request: SampleRequest): String? {
         "analysis":${if (note.id == "n1") analysis else "null"},
         "actionItems":${if (note.id == "n1") actions else "[]"},
         "transcriptData":[${(note.said ?: lines).joinToString(",") { (voice, at, text) -> """{"speaker":"${names[voice]}","voice":"SPEAKER_0$voice","text":${string(text)},"startTime":$at,"endTime":${at + 6}}""" }}],
+        "bookmarks":${if (note.id == "n1") """[{"at":21500,"words":"Then reminders come first. A text the day before, with a link to move it."},{"at":182000,"words":null}]""" else "[]"},
         "osUpload":{"id":"up-$id","audioDeleteAfter":"${dayAt(29)}","audioDeletedAt":${if (note.hours > 700) "\"${ago(1.0)}\"" else "null"}}}}"""
 }
 
@@ -48,9 +49,10 @@ private fun received(request: SampleRequest): String? {
             val turn = (0 until turns.length()).map(turns::getJSONObject).lastOrNull { it.getDouble("start") <= at }
             Triple(turn?.getString("speaker")?.takeLast(1)?.toInt() ?: 0, at, segments.getJSONObject(index).getString("text"))
         }
-        made.replaceAll { if (it.id == id) Recorded(id, it.title, it.hours, it.minutes, "SUMMARISED", "A sample summary. The words under Transcript are what this phone heard.", null, said) else it }
+        made.replaceAll { if (it.id == id) Recorded(id, it.title, it.hours, it.minutes, if (said.isEmpty()) "NO_TRANSCRIPT" else "SUMMARISED", "A sample summary. The words under Transcript are what this phone heard.".takeIf { said.isNotEmpty() }, null, said) else it }
         return "{}"
     }
+    request.match("api/recordings/{}", "PATCH")?.let { (id) -> if (JSONObject(request.body).has("bookmarks") && made.any { it.id == id }) return "{}" }
     return null
 }
 

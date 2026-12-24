@@ -33,13 +33,14 @@ class HomeShots(look: Look) : ScreenshotTest(look) {
     @Test fun needsYou() = shot("needs-you", NeedsYouRoute)
     @Test fun needsYouSheet() = shot("needs-you-sheet", NeedsYouRoute) { tap("Booking API is down") }
     @Test fun postUpdate() = shot("post-update-sheet", NeedsYouRoute) { tap("Booking API is down"); settle(); tap("Post update") }
-    @Test fun standupSheet() = shot("standup-sheet") {
+    @Test fun standupSheet() {
+        val model = HomeModel(app)
         fun task(title: String, client: String, status: String = "DOING") = HomeTask(title, title, status, client = HomeTask.ClientRef(client, client, client))
         val day = MyDay(
             MyDay.Update(), isMonday = true, suggestedWeekPlan = "Finish the saved cards fix",
             doing = listOf(task("Checkout fails on saved cards", "Harbour Health"), task("Route sharing for walkers", "Northwind Outdoors"), task("Settings on small phones", "Tidewater", "IN_REVIEW")),
         )
-        StandupForm(day, HomeModel(app)) {}
+        shot("standup-sheet") { StandupForm(day, model) {} }
     }
     @Test fun overdue() = shot("overdue", OverdueRoute)
     @Test fun standups() = shot("standups", StandupsRoute)

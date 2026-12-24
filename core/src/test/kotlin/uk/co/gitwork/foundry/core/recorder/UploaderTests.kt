@@ -40,6 +40,7 @@ class UploaderTests {
         var parts = 0
         val held = sortedMapOf<Int, ByteArray>()
         var words: String? = null
+        var marks: String? = null
         var deleted = false
         /** Answers this instead, the next time a request like this comes. */
         val instead = ArrayList<Pair<String, MockResponse>>()
@@ -67,7 +68,7 @@ class UploaderTests {
                     if (held.size < parts) answer(409, """{"error":"Missing segments: 1"}""") else answer(202, """{"uploadId":"up1","recordingId":"note1"}""")
                 what == "POST /uploads/up1/transcript" -> if (words != null) answer(409) else { words = request.body!!.utf8(); answer(200, """{"lines":1}""") }
                 what == "DELETE /uploads/up1" -> { deleted = true; answer(200, """{"deleted":true}""") }
-                what == "PATCH /note1" -> answer(200, "{}")
+                what == "PATCH /note1" -> { request.body!!.utf8().takeIf { "bookmarks" in it }?.let { marks = it }; answer(200, "{}") }
                 else -> answer(404)
             }
         }
@@ -171,24 +172,56 @@ class UploaderTests {
         assertNull("deleted on the web, so gone here too", store.get("r1"))
     }
 
-    @Test fun `silence is said here, because Foundry never hears of it`() = runBlocking {
+    @Test fun `silence is sent, so Foundry says so too, and nobody is told there's a new note`() = runBlocking {
         store.sample()
         store.update("r1") { it.copy(transcript = LocalRecording.Transcript(TranscriptState.READY)) }
-        assertNull(uploader.run("u1"))
-        assertTrue(foundry.asked.none { it.endsWith("/transcript") })
-        val r = store.get("r1")!!
-        assertTrue(r.finished && r.nothingHeard)
-        assertFalse(store.file("r1", 0).exists())
+        val written = ArrayList<String>()
+        assertNull(uploader.run("u1", {}) { title, _ -> written += title })
+        assertEquals("[]", FoundryJson.parseToJsonElement(foundry.words!!).jsonObject["segments"].toString())
+        assertEquals(emptyList<String>(), written)
+        assertNull(store.get("r1"))
     }
 
-    @Test fun `bookmarks outlive the sound, for a month`() = runBlocking {
+    @Test fun `bookmarks are sent once, and then nothing stays on the phone`() = runBlocking {
+        store.sample()
+        store.update("r1") { it.copy(bookmarks = listOf(4_000, 9_500)) }
+        uploader.run("u1")
+        assertEquals("""{"bookmarks":[4000,9500]}""", foundry.marks)
+        transcribed()
+        uploader.run("u1")
+        assertEquals(1, foundry.asked.count { it == "PATCH /note1" })
+        assertNull(store.get("r1"))
+    }
+
+    @Test fun `bookmarks Foundry won't take don't hold the words up, and are offered again`() = runBlocking {
         store.sample(); transcribed()
         store.update("r1") { it.copy(bookmarks = listOf(4_000)) }
-        uploader.run("u1")
-        assertEquals(listOf(4_000L), store.get("r1")!!.bookmarks)
-        assertFalse(store.get("r1")!!.nothingHeard)
+        foundry.instead += "PATCH /note1" to foundry.answer(400)
+        assertTrue(foundry.words == null)
+        val next = uploader.run("u1")
+        assertTrue(foundry.words != null)
+        val r = store.get("r1")!!
+        assertTrue(r.finished && r.bookmarks == listOf(4_000L) && !store.file("r1", 0).exists())
         store.prune(now); assertTrue(store.get("r1") != null)
-        store.prune(now + 40L * 86_400_000); assertNull(store.get("r1"))
+        now = maxOf(now, next ?: now)
+        uploader.run("u1")
+        assertTrue(foundry.marks != null)
+        assertNull(store.get("r1"))
+    }
+
+    @Test fun `what version 3 kept back is handed over`() = runBlocking {
+        store.sample()
+        store.update("r1") { it.copy(finished = true, nothingHeard = true, bookmarks = listOf(4_000), transcript = LocalRecording.Transcript(TranscriptState.READY), upload = LocalRecording.Upload("up1", noteId = "note1", transcriptSent = true)) }
+        assertNull(uploader.run("u1"))
+        assertEquals(listOf("PATCH /note1", "POST /uploads/up1/transcript"), foundry.asked)
+        assertNull(store.get("r1"))
+    }
+
+    @Test fun `what version 3 kept back goes if its note was deleted on the web`() = runBlocking {
+        store.sample()
+        store.update("r1") { it.copy(finished = true, bookmarks = listOf(4_000), upload = LocalRecording.Upload("up1", noteId = "gone", transcriptSent = true)) }
+        assertNull(uploader.run("u1"))
+        assertNull(store.get("r1"))
     }
 
     @Test fun `one person's recording is never sent as someone else`() = runBlocking {

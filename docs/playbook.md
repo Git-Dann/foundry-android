@@ -117,6 +117,8 @@ screen a list and its detail sit side by side through the entry's `ListDetailSce
 
 ## 5. Checking
 - Tests: `./gradlew :core:test :mywork:test :app:testDebugUnitTest`.
+- Lint, before every release: `./gradlew :app:lintDebug`. The tests run on the newest Android, so only lint
+  notices a call that older phones don't have.
 - **Look at every screen you make.** Give your area's samples to `samples/Samples.kt`'s `answers` list
   (its own file in `app/src/debug/…/samples/`, using the people and clients in `World.kt`), then
   subclass `ScreenshotTest` as `ShellShots` does: `shot("board", BoardRoute(…), Tab.CLIENTS)` writes

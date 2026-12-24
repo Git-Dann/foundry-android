@@ -43,7 +43,7 @@ class NotesModel(private val app: AppModel) : ViewModel() {
     /** Mine, still here. One that has just gone to Foundry stays until Foundry's list has it. */
     var locals by mutableStateOf<List<LocalRecording>>(emptyList())
         private set
-    /** Notes whose recording had no words in it. Foundry isn't told, so its list would have them waiting for ever. */
+    /** Notes with no words in them that Foundry hasn't been told about yet, so its list still has them waiting. */
     private var silent by mutableStateOf<Set<String>>(emptySet())
     var query by mutableStateOf("")
     var filter by mutableStateOf(NoteFilter.ALL)

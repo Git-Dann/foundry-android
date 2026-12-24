@@ -35,7 +35,8 @@ data class RecordingFormat(val container: String = "wav", val codec: String = "p
 
 /**
  * A recording still on this phone. It stays, sound and all, until Foundry has the audio and the
- * transcript both; [finished] then keeps only the bookmarks, which Foundry has nowhere for.
+ * transcript both. One left [finished] is what version 3 kept of a recording because Foundry couldn't
+ * be told it: bookmarks, or that nothing was heard. It's sent, and then goes too.
  */
 @Serializable
 data class LocalRecording(
@@ -83,6 +84,7 @@ data class LocalRecording(
         val noteId: String? = null,
         /** Foundry has the words: ours, or its own. */
         val transcriptSent: Boolean = false,
+        val bookmarksSent: Boolean = false,
         val attempts: Int = 0,
         /** Not before this. */
         val nextAt: Long = 0,

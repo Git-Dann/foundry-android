@@ -22,7 +22,7 @@ import java.time.Instant
 /** One note, from the moment its recording stops until Foundry has written it, and after. */
 class NoteModel(private val app: AppModel, private val list: NotesModel, private val id: String) : ViewModel() {
     private val recordings = app.recordings
-    /** What this phone has of it. Kept for a month after Foundry has it only for its bookmarks. */
+    /** What this phone has of it, until Foundry has everything. */
     var local by mutableStateOf<LocalRecording?>(null)
         private set
     var note by mutableStateOf<Note?>(null)
@@ -58,7 +58,8 @@ class NoteModel(private val app: AppModel, private val list: NotesModel, private
     val pending: LocalRecording? get() = local?.takeIf { !it.finished }
     /** Whatever the phone has to say about where it's got to. */
     val staged: LocalRecording? get() = pending ?: local?.takeIf { it.nothingHeard }
-    val bookmarks: List<Long> get() = local?.bookmarks.orEmpty()
+    /** Foundry's say what was being said. Until it has them, the phone's own will do. */
+    val bookmarks: List<Note.Bookmark> get() = note?.bookmarks?.takeIf { it.isNotEmpty() } ?: local?.bookmarks.orEmpty().map { Note.Bookmark(it) }
 
     /** Foundry's transcript has names in it. Until there is one, the phone's own will do. */
     val transcript: List<SpokenEntry>

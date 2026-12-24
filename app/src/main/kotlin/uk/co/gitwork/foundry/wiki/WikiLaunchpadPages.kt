@@ -41,7 +41,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -273,12 +275,24 @@ private suspend fun chosenFile(context: Context, uri: Uri): ChosenFile? = withCo
         } ?: (null to 0L)
         if (size > MAX_FILE) return@withContext null
         // Some providers don't say how big a file is, so never read past the limit either.
-        val data = files.openInputStream(uri)?.use { it.readNBytes(MAX_FILE + 1) } ?: return@withContext null
+        val data = files.openInputStream(uri)?.use { it.readUpTo(MAX_FILE + 1) } ?: return@withContext null
         if (data.size > MAX_FILE) null else ChosenFile(data, name ?: "File", files.getType(uri) ?: "application/octet-stream")
     } catch (_: IOException) { null } catch (_: SecurityException) { null }
 }
 
 private const val MAX_FILE = 10_000_000
+
+/** `readNBytes`, which Android 12 doesn't have. */
+internal fun InputStream.readUpTo(limit: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val piece = ByteArray(DEFAULT_BUFFER_SIZE)
+    while (out.size() < limit) {
+        val n = read(piece, 0, minOf(piece.size, limit - out.size()))
+        if (n < 0) break
+        out.write(piece, 0, n)
+    }
+    return out.toByteArray()
+}
 
 /** One question from the kit, asked the way its answer needs. */
 @Composable

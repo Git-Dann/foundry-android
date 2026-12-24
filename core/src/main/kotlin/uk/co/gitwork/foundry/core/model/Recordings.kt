@@ -83,11 +83,14 @@ data class Note(
     val analysis: Analysis? = null,
     @Serializable(Entries::class) val transcriptData: List<SpokenEntry> = emptyList(),
     val osUpload: Upload? = null,
+    @Serializable(Marks::class) val bookmarks: List<Bookmark> = emptyList(),
     @Serializable(Actions::class) val actionItems: List<NoteAction> = emptyList(),
 ) {
     @Serializable data class Person(val name: String = "", val role: String? = null)
     @Serializable data class KeyDate(val date: String? = null, val text: String = "", val what: String = "")
     @Serializable data class Line(val text: String = "")
+    /** A moment marked while recording: milliseconds from the start, and what was being said. */
+    @Serializable data class Bookmark(val at: Long, val words: String? = null)
     @Serializable data class Upload(val id: String, val audioDeleteAfter: Timestamp? = null, val audioDeletedAt: Timestamp? = null)
 
     @Serializable
@@ -100,6 +103,7 @@ data class Note(
 
     internal object Texts : NullAsEmptyListSerializer<String>(String.serializer())
     internal object Entries : NullAsEmptyListSerializer<SpokenEntry>(SpokenEntry.serializer())
+    internal object Marks : NullAsEmptyListSerializer<Bookmark>(Bookmark.serializer())
     internal object Actions : NullAsEmptyListSerializer<NoteAction>(NoteAction.serializer())
     internal object People : NullAsEmptyListSerializer<Person>(Person.serializer())
     internal object Dates : NullAsEmptyListSerializer<KeyDate>(KeyDate.serializer())
@@ -242,6 +246,9 @@ object NotesApi {
         }
         return send(HttpMethod.PATCH, path(id), body)
     }
+
+    /** All of them, in milliseconds from the start. */
+    fun setBookmarks(id: String, bookmarks: List<Long>): Endpoint<Empty> = send(HttpMethod.PATCH, path(id), mapOf("bookmarks" to bookmarks))
 
     fun ask(id: String, messages: List<NoteMessage>): Endpoint<NoteAnswer> =
         send(HttpMethod.POST, "${path(id)}/ask", mapOf("messages" to messages), timeoutSeconds = 180)
