@@ -4,6 +4,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -92,6 +93,7 @@ import uk.co.gitwork.foundry.ui.MenuAction
 import uk.co.gitwork.foundry.ui.MessageDialog
 import uk.co.gitwork.foundry.ui.OverflowMenu
 import uk.co.gitwork.foundry.ui.PageMargin
+import uk.co.gitwork.foundry.ui.PictureMenu
 import uk.co.gitwork.foundry.ui.PictureViewer
 import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.SwipeAction
@@ -256,7 +258,7 @@ fun RequestPage(model: WikiModel, wiki: ClientWiki, id: String) {
         }
     }
 
-    viewing?.let { path -> PictureViewer(app.api.absoluteUrl(path).orEmpty(), "Screenshot", path) { viewing = null } }
+    viewing?.let { path -> PictureViewer(app.api.absoluteUrl(path).orEmpty(), "Picture", path) { viewing = null } }
     if (deleting) ConfirmDialog("Delete this request?", "It goes from ${model.name}\u2019s wiki with its conversation. This can\u2019t be undone.", "Delete", onDismiss = { deleting = false }) {
         deleting = false
         scope.launch { failure = model.deleteRequest(id); if (failure == null) navigator.back() }
@@ -297,7 +299,7 @@ private fun CommentRow(comment: ClientWiki.Comment, photo: String?, position: Ro
 /** A screenshot on a request or a reply. Tapping it opens it full screen. */
 @Composable
 private fun Attached(path: String, modifier: Modifier, open: (String) -> Unit) = AsyncImage(
-    LocalApp.current.api.absoluteUrl(path), "Attached screenshot",
+    LocalApp.current.api.absoluteUrl(path), "Attached picture",
     modifier.heightIn(min = 48.dp, max = 320.dp).clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "Open full screen") { open(path) },
     contentScale = ContentScale.Fit,
 )
@@ -333,12 +335,15 @@ private fun ReplyBar(model: WikiModel, id: String, onSent: () -> Unit) {
             }
             picture?.let { jpeg ->
                 Row(Modifier.padding(start = 16.dp, top = 16.dp)) {
-                    AsyncImage(jpeg, "Screenshot to send", Modifier.heightIn(max = 96.dp).clip(MaterialTheme.shapes.medium))
-                    IconButton({ picture = null }) { Icon(Icons.Rounded.Close, "Remove screenshot") }
+                    AsyncImage(jpeg, "Picture to send", Modifier.heightIn(max = 96.dp).clip(MaterialTheme.shapes.medium))
+                    IconButton({ picture = null }) { Icon(Icons.Rounded.Close, "Remove picture") }
                 }
             }
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(pick) { Icon(Icons.Rounded.AddPhotoAlternate, "Add a screenshot") }
+                Box {
+                    IconButton(pick::open) { Icon(Icons.Rounded.AddPhotoAlternate, "Add a picture") }
+                    PictureMenu(pick)
+                }
                 TextField(
                     text, Modifier.weight(1f), placeholder = { Text("Reply, @ to mention") },
                     lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
@@ -403,10 +408,13 @@ private fun RequestForm(model: WikiModel, wiki: ClientWiki, onDismiss: () -> Uni
         ChoiceRow("Priority", priority, listOf(TaskPriority.LOW, TaskPriority.MEDIUM, TaskPriority.HIGH), { it.label }, RowPosition(1, 2)) { priority = it }
         if (type == "BUG") TextFieldRow("Device", device, { device = it }, placeholder = "Such as Pixel 10")
         val chosen = picture
-        if (chosen == null) GroupRow("Add a screenshot", Modifier.padding(top = 16.dp), leading = { Icon(Icons.Rounded.AddPhotoAlternate, null) }, onClick = pick)
+        if (chosen == null) Box {
+            GroupRow("Add a picture", Modifier.padding(top = 16.dp), leading = { Icon(Icons.Rounded.AddPhotoAlternate, null) }, onClick = pick::open)
+            PictureMenu(pick)
+        }
         else {
-            AsyncImage(chosen, "Screenshot", Modifier.padding(horizontal = PageMargin, vertical = 16.dp).heightIn(max = 240.dp).clip(MaterialTheme.shapes.large))
-            GroupRow("Remove screenshot", leading = { Icon(Icons.Rounded.Close, null) }) { picture = null }
+            AsyncImage(chosen, "Picture", Modifier.padding(horizontal = PageMargin, vertical = 16.dp).heightIn(max = 240.dp).clip(MaterialTheme.shapes.large))
+            GroupRow("Remove picture", leading = { Icon(Icons.Rounded.Close, null) }) { picture = null }
         }
         GroupNote("${wiki.clientName} sees this in their wiki.")
     }

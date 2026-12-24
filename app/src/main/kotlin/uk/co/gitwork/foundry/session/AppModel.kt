@@ -152,6 +152,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         dispatch.clear()
         withContext(Dispatchers.IO) {
             File(app.cacheDir, "shared").deleteRecursively()
+            File(app.cacheDir, "captures").deleteRecursively()
             api.credentials.clear()
             app.secrets.remove(USER_KEY)
             api.cache.clear()

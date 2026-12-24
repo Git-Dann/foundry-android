@@ -31,6 +31,8 @@ class Prefs(private val context: Context) {
         val WALLPAPER = booleanPreferencesKey("wallpaper")
         val WELCOMED = booleanPreferencesKey("welcomed")
         val RECENT_SEARCHES = stringPreferencesKey("search.recents")
-        private val phone = setOf(WALLPAPER.name, WELCOMED.name)
+        /** My work as columns rather than lists. */
+        val WORK_AS_BOARD = booleanPreferencesKey("work.board")
+        private val phone = setOf(WALLPAPER.name, WELCOMED.name, WORK_AS_BOARD.name)
     }
 }

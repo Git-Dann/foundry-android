@@ -17,7 +17,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.ViewKanban
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
@@ -54,6 +59,7 @@ import uk.co.gitwork.foundry.mywork.MyWorkRow
 import uk.co.gitwork.foundry.mywork.MyWorkRules
 import uk.co.gitwork.foundry.mywork.MyWorkState
 import uk.co.gitwork.foundry.session.LocalApp
+import uk.co.gitwork.foundry.session.Prefs
 import uk.co.gitwork.foundry.shell.BoardRoute
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.TabPage
@@ -125,6 +131,8 @@ fun WorkPage() {
     var namingList by remember { mutableStateOf(false) }
     var newTask by remember { mutableStateOf(false) }
 
+    val asBoard by remember { app.prefs.flow(Prefs.WORK_AS_BOARD, false) }.collectAsState(false)
+
     val tabs = tabs(app.isInternal, state.lists)
     val tab = tabs.firstOrNull { it.id == chosen } ?: tabs.first()
     val isPersonal = tab !is WorkTab.Assigned && tab !is WorkTab.Boards
@@ -149,13 +157,19 @@ fun WorkPage() {
         val top = maxOf(padding.calculateTopPadding(), WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
         val bottom = padding.calculateBottomPadding() + 88.dp
         Column(Modifier.fillMaxSize().padding(top = top)) {
-            Tabs(tabs, tab, state, app.isInternal, onNewList = { namingList = true }) { chosen = it.id }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Tabs(tabs, tab, state, app.isInternal, Modifier.weight(1f), onNewList = { namingList = true }) { chosen = it.id }
+                if (tab is WorkTab.Place) IconButton({ scope.launch { app.prefs.set(Prefs.WORK_AS_BOARD, !asBoard) } }) {
+                    if (asBoard) Icon(Icons.AutoMirrored.Rounded.ViewList, "Show as a list") else Icon(Icons.Rounded.ViewKanban, "Show as a board")
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             val holder = rememberSaveableStateHolder()
             val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
             Refreshable({ store?.load(); app.clientBook.refresh() }) {
                 AnimatedContent(tab, transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) }, contentKey = { it.id }, label = "tab") { tab ->
                     holder.SaveableStateProvider(tab.id) {
-                        TabContent(tab, state, work, bottom, day, { day = it }, retry = { scope.launch { store?.load() } }) { editing = it }
+                        TabContent(tab, state, work, asBoard, bottom, day, { day = it }, retry = { scope.launch { store?.load() } }) { editing = it }
                     }
                 }
             }
@@ -175,12 +189,11 @@ fun WorkPage() {
 }
 
 @Composable
-private fun Tabs(tabs: List<WorkTab>, selected: WorkTab, state: MyWorkState, isInternal: Boolean, onNewList: () -> Unit, onSelect: (WorkTab) -> Unit) {
+private fun Tabs(tabs: List<WorkTab>, selected: WorkTab, state: MyWorkState, isInternal: Boolean, modifier: Modifier, onNewList: () -> Unit, onSelect: (WorkTab) -> Unit) {
     val index = tabs.indexOfFirst { it.id == selected.id }.coerceAtLeast(0)
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     PrimaryScrollableTabRow(
-        index, containerColor = FoundryTheme.page, edgePadding = 4.dp, minTabWidth = 48.dp,
-        divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) },
+        index, modifier, containerColor = FoundryTheme.page, edgePadding = 4.dp, minTabWidth = 48.dp, divider = {},
     ) {
         tabs.forEach { tab ->
             val (name, count) = when (tab) {
@@ -201,7 +214,7 @@ private fun Tabs(tabs: List<WorkTab>, selected: WorkTab, state: MyWorkState, isI
 }
 
 @Composable
-private fun TabContent(tab: WorkTab, state: MyWorkState, work: WorkModel, bottom: Dp, day: String, onDay: (String) -> Unit, retry: () -> Unit, onEdit: (MyWorkItem) -> Unit) {
+private fun TabContent(tab: WorkTab, state: MyWorkState, work: WorkModel, asBoard: Boolean, bottom: Dp, day: String, onDay: (String) -> Unit, retry: () -> Unit, onEdit: (MyWorkItem) -> Unit) {
     val navigator = LocalNavigator.current
     val list = rememberLazyListState()
     LaunchedEffect(navigator.reselected) { if (navigator.reselected > 0) list.animateScrollToItem(0) }
@@ -216,7 +229,7 @@ private fun TabContent(tab: WorkTab, state: MyWorkState, work: WorkModel, bottom
         MyWorkState.Phase.Loaded -> {}
     }
     when (tab) {
-        is WorkTab.Place -> PlaceList(tab.place, state, work, list, padding, onEdit, openTask)
+        is WorkTab.Place -> PlaceList(tab.place, state, work, asBoard, list, padding, onEdit, openTask)
         WorkTab.Calendar -> WorkCalendar(state, day, onDay, bottom) { row, position, modifier ->
             WorkRow(row, state, work, position, modifier, hidesDay = true, place = null, onEdit, openTask)
         }
@@ -239,7 +252,7 @@ private fun TabContent(tab: WorkTab, state: MyWorkState, work: WorkModel, bottom
 /** One of the person's own places: what's open, then what's done if they ask. */
 @Composable
 private fun PlaceList(
-    place: MyWorkPlace, state: MyWorkState, work: WorkModel, list: LazyListState, padding: PaddingValues,
+    place: MyWorkPlace, state: MyWorkState, work: WorkModel, asBoard: Boolean, list: LazyListState, padding: PaddingValues,
     onEdit: (MyWorkItem) -> Unit, onTask: (ClientTask) -> Unit,
 ) {
     var showsDone by rememberSaveable { mutableStateOf(false) }
@@ -252,6 +265,10 @@ private fun PlaceList(
             MyWorkPlace.Upcoming -> "Nothing coming up"
             else -> "No to-dos"
         })
+    }
+    if (asBoard) return Column(Modifier.fillMaxSize()) {
+        if (own != null) ListHeading(own, work)
+        ToDoBoard(place, state, work, padding.calculateBottomPadding() - 88.dp, onEdit, onTask)
     }
     fun LazyListScope.rows(rows: List<MyWorkRow>, hidesDay: Boolean) = group(rows, key = { it.id }) { row, position ->
         WorkRow(row, state, work, position, Modifier.animateItem(), hidesDay, place, onEdit, onTask)

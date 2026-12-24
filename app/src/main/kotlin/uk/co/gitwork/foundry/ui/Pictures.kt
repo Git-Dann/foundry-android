@@ -1,9 +1,15 @@
 package uk.co.gitwork.foundry.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,6 +22,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -23,10 +31,13 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,13 +46,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import coil3.compose.SubcomposeAsyncImage
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.io.IOException
 
 object Pictures {
     /**
@@ -64,6 +78,43 @@ object Pictures {
         null
     }
 }
+
+/** The two ways to a picture. Neither needs a permission: the phone's own camera app takes the photo. */
+@Stable
+class PictureSource internal constructor(internal val take: (() -> Unit)?, internal val choose: () -> Unit) {
+    internal var asking by mutableStateOf(false)
+
+    /** Asks which, or goes straight to the photos on a phone with no camera. */
+    fun open() { if (take == null) choose() else asking = true }
+}
+
+/** Kept by the page rather than the button, which may scroll away while the camera is open. */
+@Composable
+fun rememberPictureSource(onPick: (Uri) -> Unit): PictureSource {
+    val context = LocalContext.current
+    val current by rememberUpdatedState(onPick)
+    // The phone may close the app behind its camera, so where the photo goes outlives it.
+    var photo by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val chooser = rememberLauncherForActivityResult(PickVisualMedia()) { it?.let(current) }
+    val camera = rememberLauncherForActivityResult(TakePicture()) { taken -> photo?.takeIf { taken }?.let(current) }
+    return remember(context) {
+        val choose = { chooser.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+        val take = {
+            val folder = File(context.cacheDir, "captures").apply { deleteRecursively(); mkdirs() }
+            val to = FileProvider.getUriForFile(context, "${context.packageName}.files", File(folder, "${System.currentTimeMillis()}.jpg"))
+            photo = to
+            try { camera.launch(to) } catch (_: ActivityNotFoundException) { choose() }
+        }
+        PictureSource(take.takeIf { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }, choose)
+    }
+}
+
+/** The menu over the button that opens [source]; put both in the same Box. */
+@Composable
+fun PictureMenu(source: PictureSource) = ActionMenu(source.asking, { source.asking = false }, listOfNotNull(
+    source.take?.let { MenuAction("Take a photo", Icons.Rounded.PhotoCamera, run = it) },
+    MenuAction("Choose a photo", Icons.Rounded.Image, run = source.choose),
+))
 
 /**
  * A picture full screen: pinch or double-tap to zoom, tap to hide the bar, and Share. [picture] is

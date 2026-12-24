@@ -20,14 +20,13 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.layout.LayoutCoordinates
 import kotlinx.coroutines.flow.first
-import uk.co.gitwork.foundry.core.model.ClientTask
 
 /**
  * A card being carried across the board. Google has no component that moves a card between pages of a
  * pager, so the board itself follows the finger: a card's own page can go away underneath it.
  */
 @Stable
-class BoardDrag(private val find: (id: String) -> ClientTask?, private val ids: (lane: String) -> List<String>) {
+class BoardDrag<T : Any>(private val find: (id: String) -> T?, private val ids: (lane: String) -> List<String>, private val idOf: (T) -> String) {
     /** On a phone, the one column on show: a card held at the screen's edge is over it, not over the sliver of the next one. */
     var onShow: () -> String? = { null }
 
@@ -42,7 +41,7 @@ class BoardDrag(private val find: (id: String) -> ClientTask?, private val ids: 
     private var from: Target? = null
     private var startedAt = Offset.Zero
 
-    var task by mutableStateOf<ClientTask?>(null)
+    var card by mutableStateOf<T?>(null)
         private set
     var size by mutableStateOf(Size.Zero)
         private set
@@ -58,7 +57,7 @@ class BoardDrag(private val find: (id: String) -> ClientTask?, private val ids: 
     private var landing by mutableStateOf<Animatable<Offset, *>?>(null)
 
     val corner: Offset get() = landing?.value ?: (finger - grab)
-    val isCarrying: Boolean get() = task != null && landing == null
+    val isCarrying: Boolean get() = card != null && landing == null
     val boardSize: Size get() = board?.takeIf { it.isAttached }?.let { Size(it.size.width.toFloat(), it.size.height.toFloat()) } ?: Size.Zero
 
     fun placeBoard(coordinates: LayoutCoordinates) { board = coordinates }
@@ -83,7 +82,7 @@ class BoardDrag(private val find: (id: String) -> ClientTask?, private val ids: 
 
     /** Picks up the card under the finger. */
     fun pickUp(at: Offset): Boolean {
-        if (task != null) return false
+        if (card != null) return false
         val lane = laneAt(at.x) ?: return false
         val place = places[lane] ?: return false
         val (id, box) = ids(lane).firstNotNullOfOrNull { id -> place.item(id)?.takeIf { at in it }?.let { id to it } } ?: return false
@@ -95,7 +94,7 @@ class BoardDrag(private val find: (id: String) -> ClientTask?, private val ids: 
         hasMoved = false
         target = ids(lane).let { Target(lane, it.getOrNull(it.indexOf(id) + 1)) }
         from = target
-        task = picked
+        card = picked
         return true
     }
 
@@ -108,10 +107,10 @@ class BoardDrag(private val find: (id: String) -> ClientTask?, private val ids: 
 
     /** Works out where it would land: before the first card whose middle is below the finger. */
     fun retarget(): Boolean {
-        val held = task ?: return false
+        val held = card?.let(idOf) ?: return false
         val lane = laneUnderFinger() ?: return false
         val place = places[lane] ?: return false
-        val others = ids(lane).filter { it != held.id }
+        val others = ids(lane).filter { it != held }
         val seen = others.mapNotNull { id -> place.item(id)?.let { id to it } }
         val before = seen.firstOrNull { it.second.center.y > finger.y }?.first
             // Below everything on screen, with more cards further down: before the next one.
@@ -132,7 +131,7 @@ class BoardDrag(private val find: (id: String) -> ClientTask?, private val ids: 
     }
 
     fun clear() {
-        task = null
+        card = null
         target = null
         landing = null
     }
@@ -168,8 +167,10 @@ class BoardDrag(private val find: (id: String) -> ClientTask?, private val ids: 
         }
     }
 
-    companion object { const val GAP = "gap" }
 }
+
+/** Stands in the list for the card on its way there. */
+internal const val GAP = "gap"
 
 /** Holds, then follows the finger, taking the gesture from the lists and the pager only once a card is held. */
 suspend fun PointerInputScope.carryCards(onPickUp: (Offset) -> Boolean, onCarry: (Offset) -> Unit, onLetGo: () -> Unit, onCancel: () -> Unit) = awaitEachGesture {

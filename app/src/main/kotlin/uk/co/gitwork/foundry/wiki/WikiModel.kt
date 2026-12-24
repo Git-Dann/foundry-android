@@ -209,7 +209,7 @@ class WikiModel(private val app: AppModel, val slug: String) : ViewModel() {
         if (jpeg != null) try {
             requests.put(api.send(WikiRequestsApi.attachImage(slug, added.id, jpeg)))
         } catch (failure: ApiError) {
-            onPictureLost("The request was added, but its screenshot wasn\u2019t. ${failure.message}")
+            onPictureLost("The request was added, but its picture wasn\u2019t. ${failure.message}")
         }
     }
 

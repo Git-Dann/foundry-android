@@ -76,6 +76,7 @@ abstract class ScreenshotTest(private val look: Look) {
             app.prefs.set(Prefs.WELCOMED, true)
             // The phone's settings outlive a test, and another may have turned this on.
             app.prefs.set(Prefs.WALLPAPER, false)
+            app.prefs.set(Prefs.WORK_AS_BOARD, false)
             Samples.signIn!!(app)
         }
         compose.setContent { Foundry(app) }

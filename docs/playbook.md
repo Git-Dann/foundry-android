@@ -89,7 +89,8 @@ a second one, and say so in your report.
   (a blank value is left out).
 - **`ui/AddButton.kt`** `AddButton("New task") { }` is every page's add button, and `AddMenu(listOf(AddChoice(…)))` where there
   are several things to add. Never a bare `FloatingActionButton`: its default colour vanishes under a dark brand.
-- `ui/Files.kt` saves, opens and shares files; `ui/Pictures.kt` is the full-screen picture viewer; `ui/SearchPage.kt` is a
+- `ui/Files.kt` saves, opens and shares files; `ui/Pictures.kt` is the full-screen picture viewer, and
+  `rememberPictureSource` + `PictureMenu` (take a photo or choose one, no permission) wherever a picture is added; `ui/SearchPage.kt` is a
   pushed page headed by a search bar; `ui/ClientPicker.kt` picks a client.
 - `ui/Swipe.kt`: `ActionRow(position, start = SwipeAction(…), end = …) { menu -> GroupRow(…, onLongClick = menu) }` is a
   row whose swipes are also in its long-press menu. Prefer it to pairing `SwipeRow` and `ActionMenu` by hand.

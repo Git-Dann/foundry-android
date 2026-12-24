@@ -35,6 +35,7 @@ import uk.co.gitwork.foundry.mywork.MyWorkList
 import uk.co.gitwork.foundry.mywork.MyWorkPatch
 import uk.co.gitwork.foundry.mywork.MyWorkPlace
 import uk.co.gitwork.foundry.mywork.MyWorkRepeatRule
+import uk.co.gitwork.foundry.mywork.MyWorkStatus
 import uk.co.gitwork.foundry.ui.ActionMenu
 import uk.co.gitwork.foundry.ui.ChoiceMenu
 import uk.co.gitwork.foundry.ui.FoundryTheme
@@ -61,7 +62,6 @@ fun ToDoRow(
     val snackbar = LocalSnackbar.current
     val haptics = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
-    var choosingList by remember { mutableStateOf(false) }
     val today = CalendarDay.today()
     val day = item.dueDate
     val isLate = !item.isDone && day != null && day < today
@@ -101,23 +101,38 @@ fun ToDoRow(
                     color = if (item.isDone) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
                 )
             }
-            fun due(on: String?) = work.run { it.update(item, MyWorkPatch(dueDate = FieldChange(on))) }
-            ActionMenu(menu, { menu = false }, buildList {
-                if (!item.isDone) {
-                    if (day != today) add(MenuAction("Today") { due(today) })
-                    add(MenuAction("Tomorrow") { due(CalendarDay.adding(1, today)) })
-                    add(MenuAction("Next week") { due(CalendarDay.adding(7, CalendarDay.weekStart(today))) })
-                    if (day != null) add(MenuAction("No date") { due(null) })
-                }
-                add(MenuAction("Edit", group = 1, run = onOpen))
-                if (lists.isNotEmpty()) add(MenuAction("Move to\u2026", group = 1) { choosingList = true })
-                add(MenuAction("Delete", destructive = true, group = 2) { delete(item, work, snackbar) })
-            })
-            ChoiceMenu(choosingList, { choosingList = false }, item.listId, listOf<String?>(null) + lists.map { it.id }, { id -> lists.firstOrNull { it.id == id }?.name ?: "Unsorted" }) { id ->
-                if (id != item.listId) work.run { it.update(item, MyWorkPatch(listId = FieldChange(id))) }
-            }
+            ToDoMenu(item, lists, work, menu, { menu = false }, onOpen = onOpen)
         }
     }
+}
+
+/** What holding a to-do offers. On a board, [onColumn] also moves it between the columns. */
+@Composable
+internal fun ToDoMenu(
+    item: MyWorkItem, lists: List<MyWorkList>, work: WorkModel, open: Boolean, onDismiss: () -> Unit,
+    onColumn: ((MyWorkStatus) -> Unit)? = null, onOpen: () -> Unit,
+) {
+    val snackbar = LocalSnackbar.current
+    var choosingList by remember { mutableStateOf(false) }
+    var choosingColumn by remember { mutableStateOf(false) }
+    val today = CalendarDay.today()
+    fun due(on: String?) = work.run { it.update(item, MyWorkPatch(dueDate = FieldChange(on))) }
+    ActionMenu(open, onDismiss, buildList {
+        if (onColumn != null) add(MenuAction("Move to\u2026") { choosingColumn = true })
+        if (!item.isDone) {
+            if (item.dueDate != today) add(MenuAction("Today", group = 1) { due(today) })
+            add(MenuAction("Tomorrow", group = 1) { due(CalendarDay.adding(1, today)) })
+            add(MenuAction("Next week", group = 1) { due(CalendarDay.adding(7, CalendarDay.weekStart(today))) })
+            if (item.dueDate != null) add(MenuAction("No date", group = 1) { due(null) })
+        }
+        add(MenuAction("Edit", group = 2, run = onOpen))
+        if (lists.isNotEmpty()) add(MenuAction(if (onColumn == null) "Move to\u2026" else "Change list\u2026", group = 2) { choosingList = true })
+        add(MenuAction("Delete", destructive = true, group = 3) { delete(item, work, snackbar) })
+    })
+    ChoiceMenu(choosingList, { choosingList = false }, item.listId, listOf<String?>(null) + lists.map { it.id }, { id -> lists.firstOrNull { it.id == id }?.name ?: "Unsorted" }) { id ->
+        if (id != item.listId) work.run { it.update(item, MyWorkPatch(listId = FieldChange(id))) }
+    }
+    if (onColumn != null) ChoiceMenu(choosingColumn, { choosingColumn = false }, item.status, MyWorkStatus.entries, { it.label }) { if (it != item.status) onColumn(it) }
 }
 
 /** Ticks it off, or back on, with a way to undo. A repeating one says when it comes back instead: its next one is already made. */

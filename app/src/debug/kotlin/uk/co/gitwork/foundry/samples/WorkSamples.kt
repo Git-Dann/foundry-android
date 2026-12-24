@@ -105,6 +105,7 @@ object WorkSamples {
         request.match("api/tasks/{}/client-feedback", "POST")?.let {
             return """{"entry":{"id":"f-new${++made}","kind":"comment","body":${request.json["body"]},"authorName":"Dana Rowe","side":"team","createdAt":"${ago(0.0)}"}}"""
         }
+        request.match("api/tasks/{}/attachments", "POST")?.let { return """{"id":"p${System.nanoTime()}","mime":"image/jpeg","filename":"Photo.jpg"}""" }
         request.match("api/tasks/{}/attachments/{}")?.let { (_, id) -> return picture(if (id == "p1") "#0F766E" else "#B91C1C") }
         return null
     }

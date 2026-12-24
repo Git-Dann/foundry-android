@@ -1,10 +1,6 @@
 package uk.co.gitwork.foundry.wiki
 
 import android.content.ClipData
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
-import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,9 +68,11 @@ import uk.co.gitwork.foundry.ui.LoadingState
 import uk.co.gitwork.foundry.ui.MarkdownText
 import uk.co.gitwork.foundry.ui.MenuAction
 import uk.co.gitwork.foundry.ui.PageMargin
+import uk.co.gitwork.foundry.ui.PictureSource
 import uk.co.gitwork.foundry.ui.Pictures
 import uk.co.gitwork.foundry.ui.Refreshable
 import uk.co.gitwork.foundry.ui.RowPosition
+import uk.co.gitwork.foundry.ui.rememberPictureSource
 import uk.co.gitwork.foundry.ui.shareText
 
 /** Any page of a client's wiki: in the client's colours, with the wiki read, however the page was reached. */
@@ -217,15 +215,14 @@ fun FoldRow(title: String, open: Boolean, position: RowPosition = RowPosition.On
     trailing = { Icon(Icons.Rounded.ExpandMore, null, Modifier.rotate(if (open) 180f else 0f)) }, onClick = onToggle,
 )
 
-/** Google's photo picker, for one picture made small enough to send. It needs no permission. */
+/** One picture, taken or chosen, made small enough to send. */
 @Composable
-fun rememberPicturePicker(onProblem: (String) -> Unit, onPick: (ByteArray) -> Unit): () -> Unit {
+fun rememberPicturePicker(onProblem: (String) -> Unit, onPick: (ByteArray) -> Unit): PictureSource {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { Pictures.jpeg(context, uri)?.let(onPick) ?: onProblem("That picture couldn\u2019t be read. Try another.") }
+    return rememberPictureSource { uri ->
+        scope.launch { Pictures.jpeg(context, uri)?.let(onPick) ?: onProblem("That picture couldn\u2019t be read. Try another.") }
     }
-    return { picker.launch(PickVisualMediaRequest(ImageOnly)) }
 }
 
 /** Which of a list to show, one at a time. */

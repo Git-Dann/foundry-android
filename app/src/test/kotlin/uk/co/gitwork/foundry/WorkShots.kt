@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry
 
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
@@ -28,6 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import uk.co.gitwork.foundry.samples.WorkSamples
 import uk.co.gitwork.foundry.shell.BoardRoute
 import uk.co.gitwork.foundry.shell.Route
@@ -81,6 +83,40 @@ class WorkShots(private val look: Look) : ScreenshotTest(look) {
     @Test fun moveToBoard() = work("move-to-board") { tap("Call the accountant"); tap("Make it a client task"); tap("Northwind") }
     @Test fun newList() = work("new-list") { compose.onNode(hasText("New list", substring = true)).performSemanticsAction(SemanticsActions.OnClick) }
     @Test fun toDoLink() = page("work-todo-link", ToDoRoute("m6")) {}
+
+    @Test fun asBoard() = work("as-board") { press("Show as a board") }
+    @Test fun listAsBoard() = work("list-as-board") { tab("Hiring"); press("Show as a board") }
+    @Test fun asBoardMenu() = work("as-board-menu") { press("Show as a board"); hold("Read Kofi") }
+    @Test fun asBoardMoved() = work("as-board-moved") {
+        press("Show as a board")
+        compose.onAllNodes(hasText("Doing  3")).assertCountEquals(1)
+        hold("Read Kofi"); tap("Move to"); tap("Doing")
+        compose.onAllNodes(hasText("Doing  4")).assertCountEquals(1)
+    }
+    /** Carried past the edge into the next column, it stays there. */
+    @Test fun asBoardDragged() = work("as-board-dragged") {
+        press("Show as a board")
+        compose.onAllNodes(hasText("Read Kofi", substring = true)).onFirst().performTouchInput {
+            down(center)
+            advanceEventTime(700)
+            moveBy(Offset(width / 4f, 0f))
+            moveBy(Offset(width / 4f, 0f))
+        }
+        // Otherwise every wait lets it turn again.
+        compose.mainClock.autoAdvance = false
+        val doing = { compose.onAllNodes(hasText("Doing", substring = true)).onFirst().fetchSemanticsNode().positionInRoot.x }
+        val waiting = doing()
+        repeat(40) { if (doing() > waiting / 2) compose.mainClock.advanceTimeBy(50) }
+        compose.mainClock.advanceTimeBy(250)
+        compose.onRoot().performTouchInput { up() }
+        compose.mainClock.autoAdvance = true
+        settle()
+        compose.onAllNodes(hasText("Doing  4")).assertCountEquals(1)
+    }
+    @Test fun asBoardWide() {
+        RuntimeEnvironment.setQualifiers("+w1280dp-h800dp-land")
+        work("as-board-wide") { press("Show as a board") }
+    }
 
     @Test fun board() = board("open")
     @Test fun boardFiltered() = board("filtered") { compose.onNode(hasText("Overdue") and hasClickAction()).performClick() }
@@ -162,6 +198,10 @@ class WorkShots(private val look: Look) : ScreenshotTest(look) {
     }
     @Test fun taskMiddle() = task("middle") { down("middle") }
     @Test fun taskEnd() = task("end") { down("end") }
+    @Test fun taskAddPicture() {
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        task("add-picture") { down("end"); press("Add a picture"); compose.onNode(hasText("Take a photo")).assertExists() }
+    }
     @Test fun taskMention() = task("mention") { compose.onAllNodes(hasSetTextAction()).onLast().performTextInput("Thanks @a") }
     @Test fun taskStatus() = task("status") { compose.onNode(hasContentDescription("Change column", substring = true)).performClick() }
     @Test fun taskMenu() = task("menu") { press("More") }

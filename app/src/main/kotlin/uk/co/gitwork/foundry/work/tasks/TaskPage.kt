@@ -1,9 +1,6 @@
 package uk.co.gitwork.foundry.work.tasks
 
 import android.content.Context
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.core.api.TimestampSerializer
 import uk.co.gitwork.foundry.core.model.ClientTask
@@ -81,8 +79,8 @@ import uk.co.gitwork.foundry.core.model.TaskPriority
 import uk.co.gitwork.foundry.core.model.TaskStatus
 import uk.co.gitwork.foundry.core.text.Dates
 import uk.co.gitwork.foundry.dispatch.askDispatch
-import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.session.AppModel
+import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.Navigator
 import uk.co.gitwork.foundry.shell.TaskRoute
@@ -107,6 +105,8 @@ import uk.co.gitwork.foundry.ui.MarkdownText
 import uk.co.gitwork.foundry.ui.MenuAction
 import uk.co.gitwork.foundry.ui.OverflowMenu
 import uk.co.gitwork.foundry.ui.PageMargin
+import uk.co.gitwork.foundry.ui.PictureMenu
+import uk.co.gitwork.foundry.ui.PictureSource
 import uk.co.gitwork.foundry.ui.Refreshable
 import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.TextFieldRow
@@ -114,8 +114,8 @@ import uk.co.gitwork.foundry.ui.group
 import uk.co.gitwork.foundry.ui.header
 import uk.co.gitwork.foundry.ui.inlineMarkdown
 import uk.co.gitwork.foundry.ui.pageBarColours
+import uk.co.gitwork.foundry.ui.rememberPictureSource
 import uk.co.gitwork.foundry.ui.shareText
-import java.time.LocalDate
 
 /** What's open over a task's page. */
 private sealed interface Over {
@@ -158,8 +158,7 @@ private fun TaskContent(route: TaskRoute, model: TaskModel) {
     LaunchedEffect(model.failure) { model.failure?.let { model.failure = null; scope.launch { snackbar.showSnackbar(it) } } }
     LaunchedEffect(model.isGone) { if (model.isGone) navigator.back() }
 
-    val picker = rememberLauncherForActivityResult(PickVisualMedia()) { it?.let(model::attach) }
-    val addPicture = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+    val pictures = rememberPictureSource(model::attach)
 
     Scaffold(
         topBar = {
@@ -181,7 +180,7 @@ private fun TaskContent(route: TaskRoute, model: TaskModel) {
         val error = model.loadFailure
         when {
             detail != null -> Refreshable(model::load, Modifier.padding(top = padding.calculateTopPadding())) {
-                LazyColumn(contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 16.dp)) { task(detail, model, addPicture) { over = it } }
+                LazyColumn(contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 16.dp)) { task(detail, model, pictures) { over = it } }
             }
             error != null -> EmptyState("Couldn\u2019t load this task", error.message, Modifier.padding(padding), action = "Try again") { scope.launch { model.load() } }
             else -> LoadingState(Modifier.padding(padding))
@@ -214,7 +213,7 @@ private fun menu(task: ClientTask, model: TaskModel, app: AppModel, navigator: N
     add(MenuAction("Delete", destructive = true, group = 2) { open(Over.Delete) })
 }
 
-private fun LazyListScope.task(detail: TaskDetail, model: TaskModel, addPicture: () -> Unit, open: (Over) -> Unit) {
+private fun LazyListScope.task(detail: TaskDetail, model: TaskModel, source: PictureSource, open: (Over) -> Unit) {
     val task = detail.task
     item(key = "title") { Heading(task, model) }
     if (task.isBlocked) item(key = "blocked") { BlockedCard(task, model) { open(Over.Block) } }
@@ -254,7 +253,7 @@ private fun LazyListScope.task(detail: TaskDetail, model: TaskModel, addPicture:
         item(key = "add-subtask") { AddSubtask(RowPosition(subtasks.size, subtasks.size + 1), model) }
     }
     header("Pictures")
-    item(key = "pictures") { Pictures(detail.attachments, model, addPicture) { open(Over.Picture(it)) } }
+    item(key = "pictures") { Pictures(detail.attachments, model, source) { open(Over.Picture(it)) } }
     header(if (detail.comments.isEmpty()) "Comments" else "Comments \u00B7 ${detail.comments.size}", key = "header:comments")
     if (detail.comments.isEmpty()) item(key = "no-comments") { GroupNote("No comments yet. They\u2019re for the team; the client doesn\u2019t see them.") }
     group(detail.comments, key = { "comment:${it.id}" }) { comment, position ->
@@ -446,7 +445,7 @@ private fun AddSubtask(position: RowPosition, model: TaskModel) {
 }
 
 @Composable
-private fun Pictures(pictures: List<TaskAttachment>, model: TaskModel, onAdd: () -> Unit, onOpen: (TaskAttachment) -> Unit) {
+private fun Pictures(pictures: List<TaskAttachment>, model: TaskModel, source: PictureSource, onOpen: (TaskAttachment) -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     LazyRow(contentPadding = PaddingValues(horizontal = PageMargin), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(pictures, key = { it.id }) { picture ->
@@ -456,9 +455,10 @@ private fun Pictures(pictures: List<TaskAttachment>, model: TaskModel, onAdd: ()
             )
         }
         item(key = "add") {
-            Box(Modifier.animateItem().size(104.dp).clip(shape).background(FoundryTheme.card).clickable(!model.isUploading, onClick = onAdd), Alignment.Center) {
+            Box(Modifier.animateItem().size(104.dp).clip(shape).background(FoundryTheme.card).clickable(!model.isUploading, onClick = source::open), Alignment.Center) {
                 if (model.isUploading) LoadingIndicator(Modifier.size(40.dp))
                 else Icon(Icons.Rounded.AddPhotoAlternate, "Add a picture", tint = MaterialTheme.colorScheme.primary)
+                PictureMenu(source)
             }
         }
     }
