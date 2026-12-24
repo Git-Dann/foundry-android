@@ -68,13 +68,13 @@ fun DeliveryPage(model: WikiModel, wiki: ClientWiki) {
                 }
             }
             header("Now")
-            item("flight") { GroupRow("In flight", position = RowPosition(0, 3), trailing = { Text("${summary.phasesInFlight}") }) }
-            item("ahead") { GroupRow("Not started", position = RowPosition(1, 3), trailing = { Text("${summary.phasesNotStarted}") }) }
+            item("flight") { GroupRow("In flight", position = RowPosition(0, 3), trailing = { RowValue("${summary.phasesInFlight}") }) }
+            item("ahead") { GroupRow("Not started", position = RowPosition(1, 3), trailing = { RowValue("${summary.phasesNotStarted}") }) }
             item("waiting") {
                 val count = summary.waitingOnClient
                 GroupRow(
                     "Waiting on ${wiki.clientName}", position = RowPosition(2, 3),
-                    trailing = { Text("$count", color = if (count > 0) FoundryTheme.severity.warning else MaterialTheme.colorScheme.onSurfaceVariant) },
+                    trailing = { RowValue("$count", color = if (count > 0) FoundryTheme.severity.warning else MaterialTheme.colorScheme.onSurfaceVariant) },
                     onClick = if (count > 0) ({ navigator.open(WikiPageRoute(model.slug, WikiSectionId.INTAKE)) }) else null,
                 )
             }
@@ -82,7 +82,7 @@ fun DeliveryPage(model: WikiModel, wiki: ClientWiki) {
             val rows = phases.size + if (loose.isEmpty()) 0 else 1
             group(phases, { it.id }) { phase, position -> PhaseRow(phase, RowPosition(position.index, rows)) { open(phase.id) } }
             if (loose.isNotEmpty()) item(NO_PHASE) {
-                GroupRow("Not in a phase", position = RowPosition(rows - 1, rows), trailing = { Text("${loose.count { it.done == true }}/${loose.size}") }) { open(NO_PHASE) }
+                GroupRow("Not in a phase", position = RowPosition(rows - 1, rows), trailing = { RowValue("${loose.count { it.done == true }}/${loose.size}") }) { open(NO_PHASE) }
             }
             val milestones = wiki.timeline.milestones.sortedBy { it.date }
             if (milestones.isNotEmpty()) header("Milestones")
@@ -107,7 +107,7 @@ private fun PhaseRow(phase: ClientWiki.Phase, position: RowPosition, onClick: ()
                 color = if (percent == 100) FoundryTheme.severity.success else MaterialTheme.colorScheme.primary,
             )
         },
-        trailing = if (phase.total > 0) { { Text("${phase.done}/${phase.total}") } } else null,
+        trailing = if (phase.total > 0) { { RowValue("${phase.done}/${phase.total}") } } else null,
         onClick = if (phase.tasks.isNullOrEmpty()) null else onClick,
     ) { Text(phase.name) }
 }
@@ -127,7 +127,7 @@ private fun MilestoneRow(milestone: ClientWiki.Milestone, isNext: Boolean, posit
             }
             Icon(icon, null, tint = colour)
         },
-        trailing = { Text(utcDay(milestone.date)) },
+        trailing = { RowValue(utcDay(milestone.date)) },
     )
 }
 
@@ -174,7 +174,7 @@ fun TeamPage(model: WikiModel, wiki: ClientWiki) {
 fun PersonPage(model: WikiModel, person: ClientWiki.TeamMember) {
     val profile = person.profile
     val tagline = profile?.tagline?.ifBlank { null } ?: person.bio?.ifBlank { null }
-    DetailPage(person.name, LocalNavigator.current::back) { padding ->
+    DetailPage("Team", LocalNavigator.current::back) { padding ->
         WikiList(padding, { model.load() }) {
             item("person") {
                 Row(

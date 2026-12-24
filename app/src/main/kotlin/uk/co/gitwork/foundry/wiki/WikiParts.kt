@@ -34,7 +34,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumExtendedFloatingActionButton
+import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -197,10 +197,16 @@ fun WikiList(
     )
 }
 
-/** The page's one way to add something. */
+/** The page's one way to add something. In primary, because a dark brand's container can't be seen on a dark page. */
 @Composable
-fun AddButton(label: String, icon: ImageVector = Icons.Rounded.Add, onClick: () -> Unit) =
-    MediumExtendedFloatingActionButton({ Text(label) }, { Icon(icon, null) }, onClick)
+fun AddButton(label: String, icon: ImageVector = Icons.Rounded.Add, onClick: () -> Unit) = SmallExtendedFloatingActionButton(onClick, containerColor = MaterialTheme.colorScheme.primary) {
+    Icon(icon, null)
+    Text(label, Modifier.padding(start = 8.dp))
+}
+
+/** The short fact at the end of a row. */
+@Composable
+fun RowValue(text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified) = Text(text, modifier, color, style = MaterialTheme.typography.bodyMedium)
 
 /** Where a thing stands, in colour when that matters, then the quieter facts about it. */
 @Composable

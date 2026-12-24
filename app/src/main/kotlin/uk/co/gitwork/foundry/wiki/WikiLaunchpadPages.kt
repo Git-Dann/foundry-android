@@ -141,9 +141,9 @@ fun LaunchpadPage(model: WikiModel, wiki: ClientWiki) {
                             supporting = { Text(answer ?: if (edits) "Add an answer" else "Not answered", color = if (answer == null && edits) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2) },
                         ) { Text(field.label) }
                     } else if (doc != null) GroupRow(
-                        doc.title, row, position, trailing = { Text(if (doc.isApproved) "Approved" else if (doc.status == "EDITED") "Edited" else "Draft") },
+                        doc.title, row, position, trailing = { RowValue(if (doc.isApproved) "Approved" else if (doc.status == "EDITED") "Edited" else "Draft") },
                     ) { navigator.open(WikiPageRoute(model.slug, WikiSectionId.LAUNCHPAD, doc.docKey)) }
-                    else GroupRow(field.label, row, position, trailing = { Text("On the web") })
+                    else GroupRow(field.label, row, position, trailing = { RowValue("On the web") })
                 }
             }
         }
@@ -300,11 +300,12 @@ private fun AnswerForm(model: WikiModel, wiki: ClientWiki, field: WikiLaunchpad.
         Asked(field)
         when (field.type) {
             "select" -> options.forEachIndexed { index, option ->
-                GroupRow(option.label, position = RowPosition(index, options.size), leading = { RadioButton(text == option.id, null) }) { text = option.id }
+                GroupRow(option.label, position = RowPosition(index, options.size), leading = { RadioButton(text == option.id, { text = option.id }) }) { text = option.id }
             }
             "multiselect" -> options.forEachIndexed { index, option ->
                 val on = option.id in chosen
-                GroupRow(option.label, position = RowPosition(index, options.size), leading = { Checkbox(on, null) }) { chosen = if (on) chosen - option.id else chosen + option.id }
+                val toggle = { chosen = if (on) chosen - option.id else chosen + option.id }
+                GroupRow(option.label, position = RowPosition(index, options.size), leading = { Checkbox(on, { toggle() }) }, onClick = toggle)
             }
             "checkbox" -> SwitchRow("Yes", flag) { flag = it }
             else -> {

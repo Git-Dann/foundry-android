@@ -114,7 +114,7 @@ private fun LazyListScope.sections(model: WikiModel, wiki: ClientWiki, opening: 
                 trailing = when {
                     opening == section -> { { LoadingIndicator(Modifier.size(24.dp)) } }
                     !section.isNative -> { { WebArrow() } }
-                    state != null -> { { Text(state, style = MaterialTheme.typography.bodyMedium) } }
+                    state != null -> { { RowValue(state) } }
                     else -> null
                 },
             ) { open(section) }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -95,7 +96,7 @@ fun MonitorsPage(model: WikiModel, wiki: ClientWiki) {
                 val up = monitor.uptime?.d30?.takeIf { !monitor.isStale }?.let(::percent)
                 GroupRow(
                     monitor.name, Modifier.animateItem(), position, supporting = monitor.subtitle, leading = { MonitorIcon(monitor) },
-                    trailing = up?.let { { Text(it, Modifier.semantics { contentDescription = "$it uptime over 30 days" }) } },
+                    trailing = up?.let { { RowValue(it, Modifier.semantics { contentDescription = "$it uptime over 30 days" }) } },
                 ) { open(monitor.id) }
             }
             if (resolved.isNotEmpty()) {
@@ -209,7 +210,7 @@ private fun MonitorPage(model: WikiModel, monitor: ClientWiki.Monitor) {
                 }
             }
             if (manages) {
-                header("Do")
+                item("actions-gap") { Spacer(Modifier.height(16.dp)) }
                 item("actions") {
                     val canCheck = !monitor.isHeartbeat
                     val canPause = monitor.maintenance != null || !monitor.isPaused
@@ -247,7 +248,7 @@ private fun MonitorPage(model: WikiModel, monitor: ClientWiki.Monitor) {
             item("uptime") {
                 val up = monitor.uptime
                 Column { listOf("24 hours" to up?.d1, "7 days" to up?.d7, "30 days" to up?.d30).forEachIndexed { index, (title, value) ->
-                    GroupRow(title, position = RowPosition(index, 3), trailing = { Text(value?.let(::percent) ?: "No data") })
+                    GroupRow(title, position = RowPosition(index, 3), trailing = { RowValue(value?.let(::percent) ?: "No data") })
                 } }
             }
             header("Details")

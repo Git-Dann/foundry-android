@@ -1,6 +1,7 @@
 package uk.co.gitwork.foundry.wiki
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -316,7 +317,7 @@ private fun ReplyBar(model: WikiModel, id: String, onSent: () -> Unit) {
     LaunchedEffect(model) { model.loadMentionables() }
 
     Surface(
-        Modifier.navigationBarsPadding().imePadding().fillMaxWidth().padding(horizontal = PageMargin, vertical = 8.dp),
+        Modifier.background(FoundryTheme.page).navigationBarsPadding().imePadding().fillMaxWidth().padding(horizontal = PageMargin, vertical = 8.dp),
         MaterialTheme.shapes.extraLarge, FoundryTheme.card,
     ) {
         Column(Modifier.animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())) {

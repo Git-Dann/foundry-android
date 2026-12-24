@@ -188,7 +188,7 @@ fun ClientWiki.search(words: String, shown: List<WikiSectionId>): List<WikiHit> 
 
 /** The words around the match, the first line when only the title matched, or null when neither does. */
 fun snippet(words: String, title: String, body: String): String? {
-    val text = Markdown.plain(body).replace('\n', ' ').trim()
+    val text = Markdown.plain(body).lines().joinToString(" ") { it.trim().removePrefix("- ") }.replace(Regex(" {2,}"), " ").trim()
     val at = find(words, text) ?: return if (title.looselyContains(words)) text.take(120) else null
     val from = (at.first - 40).coerceAtLeast(0)
     val to = (at.last + 81).coerceAtMost(text.length)

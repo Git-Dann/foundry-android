@@ -193,7 +193,7 @@ private fun HappenedRow(item: WikiUpdates.Item, position: RowPosition) {
         item.title, position = position, titleLines = 3,
         supporting = listOfNotNull(label, item.group, item.detail).filter { it.isNotBlank() }.joinToString(" \u00B7 "),
         leading = { Icon(kind?.icon ?: Icons.Rounded.CheckCircle, null, tint = colour) },
-        trailing = item.at?.let { { Text(weekday(it)) } },
+        trailing = item.at?.let { { RowValue(weekday(it)) } },
     )
 }
 

@@ -19,7 +19,7 @@ fun EntryProviderScope<NavKey>.wikiEntries() {
                 WikiSectionId.DELIVERY -> if (item == null) DeliveryPage(model, wiki) else PhasePage(model, wiki, item)
                 WikiSectionId.UPDATES -> if (item == null) UpdatesPage(model) else UpdatePage(model, item)
                 WikiSectionId.MEETINGS -> if (item == null) MeetingsPage(model, wiki) else wiki.meetings.meetings.firstOrNull { it.id == item }?.let { MeetingPage(model, it) } ?: GonePage("Meeting")
-                WikiSectionId.TEAM -> if (item == null) TeamPage(model, wiki) else wiki.team.firstOrNull { it.id == item }?.let { PersonPage(model, it) } ?: GonePage("Team")
+                WikiSectionId.TEAM -> if (item == null) TeamPage(model, wiki) else (wiki.productTeam + wiki.team).firstOrNull { it.id == item }?.let { PersonPage(model, it) } ?: GonePage("Team")
                 WikiSectionId.INTAKE -> if (item == null) RequestsPage(model, wiki) else RequestPage(model, wiki, item)
                 WikiSectionId.LAUNCHPAD -> if (item == null) LaunchpadPage(model, wiki) else LaunchpadDocPage(model, wiki, item)
                 WikiSectionId.COURSE_REQUESTS -> CoursesPage(model)

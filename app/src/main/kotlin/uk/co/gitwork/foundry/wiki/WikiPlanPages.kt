@@ -3,13 +3,15 @@ package uk.co.gitwork.foundry.wiki
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.ViewKanban
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
@@ -101,7 +103,7 @@ fun PlanPage(model: WikiModel) {
             WikiList(padding, { model.loadPlan() }, writes, if (plan.stages.isEmpty() && dates.isEmpty()) "Nothing planned yet" to "Releases and their cards appear here." else null) {
                 if (dates.isNotEmpty()) header("Key dates")
                 group(dates, { "date:${it.id}" }) { date, position ->
-                    GroupRow(date.title, Modifier.animateItem(), position, supporting = date.note?.ifBlank { null }, trailing = { Text(day(date.date), style = MaterialTheme.typography.bodyMedium) })
+                    GroupRow(date.title, Modifier.animateItem(), position, supporting = date.note?.ifBlank { null }, trailing = { RowValue(day(date.date)) })
                 }
                 ahead.forEach { stage ->
                     val (done, open) = stage.cards.partition { it.status == TaskStatus.DONE }
@@ -121,7 +123,7 @@ fun PlanPage(model: WikiModel) {
                     header("Finished")
                     item("finished") { FoldRow(if (finished.size == 1) "1 release" else "${finished.size} releases", showsFinished, RowPosition(0, count)) { showsFinished = !showsFinished } }
                     if (showsFinished) group(finished, { "finished:${it.id}" }) { stage, position ->
-                        GroupRow(stage.title, Modifier.animateItem(), RowPosition(position.index + 1, count), trailing = { Text("${stage.total}") }) {
+                        GroupRow(stage.title, Modifier.animateItem(), RowPosition(position.index + 1, count), trailing = { RowValue("${stage.total}") }) {
                             navigator.open(WikiPageRoute(model.slug, WikiSectionId.BOARD, stage.id))
                         }
                     }
@@ -153,17 +155,21 @@ private fun AddMenu(canAddCard: Boolean, onCard: () -> Unit, onRelease: () -> Un
     if (!canAddCard) return AddButton("New release", onClick = onRelease)
     var open by rememberSaveable { mutableStateOf(false) }
     BackHandler(open) { open = false }
+    val colours = MaterialTheme.colorScheme
     FloatingActionButtonMenu(
         open, modifier = Modifier.offset(16.dp, 16.dp), // It brings a margin of its own; the page already gives one.
         button = {
-            ToggleFloatingActionButton(open, { open = it }, Modifier.semantics { stateDescription = if (open) "Open" else "Closed"; contentDescription = "Add" }) {
+            ToggleFloatingActionButton(
+                open, { open = it }, Modifier.semantics { stateDescription = if (open) "Open" else "Closed"; contentDescription = "Add" },
+                containerColor = { colours.primary },
+            ) {
                 val icon = rememberVectorPainter(if (checkedProgress > 0.5f) Icons.Rounded.Close else Icons.Rounded.Add)
-                Icon(icon, null, Modifier.animateIcon({ checkedProgress }))
+                Icon(icon, null, Modifier.animateIcon({ checkedProgress }, color = { colours.onPrimary }))
             }
         },
     ) {
-        FloatingActionButtonMenuItem({ open = false; onCard() }, { Text("New card") }, { Icon(Icons.Rounded.Add, null) })
-        FloatingActionButtonMenuItem({ open = false; onRelease() }, { Text("New release") }, { Icon(Icons.Rounded.NewReleases, null) })
+        FloatingActionButtonMenuItem({ open = false; onCard() }, { Text("New card") }, { Icon(Icons.Rounded.Add, null) }, containerColor = colours.primary)
+        FloatingActionButtonMenuItem({ open = false; onRelease() }, { Text("New release") }, { Icon(Icons.Rounded.RocketLaunch, null) }, containerColor = colours.primary)
     }
 }
 
@@ -276,6 +282,7 @@ private fun ReleaseForm(model: WikiModel, editing: WikiPlan.Release?, onDismiss:
         if (!fits) Text("It has to end on or after the day it starts.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         else if (start == null && end == null) GroupNote("Without dates, it shows on the Plan once it has a card.")
         if (editing != null) {
+            Spacer(Modifier.height(16.dp))
             SwitchRow("Hide from ${model.name}", hidden) { hidden = it }
             TextButton({ deleting = true }, Modifier.padding(16.dp)) { Text("Delete release", color = MaterialTheme.colorScheme.error) }
         }
