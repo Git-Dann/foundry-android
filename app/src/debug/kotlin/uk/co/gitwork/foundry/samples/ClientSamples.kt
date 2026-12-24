@@ -59,7 +59,7 @@ private fun portrait(back: String, skin: String, hair: String, top: String): Str
     return "data:image/png;base64," + Base64.encodeToString(png, Base64.NO_WRAP)
 }
 
-private fun photo(person: World.Person) = string(photos[person.id])
+internal fun photo(person: World.Person) = string(photos[person.id])
 
 private class Extra(val status: String = "ACTIVE", val engagement: String?, val pulse: Int? = null, val month: Int? = null, val retainer: Pair<Double, Double>? = null, val launchpad: Int? = null, val ends: Long? = null)
 

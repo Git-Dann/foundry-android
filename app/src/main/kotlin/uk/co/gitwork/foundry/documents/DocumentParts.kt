@@ -10,11 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,12 +25,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import java.time.ZoneId
 import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.core.model.DocumentRemark
 import uk.co.gitwork.foundry.core.model.DocumentViews
 import uk.co.gitwork.foundry.core.text.Dates
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.shell.LocalNavigator
+import uk.co.gitwork.foundry.ui.AddButton
 import uk.co.gitwork.foundry.ui.Avatar
 import uk.co.gitwork.foundry.ui.DetailPage
 import uk.co.gitwork.foundry.ui.EmptyState
@@ -47,7 +46,6 @@ import uk.co.gitwork.foundry.ui.Refreshable
 import uk.co.gitwork.foundry.ui.SnackbarMessage
 import uk.co.gitwork.foundry.ui.TextFieldRow
 import uk.co.gitwork.foundry.ui.group
-import java.time.ZoneId
 
 /** The versions someone has saved, newest first. A document's own page is the current one. */
 @Composable
@@ -110,12 +108,7 @@ internal fun DocumentCommentsScreen(id: String) {
     DetailPage(
         "Comments", LocalNavigator.current::back,
         floatingActionButton = {
-            if (page.threads.valueOrNull != null) {
-                SmallExtendedFloatingActionButton({ replyingTo = null; writing = true }) {
-                    Icon(Icons.Rounded.Add, null)
-                    Text("Comment", Modifier.padding(start = 8.dp))
-                }
-            }
+            if (page.threads.valueOrNull != null) AddButton("Comment") { replyingTo = null; writing = true }
         },
     ) { padding ->
         LoadableContent(page.threads, { scope.launch { page.loadComments() } }, Modifier.padding(padding)) { threads ->

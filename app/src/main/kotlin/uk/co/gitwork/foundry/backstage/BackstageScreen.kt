@@ -1,42 +1,29 @@
 package uk.co.gitwork.foundry.backstage
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BeachAccess
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.Receipt
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FloatingActionButtonMenu
-import androidx.compose.material3.FloatingActionButtonMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleFloatingActionButton
-import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
@@ -47,6 +34,8 @@ import uk.co.gitwork.foundry.session.sessionModel
 import uk.co.gitwork.foundry.shell.BackstageArea
 import uk.co.gitwork.foundry.shell.BackstageRoute
 import uk.co.gitwork.foundry.shell.LocalNavigator
+import uk.co.gitwork.foundry.ui.AddChoice
+import uk.co.gitwork.foundry.ui.AddMenu
 import uk.co.gitwork.foundry.ui.DetailPage
 import uk.co.gitwork.foundry.ui.ErrorSnackbar
 import uk.co.gitwork.foundry.ui.FoundryTheme
@@ -166,29 +155,13 @@ private fun AllowanceCard(allowance: LeaveAllowance, modifier: Modifier) = Colum
     GroupNote("Your holiday year runs ${Dates.range(allowance.periodStart, allowance.periodEnd)}." + if (allowance.pending > 0) " Days waiting aren\u2019t taken off until they\u2019re approved." else "")
 }
 
-/** Everything new, from Google's own floating action button menu. */
+/** Everything new. */
 @Composable
-private fun NewMenu(model: BackstageModel, open: (BackstageSheet) -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    BackHandler(expanded) { expanded = false }
-    class New(val label: String, val icon: ImageVector, val sheet: BackstageSheet)
-    val choices = buildList {
-        add(New("Request leave", Icons.Rounded.BeachAccess, BackstageSheet.RequestLeave))
-        if (model.canClaimExpenses) add(New("Add expense", Icons.Rounded.Receipt, BackstageSheet.AddExpense))
-        add(New(if (model.canApproveLeave) "Mark someone off" else "Mark yourself off", Icons.Rounded.PersonOff, BackstageSheet.MarkOff))
-    }
-    FloatingActionButtonMenu(
-        expanded, modifier = Modifier.offset(16.dp, 16.dp), // It brings a margin of its own; the page already gives one.
-        button = {
-            ToggleFloatingActionButton(expanded, { expanded = it }, Modifier.semantics { stateDescription = if (expanded) "Open" else "Closed"; contentDescription = "New" }) {
-                val icon = rememberVectorPainter(if (checkedProgress > 0.5f) Icons.Rounded.Close else Icons.Rounded.Add)
-                Icon(icon, null, Modifier.animateIcon({ checkedProgress }))
-            }
-        },
-    ) {
-        choices.forEach { new -> FloatingActionButtonMenuItem({ expanded = false; open(new.sheet) }, { Text(new.label) }, { Icon(new.icon, null) }) }
-    }
-}
+private fun NewMenu(model: BackstageModel, open: (BackstageSheet) -> Unit) = AddMenu(listOfNotNull(
+    AddChoice("Request leave", Icons.Rounded.BeachAccess) { open(BackstageSheet.RequestLeave) },
+    AddChoice("Add expense", Icons.Rounded.Receipt) { open(BackstageSheet.AddExpense) }.takeIf { model.canClaimExpenses },
+    AddChoice(if (model.canApproveLeave) "Mark someone off" else "Mark yourself off", Icons.Rounded.PersonOff) { open(BackstageSheet.MarkOff) },
+))
 
 /** "your leave, the team and who's out today". */
 internal fun List<String>.sentence(): String = if (size < 2) firstOrNull().orEmpty() else dropLast(1).joinToString(", ") + " and " + last()

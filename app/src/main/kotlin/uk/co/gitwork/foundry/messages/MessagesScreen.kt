@@ -17,10 +17,8 @@ import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.MarkEmailRead
 import androidx.compose.material.icons.rounded.MarkEmailUnread
 import androidx.compose.material3.Badge
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumExtendedFloatingActionButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -51,6 +49,7 @@ import uk.co.gitwork.foundry.session.sessionModel
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.MessageRoute
 import uk.co.gitwork.foundry.ui.ActionMenu
+import uk.co.gitwork.foundry.ui.AddButton
 import uk.co.gitwork.foundry.ui.Avatar
 import uk.co.gitwork.foundry.ui.ConfirmDialog
 import uk.co.gitwork.foundry.ui.DetailPage
@@ -83,7 +82,7 @@ fun MessagesScreen() {
     DetailPage(
         "Messages", navigator::back,
         floatingActionButton = {
-            if (admin) MediumExtendedFloatingActionButton({ Text("Write") }, { Icon(Icons.Rounded.Edit, "Write a message") }, { writing = true })
+            if (admin) AddButton("Write message", Icons.Rounded.Edit) { writing = true }
         },
     ) { padding ->
         Column(Modifier.padding(top = padding.calculateTopPadding())) {

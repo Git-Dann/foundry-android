@@ -6,12 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +34,7 @@ import uk.co.gitwork.foundry.core.text.Dates
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.PulseReportRoute
+import uk.co.gitwork.foundry.ui.AddButton
 import uk.co.gitwork.foundry.ui.EmptyState
 import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.GroupRow
@@ -66,10 +63,7 @@ internal fun PulseScreen() {
     SearchPage(
         "Search scans", desk.search, { desk.search = it }, navigator::back,
         floatingActionButton = {
-            if (canScan) SmallExtendedFloatingActionButton({ starting = true }) {
-                Icon(Icons.Rounded.Add, null)
-                Text("New scan", Modifier.padding(start = 8.dp))
-            }
+            if (canScan) AddButton("New scan") { starting = true }
         },
     ) { padding ->
         LoadableContent(desk.scans, { scope.launch { desk.refresh() } }, Modifier.padding(padding)) { scans ->

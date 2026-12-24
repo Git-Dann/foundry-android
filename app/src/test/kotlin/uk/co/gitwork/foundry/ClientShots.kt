@@ -62,7 +62,7 @@ class ClientShots(look: Look) : ScreenshotTest(look) {
     @Test fun more() = shot("client-menu", harbour, Tab.CLIENTS) { press("More") }
     @Test fun pause() = shot("client-pause", harbour, Tab.CLIENTS) { menu("Pause client") }
     @Test fun edit() = shot("client-edit", harbour, Tab.CLIENTS) { menu("Edit client") }
-    @Test fun new() = shot("client-new", ClientsRoute, Tab.CLIENTS) { press("Add client") }
+    @Test fun new() = shot("client-new", ClientsRoute, Tab.CLIENTS) { tap("New client") }
     @Test fun project() = shot("project-new", harbour, Tab.CLIENTS) { menu("New project") }
     @Test fun projectEdit() = shot("project-edit", harbour, Tab.CLIENTS) { scrollTo("Clinic portal"); tap("Clinic portal") }
     @Test fun person() = shot("client-person", harbour, Tab.CLIENTS) { scrollTo("Amara Okafor"); tap("Amara Okafor") }

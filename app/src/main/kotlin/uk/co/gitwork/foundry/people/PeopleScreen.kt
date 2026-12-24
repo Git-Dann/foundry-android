@@ -36,7 +36,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.agenda.openOutside
 import uk.co.gitwork.foundry.core.model.StaffDirectory
-import uk.co.gitwork.foundry.core.text.Dates
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.session.sessionModel
 import uk.co.gitwork.foundry.shell.ClientRoute
