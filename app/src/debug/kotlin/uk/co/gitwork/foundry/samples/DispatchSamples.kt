@@ -16,8 +16,9 @@ fun dispatchSamples(request: SampleRequest): String? = when {
     else -> null
 }
 
-private fun brief(slug: String): String {
+private fun brief(slug: String): String? {
     val client = World.client(slug)
+    if (client == null && slug != Dispatch.COMPANY_SLUG) return null
     if (slug == "orchard-lane") return """{"client":{"slug":"$slug","name":"Orchard Lane"},"stats":[],"needsYou":[],"nothingMine":"Nothing on Orchard Lane is assigned to you.",
         "team":null,"unassigned":2,"focus":null,"week":"0 done, 2 new in the last 7 days","suggestions":[
         {"id":"assign","title":"Who should take the unassigned work?","reason":"2 open tasks with nobody on them","prompt":"Suggest who should pick up the unassigned tasks."}]}"""
