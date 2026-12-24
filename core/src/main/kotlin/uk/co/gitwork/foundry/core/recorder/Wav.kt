@@ -1,6 +1,7 @@
 package uk.co.gitwork.foundry.core.recorder
 
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -124,13 +125,21 @@ class WavSegmentWriter(
 
     val durationMs: Long get() = dataBytes * 1000 / (sampleRate * channels * bitsPerSample / 8)
 
+    /** One that fails can be tried again. */
     override fun close() {
         if (closed) return
-        closed = true
+        raf.setLength(Wav.HEADER_BYTES + dataBytes)
         raf.seek(0)
         raf.write(Wav.header(sampleRate, channels, bitsPerSample, dataBytes))
         raf.fd.sync()
+        closed = true
         raf.close()
+    }
+
+    /** Lets go of a file that couldn't be finished. What's in it stays. */
+    fun release() {
+        closed = true
+        try { raf.close() } catch (_: IOException) { }
     }
 }
 
@@ -148,6 +157,7 @@ class RecordingAudio(private val files: List<File>, private val durationsMs: Lis
             val end = at + durationsMs[i]
             if (end > fromMs) {
                 val pcm = Wav.read(file) ?: throw SpeechException("Part ${i + 1} of the audio couldn\u2019t be read.")
+                if (pcm.samples.isEmpty() && durationsMs[i] > 0) throw SpeechException("Part ${i + 1} of the audio couldn\u2019t be read.")
                 if (pcm.sampleRate != SAMPLE_RATE) throw SpeechException("Unsupported sample rate (${pcm.sampleRate} Hz).")
                 val skip = ((fromMs - at).coerceAtLeast(0) * SAMPLE_RATE / 1000).toInt().coerceAtMost(pcm.samples.size)
                 yield((at + skip * 1000L / SAMPLE_RATE) to if (skip == 0) pcm.samples else pcm.samples.copyOfRange(skip, pcm.samples.size))

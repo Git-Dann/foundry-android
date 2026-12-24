@@ -27,8 +27,9 @@ data class RecordingFormat(val container: String = "wav", val codec: String = "p
     val bytesPerSecond: Int get() = sampleRateHz * channels * bitsPerSample / 8
 }
 
-/** Whether the sound is still being written. [RECOVERED] was cut off, and put right afterwards. */
-@Serializable enum class CaptureState { RECORDING, SAVED, RECOVERED }
+/** Whether the sound is still being written. [RECOVERED] was cut off, and put right afterwards.
+ * [UNREADABLE] was cut off, and the phone couldn't read it back: it's kept, and tried again. */
+@Serializable enum class CaptureState { RECORDING, SAVED, RECOVERED, UNREADABLE }
 
 @Serializable enum class TranscriptState { NONE, QUEUED, RUNNING, READY, FAILED }
 
@@ -96,6 +97,8 @@ data class LocalRecording(
     }
 
     val isRecording: Boolean get() = capture == CaptureState.RECORDING
+    /** Not to be played, written out or sent yet. */
+    val isUnfinished: Boolean get() = isRecording || capture == CaptureState.UNREADABLE
     val sound: List<Part> get() = parts.filter { it.sha256 != null && it.durationMs > 0 }
     /** The whole recording is spoken for: nothing left to transcribe or send. */
     val hasNoWords: Boolean get() = transcript.state == TranscriptState.READY && transcript.lines.isEmpty()
@@ -128,6 +131,7 @@ data class LocalRecording(
 /** Where a recording has got to, in the words its row uses. */
 sealed interface Stage {
     data object Recording : Stage
+    data object Unreadable : Stage
     /** Nothing can happen until the speech download is here. */
     data object NeedsSpeech : Stage
     data class Transcribing(val percent: Int?) : Stage
@@ -143,9 +147,10 @@ sealed interface Stage {
             val upload = r.upload
             return when {
                 r.isRecording -> Recording
+                r.capture == CaptureState.UNREADABLE -> Unreadable
+                r.hasNoWords && upload.noteId != null -> NothingHeard
                 upload.transcriptSent -> WritingSummary
                 upload.stuck -> UploadFailed(upload.problem ?: "Foundry couldn\u2019t take this recording.")
-                r.hasNoWords && upload.noteId != null -> NothingHeard
                 sending && upload.noteId == null -> Uploading(if (r.sound.isEmpty()) 0 else upload.sent.size * 100 / r.sound.size)
                 r.transcript.state == TranscriptState.RUNNING -> Transcribing((r.transcript.progressMs * 100 / r.durationMs.coerceAtLeast(1)).toInt().coerceIn(0, 100))
                 r.transcript.state == TranscriptState.FAILED -> TranscriptFailed(r.transcript.problem ?: "The transcript couldn\u2019t be made.")

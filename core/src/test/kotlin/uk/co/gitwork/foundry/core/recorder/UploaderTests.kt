@@ -157,6 +157,20 @@ class UploaderTests {
         }
     }
 
+    @Test fun `words with nowhere to go wait, unless the note itself has been deleted`() = runBlocking {
+        val note = """{"recording":{"id":"note1","title":"Call","status":"AWAITING_TRANSCRIPT","actions":[],"transcript":[]}}"""
+        store.sample(); transcribed()
+        foundry.instead += "POST /uploads/up1/transcript" to foundry.answer(404)
+        foundry.instead += "GET /note1" to foundry.answer(200, note)
+        assertTrue("it's asked again later", uploader.run("u1")!! > now)
+        assertTrue(store.get("r1")!!.transcript.lines.isNotEmpty() && store.file("r1", 0).exists())
+
+        store.update("r1") { it.copy(upload = it.upload.copy(nextAt = 0)) }
+        foundry.instead += "POST /uploads/up1/transcript" to foundry.answer(404)
+        assertNull(uploader.run("u1"))
+        assertNull("deleted on the web, so gone here too", store.get("r1"))
+    }
+
     @Test fun `silence is said here, because Foundry never hears of it`() = runBlocking {
         store.sample()
         store.update("r1") { it.copy(transcript = LocalRecording.Transcript(TranscriptState.READY)) }

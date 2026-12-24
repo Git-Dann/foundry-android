@@ -94,13 +94,18 @@ class Uploader(private val store: RecordingStore, private val api: ApiClient, pr
             when {
                 // It already has one (ours, if the answer to the last go was lost) or found no words in this one.
                 e is ApiError.Rejected && (e.status == 409 || e.status == 422) -> done(r.id)
-                // Deleted on the web meanwhile. The route is there: this upload was made through it.
-                e == ApiError.NotFound -> done(r.id)
+                // Deleted on the web, or only this address is missing for now. Sound and words go only for the first.
+                e == ApiError.NotFound && isGone(r.upload.noteId) -> done(r.id)
                 else -> throw e
             }
         }
         return false
     }
+
+    private suspend fun isGone(note: String?): Boolean = try {
+        api.send(NotesApi.note(note ?: return false))
+        false
+    } catch (e: ApiError) { if (e == ApiError.NotFound) true else throw e }
 
     private suspend fun done(id: String) = change(id) { it.copy(transcriptSent = true, attempts = 0, problem = null) }.let { }
 
@@ -136,7 +141,7 @@ class Uploader(private val store: RecordingStore, private val api: ApiClient, pr
         internal fun wait(attempts: Int): Long = minOf(LONG_MS, SHORT_MS shl (attempts - 1).coerceIn(0, 10))
 
         /** Whether there's a step to take for this one: the sound, the words, or a deletion. */
-        fun wants(r: LocalRecording, owner: String): Boolean = r.owner == owner && !r.isRecording && !r.finished && !r.upload.stuck && when {
+        fun wants(r: LocalRecording, owner: String): Boolean = r.owner == owner && !r.isUnfinished && !r.finished && !r.upload.stuck && when {
             r.deleting -> true
             r.sound.isEmpty() -> false
             r.upload.noteId == null || r.client != null || r.renamed -> true

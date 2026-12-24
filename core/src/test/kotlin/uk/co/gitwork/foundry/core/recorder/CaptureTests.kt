@@ -128,6 +128,90 @@ class CaptureTests {
         assertEquals(StopReason.TOO_LONG, engine.stopped().reason)
     }
 
+    @Test fun `a power cut that kept only the draft of its details still leaves the recording`() = runBlocking {
+        val store = RecordingStore(folder.root)
+        store.add(LocalRecording("r1", "u1", "Call", CaptureMode.MEETING, 5))
+        val details = java.io.File(folder.root, "r1/recording.json")
+        assertTrue(details.renameTo(java.io.File(details.path + ".new")))
+        assertEquals("Call", RecordingStore(folder.root).load().single().title)
+    }
+
+    /** A folder where the file should be: nothing can open it, whoever is running the test. */
+    private fun RecordingStore.spoil(id: String, part: Int): () -> Unit {
+        val file = file(id, part); val aside = java.io.File(folder.root.parentFile, "aside-${System.nanoTime()}")
+        assertTrue(file.renameTo(aside) && file.mkdir())
+        return { assertTrue(file.delete() && aside.renameTo(file)) }
+    }
+
+    private fun cutOff(id: String, at: Long = 5) = runBlocking {
+        RecordingStore(folder.root).run {
+            add(LocalRecording(id, "u1", "Meeting", CaptureMode.MEETING, at))
+            WavSegmentWriter(file(id, 0), SAMPLE_RATE, 1, 16).use { it.write(ByteArray(64_000), 64_000) }
+        }
+    }
+
+    @Test fun `sound that can't be read is kept and tried again, and doesn't hold up the others`() = runBlocking {
+        cutOff("bad"); cutOff("good", at = 6)
+        val store = RecordingStore(folder.root)
+        val mend = store.spoil("bad", 0)
+        assertEquals(listOf("good"), store.recover())
+        val bad = store.get("bad")!!
+        assertEquals(Stage.Unreadable, Stage.of(bad, hasSpeech = true, sending = false))
+        assertFalse(Uploader.wants(bad, "u1"))
+        assertNull(Transcriber.next(listOf(bad.copy(transcript = LocalRecording.Transcript(TranscriptState.QUEUED)))))
+        store.prune(Long.MAX_VALUE)
+        assertTrue(store.get("bad") != null)
+        mend()
+        val next = RecordingStore(folder.root)
+        assertEquals(listOf("bad"), next.recover())
+        assertEquals(2_000L, next.get("bad")!!.durationMs)
+    }
+
+    @Test fun `a folder the phone can't list isn't an empty one`() = runBlocking {
+        cutOff("r1")
+        val store = RecordingStore(folder.root); store.load()
+        val real = store.folder("r1"); val aside = java.io.File(folder.root.parentFile, "aside-${System.nanoTime()}")
+        assertTrue(real.renameTo(aside))
+        assertEquals(emptyList<String>(), store.recover())
+        assertEquals(CaptureState.UNREADABLE, store.get("r1")!!.capture)
+        assertTrue(aside.renameTo(real))
+        assertEquals("asked again in the same sitting", listOf("r1"), store.recover())
+    }
+
+    @Test fun `files that had sound in them and have gone aren't taken for silence`() = runBlocking {
+        val store = RecordingStore(folder.root)
+        store.add(LocalRecording("r1", "u1", "Meeting", CaptureMode.MEETING, 5, parts = listOf(LocalRecording.Part(0, 64_044, 2_000, "x"))))
+        assertEquals(emptyList<String>(), store.recover())
+        assertEquals(CaptureState.UNREADABLE, store.get("r1")!!.capture)
+    }
+
+    @Test fun `a list of recordings that can't be read is asked for again`() = runBlocking {
+        cutOff("r1")
+        val aside = java.io.File(folder.root.parentFile, "aside-${System.nanoTime()}")
+        assertTrue(folder.root.renameTo(aside) && folder.root.createNewFile())
+        val store = RecordingStore(folder.root)
+        assertEquals(emptyList<LocalRecording>(), store.load())
+        assertTrue(folder.root.delete() && aside.renameTo(folder.root))
+        assertEquals(listOf("r1"), store.load().map { it.id })
+    }
+
+    @Test fun `a recording whose file can't be finished is kept, whole, for the next launch`() = runBlocking {
+        val store = RecordingStore(folder.root); val engine = engine(store)
+        val id = (engine.start("u1", CaptureMode.MEETING) as StartResult.Started).id
+        engine.active { it.elapsedMs > 200 }
+        val mend = store.spoil(id, 0)
+        val stopped = engine.stopped()
+        assertTrue(stopped.kept)
+        assertEquals(CaptureState.UNREADABLE, store.get(id)!!.capture)
+        mend()
+        val next = RecordingStore(folder.root)
+        assertEquals(listOf(id), next.recover())
+        val r = next.get(id)!!
+        assertEquals("under its own number", listOf(0), r.parts.map { it.index })
+        assertEquals(1_000L, r.durationMs)
+        assertTrue(samples(next, r).zipWithNext().all { (a, b) -> b == (a + 1) and 0x7FFF })
+    }
+
     @Test fun `a recording cut off by a kill is put right from its files`() = runBlocking {
         val before = RecordingStore(folder.root)
         before.add(LocalRecording("r1", "u1", "Meeting", CaptureMode.MEETING, 5, parts = listOf(LocalRecording.Part(0, 1, 1, "wrong"))))

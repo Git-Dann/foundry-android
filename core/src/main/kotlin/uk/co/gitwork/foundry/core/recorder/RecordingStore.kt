@@ -78,23 +78,40 @@ class RecordingStore(private val root: File, private val format: RecordingFormat
 
     /**
      * Puts right anything a crash, a kill or a flat battery left half written. Nothing is believed from
-     * the note of it: every file is measured and hashed again. One with no sound in it is dropped.
+     * the note of it: every file is measured and hashed again. One is dropped only when all of it was read
+     * and there was no sound in it. One that couldn't be read is kept, and tried again next time.
      * [recording] is the one being made now, if any. Returns the ids put right.
      */
     suspend fun recover(recording: String? = null): List<String> {
-        val cutOff = load().filter { it.isRecording && it.id != recording }
+        val cutOff = load().filter { it.isUnfinished && it.id != recording }
         return cutOff.mapNotNull { r ->
-            val parts = locked {
-                folder(r.id).listFiles().orEmpty().mapNotNull { f -> Regex("part-(\\d{5})\\.wav").matchEntire(f.name)?.let { it.groupValues[1].toInt() to f } }
-                    .sortedBy { it.first }.mapNotNull { (index, f) ->
-                        val sound = Wav.repair(f, format.sampleRateHz, format.channels, format.bitsPerSample)
-                        if (sound == 0L) { f.delete(); null } else LocalRecording.Part(index, f.length(), sound * 1000 / format.bytesPerSecond, Wav.sha256(f))
+            try {
+                val parts = locked { measure(r.id) }
+                when {
+                    parts.isNotEmpty() -> {
+                        update(r.id) { it.copy(parts = parts, durationMs = parts.sumOf { p -> p.durationMs }, capture = CaptureState.RECOVERED) }
+                        r.id
                     }
-            }
-            if (parts.isEmpty()) { remove(r.id); return@mapNotNull null }
-            update(r.id) { it.copy(parts = parts, durationMs = parts.sumOf { p -> p.durationMs }, capture = CaptureState.RECOVERED) }
-            r.id
+                    // It had sound once, so files that aren't there now are a fault, not silence.
+                    r.parts.isNotEmpty() -> { unreadable(r.id); null }
+                    else -> { remove(r.id); null }
+                }
+            } catch (_: IOException) { unreadable(r.id); null }
         }
+    }
+
+    private fun measure(id: String): List<LocalRecording.Part> {
+        val files = folder(id).listFiles() ?: throw IOException("The recording\u2019s folder couldn\u2019t be read.")
+        return files.mapNotNull { f -> Regex("part-(\\d{5})\\.wav").matchEntire(f.name)?.let { it.groupValues[1].toInt() to f } }
+            .sortedBy { it.first }.mapNotNull { (index, f) ->
+                val sound = Wav.repair(f, format.sampleRateHz, format.channels, format.bitsPerSample)
+                if (sound == 0L) { f.delete(); null } else LocalRecording.Part(index, f.length(), sound * 1000 / format.bytesPerSecond, Wav.sha256(f))
+            }
+    }
+
+    /** Still unfinished, so the next launch tries again. Said in memory only: the disk may be what's at fault. */
+    private suspend fun unreadable(id: String) = locked {
+        state.value = state.value.map { if (it.id == id) it.copy(capture = CaptureState.UNREADABLE) else it }
     }
 
     /** Bookmarks outlive the sound by a month, which is as long as Foundry keeps it to play. */
@@ -102,18 +119,20 @@ class RecordingStore(private val root: File, private val format: RecordingFormat
 
     private suspend fun <T> locked(work: () -> T): T = withContext(Dispatchers.IO) {
         lock.withLock {
-            if (!loaded) { state.value = read(); loaded = true }
+            if (!loaded) read()?.let { state.value = it; loaded = true }
             work()
         }
     }
 
-    private fun read(): List<LocalRecording> = root.listFiles().orEmpty().mapNotNull { folder ->
-        runCatching { FoundryJson.decodeFromString<LocalRecording>(File(folder, NAME).readText()) }.getOrNull()
-    }.sortedByDescending { it.startedAt }
+    /** Null when the phone couldn't say what's there, which is not the same as nothing: it's asked again. */
+    private fun read(): List<LocalRecording>? = (root.listFiles() ?: if (root.exists()) null else emptyArray())?.mapNotNull { folder ->
+        // A phone that loses power can lose the rename and keep the draft, which was whole before it was renamed.
+        listOf(NAME, DRAFT).firstNotNullOfOrNull { name -> runCatching { FoundryJson.decodeFromString<LocalRecording>(File(folder, name).readText()) }.getOrNull() }
+    }?.sortedByDescending { it.startedAt }
 
     private fun write(r: LocalRecording) {
         val target = File(folder(r.id), NAME)
-        val draft = File(target.path + ".new")
+        val draft = File(folder(r.id), DRAFT)
         FileOutputStream(draft).use { out -> out.write(FoundryJson.encodeToString(LocalRecording.serializer(), r).toByteArray()); out.fd.sync() }
         try {
             Files.move(draft.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
@@ -122,6 +141,7 @@ class RecordingStore(private val root: File, private val format: RecordingFormat
 
     private companion object {
         const val NAME = "recording.json"
+        const val DRAFT = "$NAME.new"
         const val KEPT_MS = 31L * 86_400_000
     }
 }

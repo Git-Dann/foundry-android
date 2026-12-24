@@ -150,7 +150,8 @@ class CaptureEngine(
                 publish { it.copy(elapsedMs = elapsed, levels = levels.toList(), beat = beat, isSilenced = microphone.isSilenced) }
 
                 if (part.dataBytes >= partBytes) {
-                    done += close(id, index++, part)
+                    done += close(id, index, part)
+                    index++
                     writer = null
                     if (freeBytes() < ROOM_TO_CARRY_ON) { reason = StopReason.STORAGE_LOW; break }
                     if (done >= maxMs) { reason = StopReason.TOO_LONG; break }
@@ -163,12 +164,17 @@ class CaptureEngine(
             reason = StopReason.MICROPHONE_LOST
         } finally {
             try { microphone.close() } catch (_: RuntimeException) { }
-            writer?.let { w -> done += runCatching { close(id, index, w) }.getOrDefault(0) }
-            val kept = done >= WORTH_KEEPING_MS
             withContext(Dispatchers.IO) {
-                if (kept) store.update(id) { it.copy(durationMs = done, capture = CaptureState.SAVED) } else store.remove(id)
+                try {
+                    writer?.let { done += close(id, index, it) }
+                    if (done > 0) store.update(id) { it.copy(durationMs = done, capture = CaptureState.SAVED) } else store.remove(id)
+                } catch (_: IOException) {
+                    // Sound that couldn't be finished is not no sound. Put right from its files, now or at the next launch.
+                    writer?.release()
+                    store.recover()
+                }
             }
-            state.value = CaptureStatus.Stopped(id, reason, kept)
+            state.value = CaptureStatus.Stopped(id, reason, kept = store.get(id) != null)
         }
     }
 
@@ -195,6 +201,5 @@ class CaptureEngine(
         const val ROOM_TO_CARRY_ON = 50L * 1024 * 1024
         /** Foundry takes a gigabyte, which is a little over nine hours. */
         const val MAX_MS = 9L * 3_600_000
-        private const val WORTH_KEEPING_MS = 700L
     }
 }

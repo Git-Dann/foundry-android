@@ -81,7 +81,7 @@ class Transcriber(private val store: RecordingStore, private val models: SpeechM
 
         /** The next to work on: the oldest asked for. One left running was cut off, so it counts. */
         fun next(recordings: List<LocalRecording>): LocalRecording? = recordings
-            .filter { !it.isRecording && !it.deleting && !it.finished && it.transcript.state in setOf(TranscriptState.QUEUED, TranscriptState.RUNNING) }
+            .filter { !it.isUnfinished && !it.deleting && !it.finished && it.transcript.state in setOf(TranscriptState.QUEUED, TranscriptState.RUNNING) }
             .minByOrNull { it.startedAt }
     }
 }
