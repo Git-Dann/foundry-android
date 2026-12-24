@@ -56,11 +56,6 @@ import uk.co.gitwork.foundry.ui.PageMargin
 /** Whether prices show at all: the business's own switch, on top of what the server lets this person see. */
 internal val AppModel.showMoney: Boolean get() = me?.showDevRates == true
 
-internal fun AppModel.askDispatch(client: ClientSummary, navigator: Navigator) {
-    dispatch.open(client.slug, client.name)
-    navigator.select(Tab.DISPATCH)
-}
-
 internal fun AppModel.shareClient(client: ClientSummary, context: Context) = context.startActivity(
     Intent.createChooser(
         Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, client.name)
