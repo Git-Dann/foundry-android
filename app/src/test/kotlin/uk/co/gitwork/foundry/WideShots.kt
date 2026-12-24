@@ -8,6 +8,7 @@ import org.robolectric.annotation.Config
 import uk.co.gitwork.foundry.shell.BackstageArea
 import uk.co.gitwork.foundry.shell.BackstageRoute
 import uk.co.gitwork.foundry.shell.CalendarRoute
+import uk.co.gitwork.foundry.shell.ClientsRoute
 import uk.co.gitwork.foundry.shell.DispatchRoute
 import uk.co.gitwork.foundry.shell.DocumentsRoute
 import uk.co.gitwork.foundry.shell.HomeRoute
@@ -15,6 +16,7 @@ import uk.co.gitwork.foundry.shell.PeopleRoute
 import uk.co.gitwork.foundry.shell.PulseRoute
 import uk.co.gitwork.foundry.shell.Route
 import uk.co.gitwork.foundry.shell.Tab
+import uk.co.gitwork.foundry.shell.WikiRoute
 
 /** An unfolded phone or a tablet, on every page a phone fills edge to edge. */
 @Config(application = TestApp::class, qualifiers = "w1000dp-h800dp-xhdpi")
@@ -31,4 +33,8 @@ class WideShots(look: Look) : ScreenshotTest(look) {
     @Test fun people() = wide("people", PeopleRoute)
     @Test fun documents() = wide("documents", DocumentsRoute, open = "Booking app proposal")
     @Test fun pulse() = wide("pulse", PulseRoute, open = "Harbour Health")
+    @Test fun clients() = wide("clients", ClientsRoute, Tab.CLIENTS)
+    @Test fun client() = wide("client", ClientsRoute, Tab.CLIENTS, open = "Tidewater")
+    @Test fun wikiStart() = wide("wiki-start", WikiRoute("tidewater", name = "Tidewater"), Tab.CLIENTS)
+    @Test fun wiki() = wide("wiki", WikiRoute("tidewater", name = "Tidewater"), Tab.CLIENTS, open = "Requests")
 }

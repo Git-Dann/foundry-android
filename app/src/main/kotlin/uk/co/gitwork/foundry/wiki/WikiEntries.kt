@@ -7,10 +7,11 @@ import androidx.navigation3.runtime.NavKey
 import uk.co.gitwork.foundry.core.model.WikiSectionId
 import uk.co.gitwork.foundry.shell.WikiPageRoute
 import uk.co.gitwork.foundry.shell.WikiRoute
+import uk.co.gitwork.foundry.ui.EmptyState
 
 /** The pages this area draws. */
 fun EntryProviderScope<NavKey>.wikiEntries() {
-    entry<WikiRoute>(metadata = listPane("wiki")) { WikiHome(it) }
+    entry<WikiRoute>(metadata = listPane("wiki") { EmptyState("Choose a page") }) { WikiHome(it) }
     entry<WikiPageRoute>(metadata = detailPane("wiki")) { route ->
         WikiFrame(route.slug) { model, wiki ->
             val item = route.item

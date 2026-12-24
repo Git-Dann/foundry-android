@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import uk.co.gitwork.foundry.core.model.ClientSummary
 import uk.co.gitwork.foundry.core.model.NotificationRoute
@@ -114,7 +116,7 @@ internal fun Figures(figures: List<Figure>, modifier: Modifier = Modifier, track
                 row.forEach { figure ->
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                         Text(
-                            figure.value, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            figure.value, maxLines = 1, autoSize = TextAutoSize.StepBased(12.sp, MaterialTheme.typography.titleLargeEmphasized.fontSize),
                             style = MaterialTheme.typography.titleLargeEmphasized.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
                         )
                         Text(figure.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)

@@ -87,6 +87,10 @@ a second one, and say so in your report.
   `header("Today", action = "See all") { }`, `group(items, key = { it.id }) { item, position -> GroupRow(…) }`,
   `SectionHeader`, `GroupNote`, `PageMargin`, and `Facts("Label" to value, …)` for a thing's details in a sheet
   (a blank value is left out).
+- **`ui/AddButton.kt`** `AddButton("New task") { }` is every page's add button, and `AddMenu(listOf(AddChoice(…)))` where there
+  are several things to add. Never a bare `FloatingActionButton`: its default colour vanishes under a dark brand.
+- `ui/Files.kt` saves, opens and shares files; `ui/Pictures.kt` is the full-screen picture viewer; `ui/SearchPage.kt` is a
+  pushed page headed by a search bar; `ui/ClientPicker.kt` picks a client.
 - `ui/Swipe.kt`: `ActionRow(position, start = SwipeAction(…), end = …) { menu -> GroupRow(…, onLongClick = menu) }` is a
   row whose swipes are also in its long-press menu. Prefer it to pairing `SwipeRow` and `ActionMenu` by hand.
 - **`ui/States.kt`** `Loadable` (Loading, Ready, Failed), `LoadableContent(state, onRetry) { value -> }`,
