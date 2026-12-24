@@ -3,9 +3,7 @@ package uk.co.gitwork.foundry.agenda
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Group
@@ -27,7 +25,6 @@ import kotlinx.coroutines.delay
 import uk.co.gitwork.foundry.core.model.AgendaEvent
 import uk.co.gitwork.foundry.core.text.Dates
 import uk.co.gitwork.foundry.ui.FoundrySheet
-import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.RowPosition

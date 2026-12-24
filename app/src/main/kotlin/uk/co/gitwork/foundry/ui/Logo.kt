@@ -165,7 +165,7 @@ data class Face(val name: String, val url: String?)
 @Composable
 fun AvatarStack(people: List<Face>, modifier: Modifier = Modifier, size: Dp = 28.dp, max: Int = 4) {
     val shown = if (people.size > max) people.take(max - 1) else people
-    val step = size * 0.72f
+    val step = size * 0.84f // Any closer and the next person covers these initials.
     val count = shown.size + if (people.size > shown.size) 1 else 0
     if (count == 0) return
     Box(modifier.size(width = step * (count - 1) + size, height = size)) {

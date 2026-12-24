@@ -46,7 +46,6 @@ import uk.co.gitwork.foundry.shell.ClientRoute
 import uk.co.gitwork.foundry.shell.DocumentRoute
 import uk.co.gitwork.foundry.shell.LocalSharedTransition
 import uk.co.gitwork.foundry.shell.Navigator
-import uk.co.gitwork.foundry.shell.Tab
 import uk.co.gitwork.foundry.shell.TaskRoute
 import uk.co.gitwork.foundry.shell.WikiRoute
 import uk.co.gitwork.foundry.shell.openWeb

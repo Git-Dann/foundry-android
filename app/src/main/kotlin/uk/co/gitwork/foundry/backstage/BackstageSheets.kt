@@ -32,6 +32,7 @@ import uk.co.gitwork.foundry.ui.GroupNote
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.MessageDialog
 import uk.co.gitwork.foundry.ui.PageMargin
+import uk.co.gitwork.foundry.ui.Pictures
 import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.SectionHeader
 import uk.co.gitwork.foundry.ui.SheetButtons
@@ -150,7 +151,7 @@ private fun ExpenseSheet(expense: BackstageExpense, model: BackstageModel, show:
         if (uploading) GroupRow("Uploading\u2026") else ReceiptPicker { uri ->
             uploading = true
             scope.launch {
-                val jpeg = Receipts.jpeg(context, uri)
+                val jpeg = Pictures.jpeg(context, uri)
                 problem = if (jpeg == null) "That picture couldn\u2019t be opened. Try scanning it instead." else model.attach(jpeg, expense.id)
                 uploading = false
             }

@@ -17,13 +17,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,6 +58,7 @@ import uk.co.gitwork.foundry.shell.BoardRoute
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.TabPage
 import uk.co.gitwork.foundry.shell.TaskRoute
+import uk.co.gitwork.foundry.ui.AddButton
 import uk.co.gitwork.foundry.ui.ClientMark
 import uk.co.gitwork.foundry.ui.ConfirmDialog
 import uk.co.gitwork.foundry.ui.EmptyState
@@ -146,10 +143,7 @@ fun WorkPage() {
 
     TabPage(floatingActionButton = {
         val canAdd = if (isPersonal) app.isInternal else app.clientBook.menu.isNotEmpty()
-        if (canAdd) SmallExtendedFloatingActionButton({ if (isPersonal) adding = true else newTask = true }) {
-            Icon(Icons.Rounded.Add, null)
-            Text(if (isPersonal) "To-do" else "Client task", Modifier.padding(start = 8.dp))
-        }
+        if (canAdd) AddButton(if (isPersonal) "New to-do" else "New client task") { if (isPersonal) adding = true else newTask = true }
     }) { padding ->
         // The search bar scrolls away; the tabs stop under the clock.
         val top = maxOf(padding.calculateTopPadding(), WindowInsets.statusBars.asPaddingValues().calculateTopPadding())

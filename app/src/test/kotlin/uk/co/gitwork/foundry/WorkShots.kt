@@ -71,12 +71,12 @@ class WorkShots(private val look: Look) : ScreenshotTest(look) {
     @Test fun nothing() { WorkSamples.reset(empty = true); work("empty") }
     @Test fun toDoMenu() = work("menu") { hold("Read Kofi") }
     @Test fun quickAdd() = work("quick-add") {
-        tap("To-do")
+        tap("New to-do")
         compose.onAllNodes(hasSetTextAction()).onLast().performTextInput("Call Harry Fri 3pm #hiring")
     }
     @Test fun toDoForm() = work("todo-form") { tap("Call the accountant") }
-    @Test fun newClientTask() = work("new-client-task") { tab("Assigned"); tap("Client task") }
-    @Test fun whoseTask() = work("whose-task") { tab("Assigned"); tap("Client task"); tap("Choose") }
+    @Test fun newClientTask() = work("new-client-task") { tab("Assigned"); tap("New client task") }
+    @Test fun whoseTask() = work("whose-task") { tab("Assigned"); tap("New client task"); tap("Choose") }
     @Test fun whoseBoard() = work("whose-board") { tap("Call the accountant"); tap("Make it a client task") }
     @Test fun moveToBoard() = work("move-to-board") { tap("Call the accountant"); tap("Make it a client task"); tap("Northwind") }
     @Test fun newList() = work("new-list") { compose.onNode(hasText("New list", substring = true)).performSemanticsAction(SemanticsActions.OnClick) }
@@ -139,7 +139,7 @@ class WorkShots(private val look: Look) : ScreenshotTest(look) {
         compose.onAllNodes(hasText("Read Kofi", substring = true)).assertCountEquals(0)
     }
     @Test fun boardArchived() = board("archived") { press("More"); tap("Archived tasks") }
-    @Test fun boardNew() = board("new-task") { press("New task") }
+    @Test fun boardNew() = board("new-task") { tap("New task") }
     @Test fun boardEmpty() { WorkSamples.reset(empty = true); board("empty") }
     @Test fun boardWide() {
         RuntimeEnvironment.setQualifiers("+w1280dp-h800dp-land")

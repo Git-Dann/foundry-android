@@ -19,15 +19,11 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,11 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import uk.co.gitwork.foundry.dispatch.askDispatch
 import uk.co.gitwork.foundry.core.model.ClientSummary
 import uk.co.gitwork.foundry.core.model.DeletedClient
 import uk.co.gitwork.foundry.core.model.canManageClients
 import uk.co.gitwork.foundry.core.text.Dates
+import uk.co.gitwork.foundry.dispatch.askDispatch
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.shell.BoardRoute
 import uk.co.gitwork.foundry.shell.ClientRoute
@@ -63,6 +59,7 @@ import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.TabPage
 import uk.co.gitwork.foundry.shell.WikiRoute
 import uk.co.gitwork.foundry.ui.ActionMenu
+import uk.co.gitwork.foundry.ui.AddButton
 import uk.co.gitwork.foundry.ui.AvatarStack
 import uk.co.gitwork.foundry.ui.ClientMark
 import uk.co.gitwork.foundry.ui.ClientTheme
@@ -98,7 +95,7 @@ internal fun ClientsScreen() {
     LaunchedEffect(navigator.reselected) { if (navigator.reselected > 0) grid.animateScrollToItem(0) }
 
     TabPage(floatingActionButton = {
-        if (canManage) FloatingActionButton({ adding = true }) { Icon(Icons.Rounded.Add, "Add client") }
+        if (canManage) AddButton("New client") { adding = true }
     }) { padding ->
         val failure = app.clientBook.failure
         when {

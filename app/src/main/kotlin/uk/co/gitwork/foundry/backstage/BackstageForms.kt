@@ -34,7 +34,6 @@ import uk.co.gitwork.foundry.core.model.LeaveStatus
 import uk.co.gitwork.foundry.core.model.LeaveType
 import uk.co.gitwork.foundry.core.model.MoneyEntry
 import uk.co.gitwork.foundry.core.model.daysText
-import uk.co.gitwork.foundry.core.text.Dates
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.ui.ChoiceRow
 import uk.co.gitwork.foundry.ui.DateRow
@@ -42,6 +41,7 @@ import uk.co.gitwork.foundry.ui.FormScreen
 import uk.co.gitwork.foundry.ui.GroupNote
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.LocalSnackbar
+import uk.co.gitwork.foundry.ui.Pictures
 import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.SectionHeader
 import uk.co.gitwork.foundry.ui.SwitchRow
@@ -151,7 +151,7 @@ fun ExpenseForm(model: BackstageModel, editing: BackstageExpense?, onDismiss: ()
         edited = changed, canSave = draft != null && !reading && changed,
         onSave = save@{
             val sending = draft ?: return@save null
-            val picture = receipt?.let { Receipts.jpeg(context, it) ?: return@save "That picture couldn\u2019t be opened. Try scanning it instead." }
+            val picture = receipt?.let { Pictures.jpeg(context, it) ?: return@save "That picture couldn\u2019t be opened. Try scanning it instead." }
             try {
                 if (editing == null) {
                     // The expense is in even when its receipt isn't, so the form closes and says so.

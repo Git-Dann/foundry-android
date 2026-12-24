@@ -25,10 +25,8 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,6 +83,7 @@ import uk.co.gitwork.foundry.shell.BoardRoute
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.TaskRoute
 import uk.co.gitwork.foundry.shell.openWeb
+import uk.co.gitwork.foundry.ui.AddButton
 import uk.co.gitwork.foundry.ui.BackButton
 import uk.co.gitwork.foundry.ui.ClientMark
 import uk.co.gitwork.foundry.ui.ClientTheme
@@ -164,7 +163,7 @@ private fun Board(route: BoardRoute, model: BoardModel) {
             // The empty board has its own button.
             if (model.client != null && model.tasks.isNotEmpty()) {
                 val lane = model.lanes.getOrNull(pager.currentPage)?.lane
-                FloatingActionButton({ addingTo = lane?.id ?: TaskStatus.BACKLOG.name }) { Icon(Icons.Rounded.Add, "New task") }
+                AddButton("New task") { addingTo = lane?.id ?: TaskStatus.BACKLOG.name }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },

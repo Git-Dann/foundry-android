@@ -49,7 +49,7 @@ class HomeShots(look: Look) : ScreenshotTest(look) {
     @Test fun notifications() = shot("notifications", NotificationsRoute)
     @Test fun messages() = shot("messages", MessagesRoute)
     @Test fun message() = shot("message", MessageRoute("m1"))
-    @Test fun writeMessage() = shot("write-message", MessagesRoute) { compose.onNode(androidx.compose.ui.test.hasContentDescription("Write a message")).performClick() }
+    @Test fun writeMessage() = shot("write-message", MessagesRoute) { compose.onNode(androidx.compose.ui.test.hasText("Write message")).performClick() }
     @Test fun people() = shot("people", PeopleRoute)
     @Test fun person() = shot("person", PersonRoute("s-priya"))
     @Test fun monitors() = shot("monitors", MonitorsRoute)

@@ -2,6 +2,7 @@ package uk.co.gitwork.foundry.shell
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
+import uk.co.gitwork.foundry.core.model.WikiSectionId
 
 /**
  * Every page in the app. A page is opened by adding its route to the [Navigator]; the area it
@@ -40,6 +41,8 @@ interface Route : NavKey
 @Serializable data class BoardRoute(val slug: String, val name: String = "") : Route
 /** A client's wiki, at a section when a link names one ("board", "intake"). */
 @Serializable data class WikiRoute(val slug: String, val section: String? = null, val name: String = "") : Route
+/** One section of a wiki; or, with [item], one thing in it, and with [part] something inside that. */
+@Serializable data class WikiPageRoute(val slug: String, val section: WikiSectionId, val item: String? = null, val part: String? = null) : Route
 
 // Backstage: its own page, or one of the pages inside it.
 @Serializable data class BackstageRoute(val area: BackstageArea? = null) : Route
