@@ -12,6 +12,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
+import coil3.PlatformContext
+import coil3.request.crossfade
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -39,6 +41,9 @@ class TestApp : FoundryApp(), Configuration.Provider {
     override val workManagerConfiguration get() = Configuration.Builder().build()
 
     override val secrets: SecretStore = InMemorySecretStore()
+
+    // A picture is one frame, and a fade needs several: without this, photos come out blank.
+    override fun newImageLoader(context: PlatformContext) = super.newImageLoader(context).newBuilder().crossfade(false).build()
 }
 
 /** The ways every screen has to look right. */
