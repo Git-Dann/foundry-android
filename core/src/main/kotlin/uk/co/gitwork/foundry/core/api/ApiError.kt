@@ -19,7 +19,11 @@ sealed class ApiError(override val message: String) : Exception(message) {
     data object NotFound : ApiError("This isn't here any more.") { private fun readResolve(): Any = NotFound }
 
     /** 400/409/422: understood and refused. */
-    data class Rejected(val text: String) : ApiError(text)
+    data class Rejected(val text: String) : ApiError(text) {
+        /** Which of the three it was, where it matters (an upload's 409 means "not that way round"). */
+        var status: Int = 0
+            internal set
+    }
 
     data object RateLimited : ApiError("That's a lot at once. Try again in a minute.") { private fun readResolve(): Any = RateLimited }
 

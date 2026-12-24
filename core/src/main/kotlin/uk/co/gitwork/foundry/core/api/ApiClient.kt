@@ -127,6 +127,7 @@ class ApiClient(
         val body = endpoint.body?.toRequestBody(endpoint.contentType.toMediaType())
             ?: if (endpoint.method == HttpMethod.GET || endpoint.method == HttpMethod.DELETE) null else ByteArray(0).toRequestBody()
         val builder = Request.Builder().url(url).method(endpoint.method.name, body).header("Accept", "application/json")
+        endpoint.headers.forEach { (name, value) -> builder.header(name, value) }
         if (endpoint.authenticated) {
             // No credential means no request: a call must never go out with someone else's authority.
             val token = credentials.current() ?: throw ApiError.SignedOut
@@ -187,7 +188,7 @@ class ApiClient(
                 402 -> ApiError.ReadOnly(message)
                 403 -> ApiError.Forbidden(message)
                 404 -> ApiError.NotFound
-                400, 409, 422 -> ApiError.Rejected(message)
+                400, 409, 422 -> ApiError.Rejected(message).also { it.status = status }
                 429 -> ApiError.RateLimited
                 else -> ApiError.Server(message)
             }

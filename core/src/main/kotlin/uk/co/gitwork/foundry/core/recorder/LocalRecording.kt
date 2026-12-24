@@ -1,0 +1,159 @@
+package uk.co.gitwork.foundry.core.recorder
+
+import kotlinx.serialization.Serializable
+import uk.co.gitwork.foundry.core.model.NewTranscript
+import uk.co.gitwork.foundry.core.model.NewUpload
+import uk.co.gitwork.foundry.core.model.NotesApi
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** What a recording is of. Foundry writes a different summary for each. */
+@Serializable
+enum class CaptureMode(val label: String, val needsConsent: Boolean = false) {
+    VOICE_NOTE("Voice note"),
+    MEETING("Meeting", needsConsent = true),
+    INTERVIEW("Interview", needsConsent = true),
+    BRAIN_DUMP("Brain dump"),
+    PRODUCT_IDEA("Product idea"),
+    JOURNAL("Journal"),
+    DEV_INSTRUCTION("Development instruction"),
+    RESEARCH_QUESTION("Research question"),
+}
+
+@Serializable
+data class RecordingFormat(val container: String = "wav", val codec: String = "pcm_s16le", val sampleRateHz: Int = SAMPLE_RATE, val channels: Int = 1, val bitsPerSample: Int = 16) {
+    val bytesPerSecond: Int get() = sampleRateHz * channels * bitsPerSample / 8
+}
+
+/** Whether the sound is still being written. [RECOVERED] was cut off, and put right afterwards. */
+@Serializable enum class CaptureState { RECORDING, SAVED, RECOVERED }
+
+@Serializable enum class TranscriptState { NONE, QUEUED, RUNNING, READY, FAILED }
+
+/**
+ * A recording still on this phone. It stays, sound and all, until Foundry has the audio and the
+ * transcript both; [finished] then keeps only the bookmarks, which Foundry has nowhere for.
+ */
+@Serializable
+data class LocalRecording(
+    val id: String,
+    /** Who made it. It is never sent as, or shown to, anyone else who signs in on this phone. */
+    val owner: String,
+    val title: String,
+    val mode: CaptureMode,
+    val startedAt: Long,
+    val durationMs: Long = 0,
+    val capture: CaptureState = CaptureState.RECORDING,
+    val parts: List<Part> = emptyList(),
+    /** Milliseconds from the start. */
+    val bookmarks: List<Long> = emptyList(),
+    val transcript: Transcript = Transcript(),
+    val upload: Upload = Upload(),
+    val finished: Boolean = false,
+    val nothingHeard: Boolean = false,
+    /** Deleted here, and still to be deleted in Foundry. */
+    val deleting: Boolean = false,
+    /** The client picked while recording, filed once Foundry has the note. */
+    val client: Filing? = null,
+    /** Renamed after the upload was started, so Foundry has yet to hear the new title. */
+    val renamed: Boolean = false,
+) {
+    /** One file. [sha256] is null while it's being written. */
+    @Serializable data class Part(val index: Int, val bytes: Long = 0, val durationMs: Long = 0, val sha256: String? = null)
+
+    @Serializable data class Filing(val id: String, val name: String)
+
+    @Serializable
+    data class Transcript(
+        val state: TranscriptState = TranscriptState.NONE,
+        val progressMs: Long = 0,
+        val attempts: Int = 0,
+        val problem: String? = null,
+        val lines: List<SpokenLine> = emptyList(),
+    )
+
+    @Serializable
+    data class Upload(
+        val uploadId: String? = null,
+        val sent: Set<Int> = emptySet(),
+        /** The note's id once the audio is all there. */
+        val noteId: String? = null,
+        /** Foundry has the words: ours, or its own. */
+        val transcriptSent: Boolean = false,
+        val attempts: Int = 0,
+        /** Not before this. */
+        val nextAt: Long = 0,
+        val problem: String? = null,
+        /** It was refused, so trying again by itself would only be refused again. */
+        val stuck: Boolean = false,
+    )
+
+    fun renamedTo(title: String): LocalRecording {
+        val clean = title.trim().take(NotesApi.TITLE_MAX)
+        return if (clean.isEmpty() || clean == this.title) this else copy(title = clean, renamed = upload.uploadId != null)
+    }
+
+    val isRecording: Boolean get() = capture == CaptureState.RECORDING
+    val sound: List<Part> get() = parts.filter { it.sha256 != null && it.durationMs > 0 }
+    /** The whole recording is spoken for: nothing left to transcribe or send. */
+    val hasNoWords: Boolean get() = transcript.state == TranscriptState.READY && transcript.lines.isEmpty()
+
+    fun newUpload() = NewUpload(
+        idempotencyKey = id, clientRecordingId = id, title = title.take(NotesApi.TITLE_MAX), mode = mode.name, capturedAt = startedAt, durationMs = durationMs,
+        segments = sound.map { NewUpload.Part(it.index, it.bytes, it.sha256!!, it.durationMs) },
+    )
+
+    fun newTranscript(): NewTranscript {
+        val turns = ArrayList<NewTranscript.Turn>()
+        for (line in transcript.lines) {
+            val voice = "SPEAKER_%02d".format(Locale.ROOT, (line.speaker ?: 1) - 1)
+            val last = turns.lastOrNull()
+            if (last?.speaker == voice) turns[turns.lastIndex] = last.copy(end = line.endMs / 1000.0)
+            else turns += NewTranscript.Turn(line.startMs / 1000.0, line.endMs / 1000.0, voice)
+        }
+        return NewTranscript(transcript.lines.map { NewTranscript.Said(it.startMs / 1000.0, it.endMs / 1000.0, it.text) }, turns, names = null)
+    }
+
+    companion object {
+        private val stamp = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.UK)
+
+        /** "Meeting, 24 Dec, 10:30", until someone calls it something better. */
+        fun title(mode: CaptureMode, at: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+            "${mode.label}, ${stamp.format(Instant.ofEpochMilli(at).atZone(zone))}"
+    }
+}
+
+/** Where a recording has got to, in the words its row uses. */
+sealed interface Stage {
+    data object Recording : Stage
+    /** Nothing can happen until the speech download is here. */
+    data object NeedsSpeech : Stage
+    data class Transcribing(val percent: Int?) : Stage
+    data class TranscriptFailed(val why: String) : Stage
+    data class Uploading(val percent: Int) : Stage
+    data class WaitingToUpload(val why: String?) : Stage
+    data class UploadFailed(val why: String) : Stage
+    data object WritingSummary : Stage
+    data object NothingHeard : Stage
+
+    companion object {
+        fun of(r: LocalRecording, hasSpeech: Boolean, sending: Boolean): Stage {
+            val upload = r.upload
+            return when {
+                r.isRecording -> Recording
+                upload.transcriptSent -> WritingSummary
+                upload.stuck -> UploadFailed(upload.problem ?: "Foundry couldn\u2019t take this recording.")
+                r.hasNoWords && upload.noteId != null -> NothingHeard
+                sending && upload.noteId == null -> Uploading(if (r.sound.isEmpty()) 0 else upload.sent.size * 100 / r.sound.size)
+                r.transcript.state == TranscriptState.RUNNING -> Transcribing((r.transcript.progressMs * 100 / r.durationMs.coerceAtLeast(1)).toInt().coerceIn(0, 100))
+                r.transcript.state == TranscriptState.FAILED -> TranscriptFailed(r.transcript.problem ?: "The transcript couldn\u2019t be made.")
+                r.transcript.state != TranscriptState.READY && !hasSpeech -> NeedsSpeech
+                r.transcript.state != TranscriptState.READY -> Transcribing(null)
+                sending && upload.noteId != null -> WritingSummary
+                else -> WaitingToUpload(upload.problem)
+            }
+        }
+    }
+}

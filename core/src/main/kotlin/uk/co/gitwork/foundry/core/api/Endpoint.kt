@@ -29,6 +29,8 @@ class Endpoint<T>(
     val authenticated: Boolean = true,
     /** For an answer that takes longer than the usual 30 seconds (Dispatch writing something). */
     val timeoutSeconds: Long? = null,
+    /** Anything the route needs besides the usual ones. Never the credential: the client adds that. */
+    val headers: List<Pair<String, String>> = emptyList(),
 ) {
     companion object { const val JSON_TYPE = "application/json" }
 }
