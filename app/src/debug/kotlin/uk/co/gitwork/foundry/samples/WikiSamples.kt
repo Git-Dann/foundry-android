@@ -96,7 +96,7 @@ private fun wiki(client: World.Client) = """
 "intakeEnabled":true,
 "intakeCategories":[{"id":"ios","label":"iOS app","mapsTo":"BUG"},{"id":"design","label":"Design","mapsTo":"DESIGN"},{"id":"content","label":"Content","mapsTo":"TASK"},{"id":"shop","label":"Shop","mapsTo":"FEEDBACK"}],
 "intakeItems":[
-  {"id":"r1","type":"BUG","title":"Map goes blank after switching to Trips","description":"On an Pixel 10, switching from Explore to Trips and back leaves the map grey until the app restarts.","priority":"HIGH","requestedBy":"Ana Moreno","categoryLabel":"iOS app","stage":"IN_PROGRESS","status":"PROMOTED","taskId":"t2","hasImage":false,"device":"Pixel 10","osVersion":"Android 17","createdAt":"${at(4)}","updatedAt":"${at(0.5)}",
+  {"id":"r1","type":"BUG","title":"Map goes blank after switching to Trips","description":"On a Pixel 10, switching from Explore to Trips and back leaves the map grey until the app restarts.","priority":"HIGH","requestedBy":"Ana Moreno","categoryLabel":"iOS app","stage":"IN_PROGRESS","status":"PROMOTED","taskId":"t2","hasImage":false,"device":"Pixel 10","osVersion":"Android 17","createdAt":"${at(4)}","updatedAt":"${at(0.5)}",
    "comments":[
      {"id":"m1","authorKind":"TEAM","authorName":"Inês Duarte","body":"Thanks, I can reproduce it. It’s the map view being released too early. Fix is in review.","createdAt":"${at(3)}"},
      {"id":"m2","authorKind":"CLIENT","authorName":"Ana Moreno","body":"Great, will it be in 3.4?","createdAt":"${at(2)}"},
