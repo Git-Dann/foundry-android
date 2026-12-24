@@ -122,7 +122,7 @@ private fun NotificationList(tab: NotificationTab, padding: PaddingValues, onErr
                     header(Dates.day(day), key = "day:$day")
                     group(rows, { it.id }) { item, position ->
                         val read: () -> Unit = { scope.launch { onError(app.bell.markRead(item, tab)) } }
-                        SwipeRow(position, end = if (item.read) null else SwipeAction("Mark as read", Icons.Rounded.DoneAll, read), modifier = Modifier.animateItem()) {
+                        SwipeRow(position, end = if (item.read) null else SwipeAction("Mark as read", Icons.Rounded.DoneAll, run = read), modifier = Modifier.animateItem()) {
                             NotificationRow(item, position) {
                                 read()
                                 val route = item.route

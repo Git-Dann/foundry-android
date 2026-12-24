@@ -147,7 +147,7 @@ fun HomeScreen() {
                             }
                         }
                         HomeBlock.TEAM_LEAVE -> {
-                            val approvals = { navigator.open(BackstageRoute("approvals")) }
+                            val approvals = { navigator.open(BackstageRoute()) }
                             header("Leave to approve", action = "Show all".takeIf { (model.leave.valueOrNull?.size ?: 0) > 3 }, onAction = approvals)
                             block("leave", model.leave, { scope.launch { model.refresh() } }) { requests ->
                                 if (requests.isEmpty()) note("leave", "No leave waiting.")
@@ -155,7 +155,7 @@ fun HomeScreen() {
                             }
                         }
                         HomeBlock.EXPENSES -> {
-                            val approvals = { navigator.open(BackstageRoute("approvals")) }
+                            val approvals = { navigator.open(BackstageRoute()) }
                             header("Expenses to review", action = "Show all".takeIf { (model.expenses.valueOrNull?.size ?: 0) > 3 }, onAction = approvals)
                             block("expenses", model.expenses, { scope.launch { model.refresh() } }) { claims ->
                                 if (claims.isEmpty()) note("expenses", "No expenses waiting.")
@@ -203,8 +203,8 @@ private fun todayTiles(model: HomeModel, open: (uk.co.gitwork.foundry.shell.Rout
     val tasks = model.attention.valueOrNull
     add(Tile("Overdue", count(model.attention, tasks?.overdueCount), urgent = (tasks?.overdueCount ?: 0) > 0) { open(OverdueRoute) })
     add(Tile("In progress", count(model.attention, tasks?.doingCount)) { open(InProgressRoute) })
-    if (model.showsLeave) add(Tile("Leave to approve", count(model.leave, model.leave.valueOrNull?.size)) { open(BackstageRoute("approvals")) })
-    if (model.showsExpenses) add(Tile("Expenses to review", count(model.expenses, model.expenses.valueOrNull?.size)) { open(BackstageRoute("approvals")) })
+    if (model.showsLeave) add(Tile("Leave to approve", count(model.leave, model.leave.valueOrNull?.size)) { open(BackstageRoute()) })
+    if (model.showsExpenses) add(Tile("Expenses to review", count(model.expenses, model.expenses.valueOrNull?.size)) { open(BackstageRoute()) })
 }
 
 private fun LazyListScope.needsYou(model: HomeModel, showAll: () -> Unit, open: (HomeSheet) -> Unit) {

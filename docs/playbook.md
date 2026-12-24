@@ -85,7 +85,10 @@ a second one, and say so in your report.
 - **`ui/Rows.kt`** `GroupRow(title, position, supporting, overline, leading, trailing, onLongClick) { onClick }`
   (or with its own content), `RowPosition(index, count)`, and for a `LazyColumn`:
   `header("Today", action = "See all") { }`, `group(items, key = { it.id }) { item, position -> GroupRow(…) }`,
-  `SectionHeader`, `GroupNote`, `PageMargin`.
+  `SectionHeader`, `GroupNote`, `PageMargin`, and `Facts("Label" to value, …)` for a thing's details in a sheet
+  (a blank value is left out).
+- `ui/Swipe.kt`: `ActionRow(position, start = SwipeAction(…), end = …) { menu -> GroupRow(…, onLongClick = menu) }` is a
+  row whose swipes are also in its long-press menu. Prefer it to pairing `SwipeRow` and `ActionMenu` by hand.
 - **`ui/States.kt`** `Loadable` (Loading, Ready, Failed), `LoadableContent(state, onRetry) { value -> }`,
   `LoadingState`, `EmptyState`, `Refreshable({ model.refresh() }) { list }`.
 - **`ui/Pages.kt`** `DetailPage(title, onBack, subtitle, actions, floatingActionButton) { padding -> }`,

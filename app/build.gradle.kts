@@ -94,6 +94,10 @@ dependencies {
     implementation(libs.androidx.adaptive.navigation3)
     implementation(libs.google.material)
     implementation(libs.google.zxing)
+    // Receipts: Google's own scanner, and its text recognition, which runs on the phone.
+    implementation(libs.google.document.scanner)
+    implementation(libs.google.text.recognition)
+    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.work.runtime)
     implementation(libs.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)

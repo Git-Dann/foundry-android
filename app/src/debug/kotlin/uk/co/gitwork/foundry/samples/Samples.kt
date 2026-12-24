@@ -35,7 +35,7 @@ object Samples {
         .joinToString(".") { Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray()) }
 
     /** Each area adds its own answers here. */
-    private val answers: List<SampleAnswer> = listOf(::shellSamples, ::homeSamples)
+    private val answers: List<SampleAnswer> = listOf(::shellSamples, ::homeSamples, ::backstageSamples)
 
     val signIn: (suspend (AppModel) -> Unit)? = { it.signIn(token) }
 
@@ -46,8 +46,13 @@ object Samples {
         val answer = answers.firstNotNullOfOrNull { it(sample) } ?: if (sample.method == "GET") null else "{}"
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
             .code(if (answer == null) 404 else 200).message("Sample")
-            .body((answer ?: """{"error":"No sample for ${sample.path}"}""").toResponseBody("application/json".toMediaType())).build()
+            .body(body(answer ?: """{"error":"No sample for ${sample.path}"}""")).build()
     }
+
+    /** A `data:` address is a file; anything else is JSON. */
+    private fun body(answer: String) =
+        if (!answer.startsWith("data:")) answer.toResponseBody("application/json".toMediaType())
+        else Base64.getDecoder().decode(answer.substringAfter(',')).toResponseBody(answer.substringAfter("data:").substringBefore(';').toMediaType())
 
     private fun read(request: Request) = SampleRequest(
         request.method, request.url.encodedPath.trim('/'),

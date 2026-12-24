@@ -1,5 +1,10 @@
 package uk.co.gitwork.foundry.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -25,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /** What a swipe across a row does. The same thing is always in the row's long-press menu too. */
-class SwipeAction(val label: String, val icon: ImageVector, val run: () -> Unit)
+class SwipeAction(val label: String, val icon: ImageVector, val destructive: Boolean = false, val run: () -> Unit)
 
 /**
  * A row you can swipe, as Gmail's are: [start] by swiping right, [end] by swiping left. The row comes
@@ -64,4 +69,15 @@ fun SwipeRow(position: RowPosition, start: SwipeAction? = null, end: SwipeAction
             }
         },
     ) { Row(Modifier.fillMaxWidth()) { row() } }
+}
+
+/** A row whose swipes are all it can do: the same actions, in words, in its long-press menu. */
+@Composable
+fun ActionRow(position: RowPosition, modifier: Modifier = Modifier, start: SwipeAction? = null, end: SwipeAction? = null, row: @Composable (onLongClick: (() -> Unit)?) -> Unit) {
+    val actions = listOfNotNull(start, end)
+    var menu by remember { mutableStateOf(false) }
+    Box(modifier) {
+        SwipeRow(position, start, end) { row(if (actions.isEmpty()) null else ({ menu = true })) }
+        ActionMenu(menu, { menu = false }, actions.map { MenuAction(it.label, it.icon, it.destructive, run = it.run) })
+    }
 }

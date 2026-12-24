@@ -31,6 +31,7 @@ import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.openWeb
 import uk.co.gitwork.foundry.ui.ChoiceRow
 import uk.co.gitwork.foundry.ui.ConfirmDialog
+import uk.co.gitwork.foundry.ui.Facts
 import uk.co.gitwork.foundry.ui.FoundrySheet
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.PageMargin
@@ -108,13 +109,6 @@ private fun NeedsYouSheet(item: NeedsYouItem, model: HomeModel, onDismiss: () ->
             }
         }
     }
-}
-
-/** What something is, over its name: how Google Contacts lists a person's details. */
-@Composable
-private fun Facts(vararg facts: Pair<String, String?>) {
-    val shown = facts.filter { !it.second.isNullOrBlank() }
-    shown.forEachIndexed { index, (label, value) -> GroupRow(value.orEmpty(), overline = label, position = RowPosition(index, shown.size), titleLines = 12) }
 }
 
 @Composable

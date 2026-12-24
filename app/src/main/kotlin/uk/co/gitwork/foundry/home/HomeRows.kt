@@ -43,6 +43,7 @@ import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.TaskRoute
 import uk.co.gitwork.foundry.shell.openWeb
 import uk.co.gitwork.foundry.ui.ActionMenu
+import uk.co.gitwork.foundry.ui.ActionRow
 import uk.co.gitwork.foundry.ui.Avatar
 import uk.co.gitwork.foundry.ui.ConfirmDialog
 import uk.co.gitwork.foundry.ui.FoundryTheme
@@ -125,7 +126,7 @@ fun TaskRow(task: HomeTask, model: HomeModel, position: RowPosition, modifier: M
         model.toggle(task)
     }
     Box(modifier) {
-        SwipeRow(position, start = SwipeAction(if (done) "Not done" else "Done", if (done) Icons.AutoMirrored.Rounded.Undo else Icons.Rounded.Check, toggle)) {
+        SwipeRow(position, start = SwipeAction(if (done) "Not done" else "Done", if (done) Icons.AutoMirrored.Rounded.Undo else Icons.Rounded.Check, run = toggle)) {
             GroupRow(
                 Modifier, position,
                 supporting = {
@@ -186,17 +187,10 @@ fun ExpenseRow(claim: ExpenseClaim, model: HomeModel, position: RowPosition, mod
 @Composable
 private fun DecisionRow(
     position: RowPosition, modifier: Modifier, question: String, refuse: String,
-    onApprove: () -> Unit, onRefuse: () -> Unit, row: @Composable (onLongClick: () -> Unit) -> Unit,
+    onApprove: () -> Unit, onRefuse: () -> Unit, row: @Composable (onLongClick: (() -> Unit)?) -> Unit,
 ) {
-    var menu by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
-    Box(modifier) {
-        SwipeRow(position, SwipeAction("Approve", Icons.Rounded.Check, onApprove), SwipeAction(refuse, Icons.Rounded.Close) { asking = true }) { row { menu = true } }
-        ActionMenu(menu, { menu = false }, listOf(
-            MenuAction("Approve", Icons.Rounded.Check, run = onApprove),
-            MenuAction(refuse, Icons.Rounded.Close, destructive = true) { asking = true },
-        ))
-    }
+    ActionRow(position, modifier, SwipeAction("Approve", Icons.Rounded.Check, run = onApprove), SwipeAction(refuse, Icons.Rounded.Close, destructive = true) { asking = true }, row = row)
     if (asking) ConfirmDialog(question, confirm = refuse, onDismiss = { asking = false }) { asking = false; onRefuse() }
 }
 

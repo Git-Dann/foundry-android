@@ -117,3 +117,10 @@ fun GroupNote(text: String, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
+
+/** What something is, over its name: how Google Contacts lists a person's details. */
+@Composable
+fun Facts(vararg facts: Pair<String, String?>) {
+    val shown = facts.filter { !it.second.isNullOrBlank() }
+    shown.forEachIndexed { index, (label, value) -> GroupRow(value.orEmpty(), overline = label, position = RowPosition(index, shown.size), titleLines = 12) }
+}

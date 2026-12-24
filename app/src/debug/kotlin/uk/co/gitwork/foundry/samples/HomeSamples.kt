@@ -18,8 +18,6 @@ fun homeSamples(request: SampleRequest): String? {
         request.match("api/tasks/rollup") != null -> roster
         request.match("api/pulse/stats") != null ->
             """{"totalScans":24,"completedScans":22,"avgHealthScore":78.4,"awaitingFollowUp":3,"totalCriticalGaps":5,"healthTiers":{"green":12,"amber":7,"red":3}}"""
-        request.match("api/backstage/leave") != null && request.query["scope"] == "team" && request.query["status"] == "PENDING" -> leave
-        request.match("api/backstage/expenses") != null && request.query["scope"] == "team" && request.query["status"] == "SUBMITTED" -> expenses
         request.match("api/backstage/calendar/events") != null -> agenda
         request.match("api/messages") != null -> messages.filter { ("\"isAuthor\":true" in it) == (request.query["sent"] == "1") }.joinToString(",", """{"messages":[""", """],"nextCursor":null}""")
         request.match("api/team") != null -> World.people.joinToString(",", """{"members":[""", "]}") { """{"userId":"${it.id}","name":${string(it.name)},"email":"${it.name.substringBefore(' ').lowercase()}@rowe.example","role":"${it.role}"}""" }
@@ -78,15 +76,6 @@ private val roster by lazy {
 }
 
 private fun who(person: World.Person) = """{"id":"${person.id}","name":${string(person.name)},"avatarUrl":null}"""
-
-private val leave by lazy {
-    """[{"id":"l1","user":${who(World.amara)},"type":"ANNUAL","startDate":"${dayAt(11)}","endDate":"${dayAt(15)}","workingDays":5,"reason":"A week away with family.","status":"PENDING"},
-    {"id":"l2","user":${who(World.kofi)},"type":"OTHER","startDate":"${dayAt(6)}","endDate":"${dayAt(6)}","workingDays":0.5,"reason":null,"status":"PENDING"}]"""
-}
-
-private val expenses by lazy {
-    """[{"id":"e1","user":${who(World.priya)},"amount":64.2,"currency":"GBP","category":"TRAVEL","vendor":"Avanti West Coast","occurredOn":"${dayAt(-3)}","notes":"Workshop at Harbour Health","hasReceipt":true,"status":"SUBMITTED"}]"""
-}
 
 private val agenda by lazy {
     fun at(day: Long, hour: Int, minute: Int = 0) = LocalDate.now().plusDays(day).atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant()
