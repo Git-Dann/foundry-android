@@ -187,14 +187,14 @@ private val State.title: String get() = when (this) {
 }
 
 /** A shape as well as a colour, so the state reads without colour. */
-private val State.icon: ImageVector get() = when (this) {
+internal val State.icon: ImageVector get() = when (this) {
     State.UP -> Icons.Rounded.CheckCircle
     State.PENDING, State.STALE -> Icons.AutoMirrored.Rounded.Help
     State.SLOW, State.FLAKY -> Icons.Rounded.Error
     State.DOWN -> Icons.Rounded.Cancel
 }
 
-private val State.colour: Color @Composable get() = when (this) {
+internal val State.colour: Color @Composable get() = when (this) {
     State.UP -> FoundryTheme.severity.success
     State.PENDING, State.STALE -> MaterialTheme.colorScheme.onSurfaceVariant
     State.SLOW, State.FLAKY -> FoundryTheme.severity.warning

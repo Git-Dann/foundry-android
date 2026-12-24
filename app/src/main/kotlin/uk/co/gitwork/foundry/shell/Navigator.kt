@@ -111,6 +111,6 @@ val LocalNavigator = staticCompositionLocalOf<Navigator> { error("No Navigator")
 /** A page on Foundry's web, or any other address, in a Chrome tab over the app. */
 fun openWeb(context: Context, link: String?) {
     val address = context.foundry.api.absoluteUrl(link)?.toUri() ?: return
-    if (address.scheme != "https") return
+    if (address.scheme !in setOf("https", "http")) return
     CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, address)
 }
