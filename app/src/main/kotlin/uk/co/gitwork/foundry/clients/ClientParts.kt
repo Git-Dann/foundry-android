@@ -119,7 +119,10 @@ internal fun Figures(figures: List<Figure>, modifier: Modifier = Modifier, track
                             figure.value, maxLines = 1, autoSize = TextAutoSize.StepBased(12.sp, MaterialTheme.typography.titleLargeEmphasized.fontSize),
                             style = MaterialTheme.typography.titleLargeEmphasized.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
                         )
-                        Text(figure.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            figure.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            autoSize = TextAutoSize.StepBased(8.sp, MaterialTheme.typography.labelMedium.fontSize), style = MaterialTheme.typography.labelMedium,
+                        )
                         figure.share?.let { share ->
                             LinearProgressIndicator(
                                 { share }, Modifier.padding(top = 8.dp).widthIn(max = 160.dp).fillMaxWidth().clearAndSetSemantics {},

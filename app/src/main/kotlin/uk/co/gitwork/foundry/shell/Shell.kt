@@ -13,6 +13,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -51,6 +52,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -133,7 +135,13 @@ private fun Tabs(navigator: Navigator, content: @Composable () -> Unit) {
                 NavigationSuiteItem(
                     selected, onClick = { navigator.select(tab) },
                     icon = { Icon(if (selected) tab.selectedIcon else tab.icon, null) },
-                    label = { Text(tab.title, maxLines = 1, autoSize = TextAutoSize.StepBased(8.sp, LocalTextStyle.current.fontSize)) }, // The rail is narrow for large text.
+                    label = {
+                        // The rail is narrow for large text.
+                        Text(
+                            tab.title, if (isBar) Modifier else Modifier.padding(horizontal = 6.dp),
+                            maxLines = 1, autoSize = TextAutoSize.StepBased(8.sp, LocalTextStyle.current.fontSize),
+                        )
+                    },
                     navigationSuiteType = type,
                 )
             }

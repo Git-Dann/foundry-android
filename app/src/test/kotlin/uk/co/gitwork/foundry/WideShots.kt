@@ -1,8 +1,12 @@
 package uk.co.gitwork.foundry
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import org.junit.Test
 import org.robolectric.annotation.Config
 import uk.co.gitwork.foundry.shell.BackstageArea
@@ -22,7 +26,11 @@ import uk.co.gitwork.foundry.shell.WikiRoute
 @Config(application = TestApp::class, qualifiers = "w1000dp-h800dp-xhdpi")
 class WideShots(look: Look) : ScreenshotTest(look) {
     private fun wide(name: String, route: Route, tab: Tab = Tab.HOME, open: String? = null) = shot("wide-$name", route, tab) {
-        open?.let { compose.onAllNodes(hasText(it)).onFirst().performClick() }
+        open?.let {
+            // A row below the fold can exist without being on screen, and a tap on it does nothing.
+            compose.onAllNodes(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onFirst().performScrollToNode(hasText(it))
+            compose.onAllNodes(hasText(it)).onFirst().performClick()
+        }
     }
 
     @Test fun home() = wide("home", HomeRoute)
