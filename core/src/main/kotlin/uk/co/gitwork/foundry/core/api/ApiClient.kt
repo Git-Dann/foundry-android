@@ -26,6 +26,7 @@ import java.net.NoRouteToHostException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -74,6 +75,9 @@ class ApiClient(
             cache.read(cache.key(endpoint.path, endpoint.query))?.let { runCatching { decode(endpoint, it) }.getOrNull() }
         }
     }
+
+    /** When [cached] was read from Foundry. */
+    suspend fun cachedAt(endpoint: Endpoint<*>): Instant? = withContext(Dispatchers.IO) { cache.date(cache.key(endpoint.path, endpoint.query)) }
 
     /** A file Foundry serves (a wiki resource, an invoice), with the app's token. */
     suspend fun download(path: String, vararg query: Pair<String, String?>): DownloadedFile {

@@ -146,15 +146,16 @@ fun SheetButtons(
     enabled: Boolean = true,
     onSecondary: () -> Unit = {},
 ) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = PageMargin + 8.dp).padding(top = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        if (secondary != null) {
-            OutlinedButton(
-                onSecondary, Modifier.weight(1f).heightIn(min = 56.dp), enabled = enabled,
-                colors = if (secondaryIsDestructive) ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.outlinedButtonColors(),
-            ) { Text(secondary, textAlign = TextAlign.Center) }
-        }
-        Button(onPrimary, Modifier.weight(1f).heightIn(min = 56.dp), enabled = enabled) { Text(primary, textAlign = TextAlign.Center) }
-    }
+    @Composable fun Main(modifier: Modifier) = Button(onPrimary, modifier.heightIn(min = 56.dp), enabled = enabled) { Text(primary, textAlign = TextAlign.Center) }
+    @Composable fun Other(modifier: Modifier) = if (secondary != null) OutlinedButton(
+        onSecondary, modifier.heightIn(min = 56.dp), enabled = enabled,
+        colors = if (secondaryIsDestructive) ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.outlinedButtonColors(),
+    ) { Text(secondary, textAlign = TextAlign.Center) } else Unit
+
+    val place = Modifier.fillMaxWidth().padding(horizontal = PageMargin + 8.dp).padding(top = 20.dp)
+    // Side by side, large words break in the middle; one above the other they don't.
+    if (isLargeText) Column(place, Arrangement.spacedBy(8.dp)) { Main(Modifier.fillMaxWidth()); Other(Modifier.fillMaxWidth()) }
+    else Row(place, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Other(Modifier.weight(1f)); Main(Modifier.weight(1f)) }
 }
 
 /** Asked before a form is sent, when sending reaches other people. */

@@ -33,7 +33,7 @@ private val needsYou by lazy {
         """{"id":"$id","source":"${id.substringBefore(':')}","severity":"$severity","title":${string(title)},"detail":${string(detail)},"why":${string(why)},"clientName":${string(client)},
         "href":"$href","action":"$action","since":"${ago(hours)}","fingerprint":"f","actions":[$actions],"hold":$hold}"""
     val items = listOf(
-        item("monitors:i1", "critical", "Booking API is down", "It has timed out for 12 minutes.", "A production monitor is down and nobody has said they\u2019re on it.", "Harbour Health",
+        item("monitors:b", "critical", "Booking API is down", "It has timed out for 12 minutes.", "A production monitor is down and nobody has said they\u2019re on it.", "Harbour Health",
             "/app/portal/harbour-health/wiki#monitors", "Open", """{"kind":"acknowledge","clientSlug":"harbour-health","incidentId":"i1"},{"kind":"post-update","clientSlug":"harbour-health","incidentId":"i1"}""", hours = 0.2),
         item("requests:r1", "warn", "Change the shipping copy on the basket page", "\u201CIt still says three to five days.\u201D", "A client request with no reply for a day.", "Northwind Outdoors",
             "/app/portal/northwind-outdoors/wiki#intake", "Triage", """{"kind":"create-task","clientSlug":"northwind-outdoors","requestId":"r1"},{"kind":"mark-dealt-with","clientSlug":"northwind-outdoors","requestId":"r1"}""", hours = 27.0),
@@ -117,7 +117,7 @@ private val staff by lazy {
 
 private val monitors by lazy {
     fun monitor(id: String, name: String, status: String, extra: String = "", environment: String = "production", stale: Boolean = false) =
-        """{"id":"$id","name":${string(name)},"target":"https://$id.example.com","environment":"$environment","status":"$status","stale":$stale,"checkedAt":"${ago(if (stale) 25.0 else 0.05)}"$extra}"""
+        """{"id":"$id","name":${string(name)},"target":"https://${if (id == "b") "dev.booking" else id}.example.com","environment":"$environment","status":"$status","stale":$stale,"checkedAt":"${ago(if (stale) 25.0 else 0.05)}"$extra}"""
     fun client(slug: String, vararg monitors: String) = World.client(slug)!!.let { """{"clientId":"${it.id}","slug":"$slug","name":${string(it.name)},"monitors":[${monitors.joinToString(",")}]}""" }
     val clients = listOf(
         client("harbour-health",

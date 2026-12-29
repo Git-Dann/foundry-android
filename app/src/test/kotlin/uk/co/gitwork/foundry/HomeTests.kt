@@ -5,8 +5,11 @@ import org.junit.Test
 import uk.co.gitwork.foundry.core.model.StaffDirectory
 import uk.co.gitwork.foundry.core.model.HomeTask
 import uk.co.gitwork.foundry.core.model.TaskAttention
+import uk.co.gitwork.foundry.home.HomeSource
 import uk.co.gitwork.foundry.home.deskTasks
 import uk.co.gitwork.foundry.home.money
+import uk.co.gitwork.foundry.home.trouble
+import uk.co.gitwork.foundry.home.updated
 import uk.co.gitwork.foundry.people.PeopleGrouping
 import uk.co.gitwork.foundry.people.peopleGroups
 import uk.co.gitwork.foundry.ui.tileRows
@@ -42,5 +45,15 @@ class HomeTests {
         assertEquals(listOf("Delivery" to listOf("Ed"), "Design" to listOf("Zoë"), "No department" to listOf("Élise")), groups(PeopleGrouping.DEPARTMENT))
         assertEquals(listOf("Alder" to listOf("Zoë"), "Birch" to listOf("Ed", "Zoë"), "Not on a client" to listOf("Élise")), groups(PeopleGrouping.CLIENT))
         assertEquals(listOf("Z" to listOf("Zoë")), groups(PeopleGrouping.NAME, "alder"))
+    }
+
+    @Test fun `Home says how old it is, and what couldn't be read again`() {
+        val now = java.time.LocalDate.now().atTime(14, 0).atZone(java.time.ZoneId.systemDefault()).toInstant()
+        val morning = now.minusSeconds(3 * 3600)
+        assertEquals("Updated just now", updated(now.minusSeconds(20), now))
+        assertEquals("Updated 11:00", updated(morning, now))
+        val read = mapOf(HomeSource.NEEDS_YOU to morning)
+        assertEquals("Couldn\u2019t refresh Needs you and Desk. From 11:00", trouble(listOf(HomeSource.NEEDS_YOU, HomeSource.TASKS), read::get, now))
+        assertEquals("Couldn\u2019t read Pulse", trouble(listOf(HomeSource.PULSE), read::get, now))
     }
 }

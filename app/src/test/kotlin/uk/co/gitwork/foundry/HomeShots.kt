@@ -11,6 +11,7 @@ import uk.co.gitwork.foundry.core.model.HomeTask
 import uk.co.gitwork.foundry.core.model.MyDay
 import uk.co.gitwork.foundry.home.HomeModel
 import uk.co.gitwork.foundry.home.StandupForm
+import uk.co.gitwork.foundry.samples.Samples
 import uk.co.gitwork.foundry.shell.CalendarRoute
 import uk.co.gitwork.foundry.shell.HomeRoute
 import uk.co.gitwork.foundry.shell.MessageRoute
@@ -28,6 +29,10 @@ class HomeShots(look: Look) : ScreenshotTest(look) {
     private fun tap(text: String) = compose.onAllNodes(hasText(text)).onFirst().performClick()
 
     @Test fun home() = shot("home", HomeRoute)
+    @Test fun homeTrouble() {
+        Samples.failing = setOf("api/hq/needs-you", "api/tasks/attention")
+        try { shot("home-trouble", HomeRoute) } finally { Samples.failing = emptySet() }
+    }
     @Test fun homeMiddle() = shot("home-middle", HomeRoute) { scrollTo("Pulse") }
     @Test fun homeEnd() = shot("home-end", HomeRoute) { scrollTo("People") }
     @Test fun needsYou() = shot("needs-you", NeedsYouRoute)

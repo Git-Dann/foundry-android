@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,24 +15,28 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.time.LocalDate
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.agenda.AgendaEventSheet
 import uk.co.gitwork.foundry.agenda.AgendaModel
 import uk.co.gitwork.foundry.agenda.AgendaRow
 import uk.co.gitwork.foundry.agenda.rememberNow
+import uk.co.gitwork.foundry.atlas.AtlasModel
+import uk.co.gitwork.foundry.atlas.AtlasRow
 import uk.co.gitwork.foundry.core.model.AgendaEvent
 import uk.co.gitwork.foundry.core.model.HomeBlock
+import uk.co.gitwork.foundry.core.model.HomeBrief
 import uk.co.gitwork.foundry.core.model.HomeTask
 import uk.co.gitwork.foundry.core.model.MyDay
 import uk.co.gitwork.foundry.core.model.NeedsYouItem
 import uk.co.gitwork.foundry.core.model.TaskAttention
-import uk.co.gitwork.foundry.core.text.Dates
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.session.sessionModel
+import uk.co.gitwork.foundry.shell.AtlasRoute
 import uk.co.gitwork.foundry.shell.BackstageRoute
 import uk.co.gitwork.foundry.shell.CalendarRoute
 import uk.co.gitwork.foundry.shell.DocumentsRoute
@@ -52,15 +55,12 @@ import uk.co.gitwork.foundry.ui.ErrorSnackbar
 import uk.co.gitwork.foundry.ui.GroupNote
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.Loadable
-import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.Refreshable
 import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.Tile
 import uk.co.gitwork.foundry.ui.Tiles
 import uk.co.gitwork.foundry.ui.group
 import uk.co.gitwork.foundry.ui.header
-import java.time.LocalDate
-import kotlin.math.roundToInt
 
 /** Your day, in the order you or your role arranged it on the web. */
 @Composable
@@ -70,6 +70,7 @@ fun HomeScreen() {
     val context = LocalContext.current
     val model = sessionModel { HomeModel(it) }
     val agenda = sessionModel { AgendaModel(it.api) }
+    val atlas = sessionModel { AtlasModel(it.api) }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     val now by rememberNow()
@@ -78,12 +79,12 @@ fun HomeScreen() {
 
     val blocks = model.blocks
     suspend fun refresh() {
-        if (HomeBlock.CALENDAR in blocks) scope.launch { agenda.show(LocalDate.now()) }
-        model.refresh()
+        if (app.canUseAtlas) scope.launch { atlas.loadDirectory() }
+        model.refresh(if (HomeBlock.CALENDAR in blocks) ({ agenda.show(LocalDate.now()); agenda.failure }) else null)
     }
-    // Read again on every return, and when what they may see changes.
+    // On every return, when what they may see changes, and every two minutes while it's in front of them.
     LifecycleResumeEffect(blocks) {
-        val reading = scope.launch { refresh() }
+        val reading = scope.launch { while (true) { refresh(); delay(120_000) } }
         onPauseOrDispose { reading.cancel() }
     }
     LaunchedEffect(navigator.reselected) { if (navigator.reselected > 0) list.animateScrollToItem(0) }
@@ -97,12 +98,10 @@ fun HomeScreen() {
         Refreshable({ refresh() }) {
             LazyColumn(Modifier.fillMaxSize(), list, padding) {
                 item("date") {
-                    Text(
-                        Dates.full(now.atZone(java.time.ZoneId.systemDefault()).toLocalDate()),
-                        Modifier.padding(horizontal = PageMargin + 4.dp).padding(top = 8.dp, bottom = 16.dp).semantics { heading() },
-                        style = MaterialTheme.typography.headlineMediumEmphasized,
-                    )
+                    val meetings = agenda.upNext(now).filter { !it.allDay }.map { HomeBrief.Meeting(it.title, it.start, it.end) }
+                    HomeOpening(model, if (HomeBlock.CALENDAR in blocks) meetings else emptyList(), now) { scope.launch { refresh() } }
                 }
+                val atlasFollows = if (HomeBlock.TODAY in blocks) HomeBlock.TODAY else blocks.firstOrNull()
                 blocks.forEach { block ->
                     when (block) {
                         HomeBlock.TODAY -> item("today") { Tiles(todayTiles(model, navigator::open), Modifier.animateItem()) }
@@ -164,6 +163,8 @@ fun HomeScreen() {
                         }
                         HomeBlock.AGENTIC, HomeBlock.CLIENTS, HomeBlock.MAIL, HomeBlock.CARE, HomeBlock.DOCS, HomeBlock.LAUNCHPAD, HomeBlock.HR -> {}
                     }
+                    // Under the figures, or first when Home has none.
+                    if (block == atlasFollows && app.canUseAtlas && !atlas.isRefused) item("atlas") { AtlasRow(atlas, Modifier.animateItem().padding(top = 16.dp)) { navigator.open(AtlasRoute) } }
                 }
                 // What has a page of its own, or only the web has.
                 val more = blocks.filter { !it.isNative || it == HomeBlock.CLIENTS || (it == HomeBlock.HR && app.sees("codeclear")) }

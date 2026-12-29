@@ -95,8 +95,19 @@ abstract class ScreenshotTest(private val look: Look) {
         save(name)
     }
 
-    /** Lets the sample answers come back and the motion finish. */
-    fun settle() = repeat(12) { Thread.sleep(25); compose.waitForIdle() }
+    /** Lets the sample answers come back and the motion finish: twelve quiet rounds, however busy the computer is. */
+    fun settle() {
+        var quiet = 0
+        var seen = -1
+        repeat(240) {
+            Thread.sleep(25)
+            compose.waitForIdle()
+            val answered = Samples.answered.get()
+            quiet = if (answered == seen && answered == Samples.asked.get()) quiet + 1 else 0
+            seen = answered
+            if (quiet >= 12) return
+        }
+    }
 
     /** Saves the screen as you'd see it: every window in turn, so a sheet or a menu sits over its page. */
     fun save(name: String) {

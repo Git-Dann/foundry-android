@@ -3,6 +3,7 @@ package uk.co.gitwork.foundry.core.api
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.time.Instant
 
 /**
  * The last good answer to each request, on disk, so a screen opens on what it showed last time and
@@ -18,6 +19,9 @@ class ResponseCache(private val directory: File) {
     }
 
     fun read(key: String): ByteArray? = runCatching { File(directory, key).takeIf { it.exists() }?.readBytes() }.getOrNull()
+
+    /** When the answer was kept, so a screen that opens on it can say how old it is. */
+    fun date(key: String): Instant? = File(directory, key).lastModified().takeIf { it > 0 }?.let(Instant::ofEpochMilli)
 
     fun write(data: ByteArray, key: String) {
         // Large answers (a file, a long export) aren't worth keeping.

@@ -64,6 +64,7 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.launch
+import uk.co.gitwork.foundry.atlas.atlasEntries
 import uk.co.gitwork.foundry.backstage.backstageEntries
 import uk.co.gitwork.foundry.clients.clientEntries
 import uk.co.gitwork.foundry.dispatch.dispatchEntries
@@ -188,6 +189,7 @@ private fun Pages(navigator: Navigator) {
     val provider = remember {
         entryProvider<NavKey> {
             homeEntries()
+            atlasEntries()
             workEntries()
             clientEntries()
             wikiEntries()

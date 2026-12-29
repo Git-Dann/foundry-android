@@ -21,6 +21,7 @@ import uk.co.gitwork.foundry.core.api.Endpoint
 import uk.co.gitwork.foundry.core.api.HttpMethod
 import uk.co.gitwork.foundry.core.api.JsonObjectReader
 import uk.co.gitwork.foundry.core.api.NullsLeftOut
+import uk.co.gitwork.foundry.core.api.ObjectReader
 import uk.co.gitwork.foundry.core.api.Timestamp
 import uk.co.gitwork.foundry.core.api.get
 import uk.co.gitwork.foundry.core.api.required
@@ -38,7 +39,7 @@ import java.time.temporal.TemporalAdjusters
  * The server ranks the items; the app keeps its order. Snoozed and dismissed items come back too,
  * with `hold` set: the inbox shows [open] items, and the rest only when asked.
  */
-@Serializable
+@Serializable(with = NeedsYouReader::class)
 data class NeedsYou(
     val items: List<NeedsYouItem>,
     /**
@@ -55,6 +56,14 @@ data class NeedsYou(
     /** Every source was read and nothing is open. */
     val isAllClear: Boolean get() = failed.isEmpty() && open.isEmpty()
 }
+
+/** One item this version can't read is left out, and said so; it never costs the person the inbox. */
+internal object NeedsYouReader : ObjectReader<NeedsYou>("NeedsYou", {
+    val sent = required<JsonArray>("items")
+    val items = list<NeedsYouItem>("items")
+    val failed = list<String>("failed")
+    NeedsYou(items, list("checked"), if (items.size < sent.size) failed + "some items" else failed, moment("readAt") ?: Instant.now())
+})
 
 @OptIn(ExperimentalSerializationApi::class)
 @KeepGeneratedSerializer

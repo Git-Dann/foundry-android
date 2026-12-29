@@ -101,6 +101,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** Monitors are served as part of Portal, so a business without Portal has none. */
     val canSeeMonitors: Boolean get() = isInternal && can("monitors") && me?.hasProduct("clients") == true
 
+    val canUseAtlas: Boolean get() = me?.canUseAtlas == true
+
     suspend fun signIn(email: String, password: String) = complete(api.send(SignIn.password(email.trim(), password)))
 
     /** The browser's sign-in hands back the same 30-day token the iPhone and Mac apps use. */

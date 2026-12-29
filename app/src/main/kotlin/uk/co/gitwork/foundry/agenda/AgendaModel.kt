@@ -18,6 +18,9 @@ import java.time.ZoneId
 class AgendaModel(private val api: ApiClient) : ViewModel() {
     var state by mutableStateOf<Loadable<Agenda>>(Loadable.Loading)
         private set
+    /** Why the last read failed, while an older one is still showing. */
+    var failure by mutableStateOf<ApiError?>(null)
+        private set
     var start by mutableStateOf(LocalDate.now())
         private set
 
@@ -45,6 +48,7 @@ class AgendaModel(private val api: ApiClient) : ViewModel() {
         val request = AgendaApi.events(asked.atStartOfDay(zone).toInstant(), asked.plusDays(DAYS).atStartOfDay(zone).toInstant())
         if (state.valueOrNull == null) state = api.cached(request)?.let { Loadable.Ready(it) } ?: Loadable.Loading
         val answer = try { Loadable.Ready(api.send(request)) } catch (error: ApiError) { Loadable.Failed(error) }
+        if (asked == start) failure = (answer as? Loadable.Failed)?.error
         // A slower answer for a day they've since moved on from is dropped, and a failure keeps what's there.
         if (asked == start && (answer is Loadable.Ready || state.valueOrNull == null)) state = answer
     }

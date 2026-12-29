@@ -28,19 +28,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.BuildConfig
+import uk.co.gitwork.foundry.atlas.AtlasMapCard
 import uk.co.gitwork.foundry.core.api.ApiError
 import uk.co.gitwork.foundry.core.model.MyPublicProfile
 import uk.co.gitwork.foundry.core.model.PublicProfileApi
 import uk.co.gitwork.foundry.core.model.accountSettingsUrl
 import uk.co.gitwork.foundry.core.model.publicProfileUrl
+import uk.co.gitwork.foundry.notes.RecordingSettingsSheet
 import uk.co.gitwork.foundry.notifications.rememberNotificationAccess
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.session.Prefs
 import uk.co.gitwork.foundry.shell.BackstageRoute
-import kotlinx.coroutines.flow.map
-import uk.co.gitwork.foundry.notes.RecordingSettingsSheet
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.Tab
 import uk.co.gitwork.foundry.shell.openWeb
@@ -95,6 +96,7 @@ fun AccountScreen(onBack: () -> Unit) {
                 if (app.canUseBackstage) GroupRow("Backstage", position = RowPosition(2, 4), supporting = "Leave, expenses and who\u2019s off") { navigator.open(BackstageRoute(), Tab.HOME) }
                 GroupRow("Open Foundry on the web", position = if (app.canUseBackstage) RowPosition(3, 4) else RowPosition(2, 3)) { openWeb(context, "/app") }
             }
+            if (app.canUseAtlas) item("atlas") { AtlasMapCard() }
             header("This phone")
             val phoneRows = if (app.isInternal) 3 else 2
             item {

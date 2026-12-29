@@ -177,7 +177,7 @@ private val MonitorBoard.Monitor.detail: String get() = buildList {
     if (state == State.DOWN) error?.takeIf { it.isNotBlank() }?.let(::add)
 }.joinToString(" \u00B7 ")
 
-private val State.title: String get() = when (this) {
+internal val State.title: String get() = when (this) {
     State.UP -> "Up"
     State.PENDING -> "Waiting for a check"
     State.SLOW -> "Slow"

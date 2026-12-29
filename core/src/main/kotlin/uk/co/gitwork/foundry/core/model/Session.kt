@@ -91,6 +91,12 @@ data class Me(
 
     /** Dispatch needs its permission and Portal (it reads the client book), as on the server. */
     val canUseDispatch: Boolean get() = role == "SUPER_ADMIN" || ("dispatch.use" in permissions && "clients" in permissions)
+
+    /**
+     * Atlas answers the business's own people. Foundry checks again on every request, and refuses a
+     * business that isn't connected to one; this only decides whether to ask.
+     */
+    val canUseAtlas: Boolean get() = role in setOf("SUPER_ADMIN", "ADMIN", "STAFF", "DEVELOPER") && hasProduct("clients")
     val isAdmin: Boolean get() = role == "ADMIN" || role == "SUPER_ADMIN"
 
     companion object {

@@ -11,6 +11,7 @@ import okio.Buffer
 import uk.co.gitwork.foundry.core.credential.MobileToken
 import uk.co.gitwork.foundry.session.AppModel
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicInteger
 
 /** What the pretend server says to a request. The first area that answers wins; null passes it on. */
 typealias SampleAnswer = (SampleRequest) -> String?
@@ -37,9 +38,19 @@ object Samples {
 
     @Volatile private var isOn = false
 
+    /** Paths that fail, for pictures of a page that couldn't be read. */
+    @Volatile var failing: Set<String> = emptySet()
+
     /** Each area adds its own answers here. */
     private val answers: List<SampleAnswer> =
-        listOf(::clientSamples, ::shellSamples, ::homeSamples, ::backstageSamples, ::dispatchSamples, ::documentSamples, ::pulseSamples, ::workSamples, ::wikiSamples, ::noteSamples)
+        listOf(::clientSamples, ::shellSamples, ::homeSamples, ::backstageSamples, ::dispatchSamples, ::documentSamples, ::pulseSamples, ::workSamples, ::wikiSamples, ::noteSamples, ::atlasSamples)
+
+    /** Sees each request before it's answered, so a test can hold one back. */
+    @Volatile var onRequest: (SampleRequest) -> Unit = {}
+
+    /** How many requests have come in, and how many have been answered, so a test can wait for both to agree. */
+    val asked = AtomicInteger()
+    val answered = AtomicInteger()
 
     val signIn: (suspend (AppModel) -> Unit)? = { it.signIn(token) }
 
@@ -50,11 +61,12 @@ object Samples {
         if (auth != null) isOn = auth == "Bearer $token"
         val isPicture = auth == null && request.method == "GET" && "/attachments/" in request.url.encodedPath
         if (!isOn || (auth == null && !isPicture)) return@Interceptor chain.proceed(request)
-        val sample = read(request)
+        asked.incrementAndGet()
+        val sample = read(request).also { onRequest(it) }
         val answer = answers.firstNotNullOfOrNull { it(sample) } ?: if (sample.method == "GET") null else "{}"
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-            .code(if (answer == null) 404 else 200).message("Sample")
-            .body(body(answer ?: """{"error":"No sample for ${sample.path}"}""")).build()
+            .code(if (sample.path in failing) 500 else if (answer == null) 404 else 200).message("Sample")
+            .body(body(answer ?: """{"error":"No sample for ${sample.path}"}""")).build().also { answered.incrementAndGet() }
     }
 
     /** A `data:…;base64,` address is a file; anything else is text (a live stream's lines start with `data:` too). */

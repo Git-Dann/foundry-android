@@ -31,6 +31,12 @@ interface Route : NavKey
 @Serializable data class PersonRoute(val recordId: String) : Route
 @Serializable data object MonitorsRoute : Route
 @Serializable data object AccountRoute : Route
+@Serializable data object AtlasRoute : Route
+@Serializable data object AtlasMapRoute : Route
+/** Ask Atlas about one client. */
+@Serializable data class AtlasClientRoute(val slug: String, val name: String = "") : Route
+/** A folder in the client's Drive; an empty [folder] is the client's own. */
+@Serializable data class AtlasFolderRoute(val slug: String, val folder: String, val title: String) : Route
 
 // Work
 /** A client's task. [title] shows until the task has loaded. */

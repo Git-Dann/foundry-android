@@ -3,23 +3,28 @@ package uk.co.gitwork.foundry.home
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.core.model.ExpenseClaim
 import uk.co.gitwork.foundry.core.model.LeaveRequest
 import uk.co.gitwork.foundry.core.model.NeedsYouAction
@@ -27,12 +32,16 @@ import uk.co.gitwork.foundry.core.model.NeedsYouHold
 import uk.co.gitwork.foundry.core.model.NeedsYouItem
 import uk.co.gitwork.foundry.core.model.NeedsYouUpdate
 import uk.co.gitwork.foundry.core.text.Dates
+import uk.co.gitwork.foundry.monitors.MonitorsModel
+import uk.co.gitwork.foundry.monitors.title
+import uk.co.gitwork.foundry.session.sessionModel
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.openWeb
 import uk.co.gitwork.foundry.ui.ChoiceRow
 import uk.co.gitwork.foundry.ui.ConfirmDialog
 import uk.co.gitwork.foundry.ui.Facts
 import uk.co.gitwork.foundry.ui.FoundrySheet
+import uk.co.gitwork.foundry.ui.GroupNote
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.RowPosition
@@ -80,6 +89,7 @@ private fun NeedsYouSheet(item: NeedsYouItem, model: HomeModel, onDismiss: () ->
         if (item.detail.isNotEmpty()) Text(item.detail, Modifier.padding(top = 12.dp))
         if (item.why.isNotEmpty()) Text(item.why, Modifier.padding(top = 8.dp), color = quiet)
     }
+    if (item.source == "monitors") MonitorCheck(item, model)
     if (posting && post != null) {
         ChoiceRow("Status", status, statuses, { it.replaceFirstChar(Char::uppercase) }, RowPosition(0, 2)) { status = it }
         SwitchRow("Show on the status page", isPublic, RowPosition(1, 2)) { isPublic = it }
@@ -109,6 +119,36 @@ private fun NeedsYouSheet(item: NeedsYouItem, model: HomeModel, onDismiss: () ->
             }
         }
     }
+}
+
+/**
+ * What a monitor's alarm rests on: the address it checks, what it answered and when, with a way to
+ * look again. An alarm about a development address is worth telling apart from one about the live service.
+ */
+@Composable
+private fun MonitorCheck(item: NeedsYouItem, model: HomeModel) {
+    val monitors = sessionModel { MonitorsModel(it.api) }
+    val scope = rememberCoroutineScope()
+    var isChecking by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { monitors.refresh() }
+    fun check() = scope.launch {
+        isChecking = true
+        monitors.error = null
+        try { monitors.checkNow(); model.refresh() } finally { isChecking = false }
+    }
+    val monitor = monitors.state.valueOrNull?.clients?.flatMap { it.monitors }?.firstOrNull { it.id == item.id.removePrefix("monitors:") }
+    if (monitor != null) {
+        Facts(
+            "Checks" to monitor.target, "Now" to listOfNotNull(monitor.state.title, monitor.statusCode?.toString() ?: monitor.error).joinToString(", "),
+            "Last checked" to monitor.checkedAt?.let { Dates.ago(it) },
+        )
+    }
+    GroupRow(
+        "Check again", Modifier.padding(top = 8.dp), trailing = if (isChecking) ({ LoadingIndicator(Modifier.size(24.dp)) }) else null,
+        onClick = if (isChecking) null else ({ check() }),
+    )
+    if (monitor?.checksTestAddress == true) GroupNote("This is a development address, so the live site may be fine. Point the monitor at the live address in Monitors.")
+    monitors.error?.let { GroupNote(it.message) }
 }
 
 @Composable

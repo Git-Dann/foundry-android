@@ -68,6 +68,7 @@ import uk.co.gitwork.foundry.core.model.canPlaceDevelopers
 import uk.co.gitwork.foundry.core.model.portalUrl
 import uk.co.gitwork.foundry.dispatch.askDispatch
 import uk.co.gitwork.foundry.session.LocalApp
+import uk.co.gitwork.foundry.shell.AtlasClientRoute
 import uk.co.gitwork.foundry.shell.BoardRoute
 import uk.co.gitwork.foundry.shell.ClientRoute
 import uk.co.gitwork.foundry.shell.LocalNavigator
@@ -143,6 +144,7 @@ private fun Page(model: ClientModel, client: ClientSummary, logo: String?, onBac
                     IconButton({ app.shareClient(client, context) }) { Icon(Icons.Rounded.Share, "Share") }
                     OverflowMenu(buildList {
                         val address = app.api.baseUrl.portalUrl(client.slug).toString()
+                        if (app.canUseAtlas) add(MenuAction("Ask Atlas") { navigator.open(AtlasClientRoute(client.slug, client.name)) })
                         add(MenuAction("Open in Portal") { openWeb(context, address) })
                         add(MenuAction("Copy link") { copy(address) })
                         if (!canManage || model.detail == null) return@buildList

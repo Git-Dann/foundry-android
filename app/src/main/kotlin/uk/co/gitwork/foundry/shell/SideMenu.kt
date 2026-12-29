@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.DrawerState
@@ -72,6 +73,7 @@ fun SideMenu(state: DrawerState, close: () -> Unit) {
                 Item("Notifications", Icons.Rounded.Notifications, NotificationsRoute, count = app.bell.unread, go = ::go)
                 Item("Messages", Icons.AutoMirrored.Rounded.Message, MessagesRoute, go = ::go)
                 Item("Calendar", Icons.Rounded.CalendarMonth, CalendarRoute, go = ::go)
+                if (app.canUseAtlas) Item("Atlas", Icons.Rounded.Psychology, AtlasRoute, go = ::go)
                 if (app.sees("codeclear")) Item("People", Icons.Rounded.Groups, PeopleRoute, go = ::go)
                 if (app.canUseBackstage) Item("Backstage", Icons.Rounded.BeachAccess, BackstageRoute(), go = ::go)
                 if (app.sees("proposals")) Item("Documents", Icons.Rounded.Description, DocumentsRoute, go = ::go)

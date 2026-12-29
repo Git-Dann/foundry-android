@@ -1,6 +1,7 @@
 package uk.co.gitwork.foundry.core.model
 
 import kotlinx.serialization.Serializable
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import uk.co.gitwork.foundry.core.api.Endpoint
 import uk.co.gitwork.foundry.core.api.HttpMethod
 import uk.co.gitwork.foundry.core.api.Timestamp
@@ -50,6 +51,16 @@ data class MonitorBoard(
             }
 
         val isProduction: Boolean get() = environment == "production"
+
+        /**
+         * It says production, but the address it checks is a development or staging one, so a failure
+         * says nothing about the live service.
+         */
+        val checksTestAddress: Boolean
+            get() {
+                val host = target.toHttpUrlOrNull()?.host?.takeIf { isProduction } ?: return false
+                return host == "localhost" || host.split('.', '-').dropLast(1).any { it in testLabels }
+            }
         val environmentLabel: String
             get() = when (environment) {
                 "production" -> "Production"
@@ -131,6 +142,8 @@ data class MonitorBoard(
     val upCount: Int get() = clients.sumOf { client -> client.monitors.count { it.state == State.UP } }
     val total: Int get() = clients.sumOf { it.monitors.size }
 }
+
+private val testLabels = setOf("dev", "develop", "development", "staging", "stage", "stg", "test", "testing", "qa", "uat", "sandbox", "preview")
 
 /** Whether Refresh began a run of the overdue checks, or found one already going. */
 @Serializable
