@@ -21,6 +21,7 @@ import androidx.compose.material3.SwipeToDismissBoxDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +47,16 @@ fun SwipeRow(position: RowPosition, start: SwipeAction? = null, end: SwipeAction
     val state = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, threshold) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    // One and the same for the row's whole life: the box calls a new `onDismiss` again for a swipe it has
+    // already reported, so a page redrawing as the row slid back sent the same thing more than once.
+    val actions by rememberUpdatedState(start to end)
+    val onDismiss = remember(state) {
+        { side: SwipeToDismissBoxValue ->
+            (if (side == SwipeToDismissBoxValue.StartToEnd) actions.first else actions.second)?.run?.invoke()
+            scope.launch { state.reset() }
+            Unit
+        }
+    }
     val armed = state.targetValue != SwipeToDismissBoxValue.Settled
     LaunchedEffect(armed) { if (armed) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
     SwipeToDismissBox(
@@ -53,10 +64,7 @@ fun SwipeRow(position: RowPosition, start: SwipeAction? = null, end: SwipeAction
         modifier = modifier,
         enableDismissFromStartToEnd = start != null,
         enableDismissFromEndToStart = end != null,
-        onDismiss = { side ->
-            (if (side == SwipeToDismissBoxValue.StartToEnd) start else end)?.run?.invoke()
-            scope.launch { state.reset() }
-        },
+        onDismiss = onDismiss,
         backgroundContent = {
             val fromStart = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
             val action = if (fromStart) start else end

@@ -61,7 +61,7 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             test.maxHeapSize = "2g"
-            test.maxParallelForks = 2
+            test.maxParallelForks = providers.gradleProperty("testForks").orNull?.toInt() ?: 2
         }
     }
 }

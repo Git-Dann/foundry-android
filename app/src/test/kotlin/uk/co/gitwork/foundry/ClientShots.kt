@@ -16,6 +16,7 @@ import uk.co.gitwork.foundry.samples.isEmptyBusiness
 import uk.co.gitwork.foundry.shell.ClientRoute
 import uk.co.gitwork.foundry.shell.ClientsRoute
 import uk.co.gitwork.foundry.shell.Tab
+import java.util.concurrent.TimeUnit
 
 class ClientShots(look: Look) : ScreenshotTest(look) {
     private val harbour = ClientRoute("harbour-health", "Harbour Health")
@@ -23,7 +24,15 @@ class ClientShots(look: Look) : ScreenshotTest(look) {
     private val card get() = compose.onAllNodes(hasText("Harbour Health") and hasText("Retainer"))
     private fun tap(text: String) { compose.onAllNodes(hasText(text) and hasClickAction()).onFirst().performClick(); settle() }
     private fun press(description: String) { compose.onAllNodes(hasContentDescription(description, substring = true)).onFirst().performClick(); settle() }
-    private fun scrollTo(text: String) { compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text)); settle() }
+    /** Each part of a client's page loads on its own, so on a busy computer the one looked for can still be on its way. */
+    private fun scrollTo(text: String) {
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+        while (runCatching { compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text)) }.isFailure) {
+            check(System.nanoTime() < end) { "Never found \u201c$text\u201d on the page" }
+            settle()
+        }
+        settle()
+    }
     private fun swipe() { compose.onAllNodes(hasScrollToNodeAction()).onFirst().performTouchInput { swipeUp(bottom * 0.9f, bottom * 0.25f, 400) }; settle() }
     private fun menu(item: String) { press("More"); tap(item) }
 
