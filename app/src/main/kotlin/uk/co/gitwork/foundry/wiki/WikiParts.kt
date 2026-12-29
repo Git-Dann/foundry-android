@@ -59,6 +59,8 @@ import uk.co.gitwork.foundry.core.model.ClientWiki
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.openWeb
+import uk.co.gitwork.foundry.core.model.Brand
+import uk.co.gitwork.foundry.ui.BrandMark
 import uk.co.gitwork.foundry.ui.ActionMenu
 import uk.co.gitwork.foundry.ui.ClientTheme
 import uk.co.gitwork.foundry.ui.DetailPage
@@ -148,7 +150,7 @@ fun LinkRow(title: String, address: String, position: RowPosition = RowPosition.
     val more = linkActions(title, address)
     Box(modifier) {
         GroupRow(
-            title, position = position, supporting = hostOf(address), trailing = { WebArrow() },
+            title, position = position, supporting = hostOf(address), leading = Brand.of(address)?.let { brand -> { BrandMark(brand) } }, trailing = { WebArrow() },
             onLongClick = { menu = true }, onLongClickLabel = "More actions",
         ) { openWeb(context, address) }
         ActionMenu(menu, { menu = false }, more)

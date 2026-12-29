@@ -13,20 +13,14 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Analytics
-import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Api
-import androidx.compose.material.icons.rounded.Brush
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.PhoneIphone
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Smartphone
@@ -44,6 +38,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import uk.co.gitwork.foundry.core.model.Brand
 import uk.co.gitwork.foundry.core.model.ClientWiki
 import uk.co.gitwork.foundry.core.model.ClientWiki.ApiDocs
 import uk.co.gitwork.foundry.core.model.ClientWiki.Platform
@@ -56,6 +51,7 @@ import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.WikiPageRoute
 import uk.co.gitwork.foundry.shell.openWeb
+import uk.co.gitwork.foundry.ui.BrandMark
 import uk.co.gitwork.foundry.ui.DetailPage
 import uk.co.gitwork.foundry.ui.Fact
 import uk.co.gitwork.foundry.ui.Facts
@@ -225,7 +221,7 @@ fun PlatformsPage(model: WikiModel, wiki: ClientWiki) {
             cards(platforms, "platforms") { platform, cell ->
                 val where = platform.url?.ifBlank { null }?.let(::hostOf) ?: platform.platformType?.ifBlank { null } ?: "No link yet"
                 WikiCard(cell, { navigator.open(WikiPageRoute(model.slug, WikiSectionId.PLATFORMS, platform.id)) }) {
-                    CardHead(start = { Icon(platformIcon(platform.url, platform.platformType), null, Modifier.size(32.dp), MaterialTheme.colorScheme.primary) }) {
+                    CardHead(start = { ToolMark(Brand.of(platform.url) ?: Brand.ofPlatform(platform.platformType), platformIcon(platform.platformType)) }) {
                         if (platform.hasLogins == true) Icon(Icons.Rounded.Lock, "Sign-in details held by Gitwork", Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     CardWords(platform.name, listOfNotNull(where, platform.renewsOn?.let { "Renews ${utcDay(it)}" }).joinToString("\n"), lines = 3)
@@ -261,21 +257,9 @@ internal val Platform.webLinks: List<Pair<String, String>>
         .mapNotNull { (title, link) -> webAddress(link)?.let { title to it } }
 
 /** What it is, from where it lives, then from what it's called. */
-internal fun platformIcon(url: String?, type: String?): ImageVector {
-    val host = webAddress(url)?.let(::hostOf)?.lowercase().orEmpty()
-    fun on(vararg domains: String) = domains.any { host == it || host.endsWith(".$it") }
+private fun platformIcon(type: String?): ImageVector {
     val kind = type.orEmpty().trim().uppercase().replace('_', ' ')
     return when {
-        on("apps.apple.com", "itunes.apple.com", "testflight.apple.com", "appstoreconnect.apple.com") -> Icons.Rounded.PhoneIphone
-        on("play.google.com") -> Icons.Rounded.Android
-        on("github.com", "gitlab.com", "bitbucket.org") -> Icons.Rounded.Code
-        on("figma.com") -> Icons.Rounded.Brush
-        on("drive.google.com", "docs.google.com") -> Icons.Rounded.Description
-        on("analytics.google.com") -> Icons.Rounded.Analytics
-        on("firebase.google.com", "firebaseapp.com", "web.app", "vercel.com", "netlify.com", "aws.amazon.com", "cloud.google.com") -> Icons.Rounded.Dns
-        on("stripe.com") -> Icons.Rounded.CreditCard
-        kind in listOf("IOS APP STORE", "IOS", "APP STORE") -> Icons.Rounded.PhoneIphone
-        kind in listOf("GOOGLE PLAY", "ANDROID", "PLAY STORE") -> Icons.Rounded.Android
         kind in listOf("AMAZON FIRE TV", "FIRETV", "FIRE TV") -> Icons.Rounded.Tv
         kind.startsWith("ANALYTICS") -> Icons.Rounded.Analytics
         "API" in kind || "BACKEND" in kind -> Icons.Rounded.Api
@@ -284,6 +268,11 @@ internal fun platformIcon(url: String?, type: String?): ImageVector {
         else -> Icons.Rounded.Language
     }
 }
+
+/** A tool's own logo, or an icon of what it is when it isn't anyone's. */
+@Composable
+private fun ToolMark(brand: Brand?, icon: ImageVector) =
+    if (brand != null) BrandMark(brand, size = 36.dp) else Icon(icon, null, Modifier.size(32.dp), MaterialTheme.colorScheme.primary)
 
 // Resources
 
@@ -302,7 +291,7 @@ fun ResourcesPage(model: WikiModel, wiki: ClientWiki) {
                     cell, if (document.isFile) ({ opener.open(path, document.fileName ?: document.title) }) else url?.let { { openWeb(context, it) } },
                     url?.let { linkActions(document.title, it) }.orEmpty(),
                 ) {
-                    CardHead(start = { Icon(document.icon, null, Modifier.size(32.dp), MaterialTheme.colorScheme.primary) }) {
+                    CardHead(start = { ToolMark(if (document.isFile) null else Brand.of(document.url), document.icon) }) {
                         if (opener.busy == path) LoadingIndicator(Modifier.size(24.dp)) else if (url != null) WebArrow()
                     }
                     CardWords(document.title, listOfNotNull(document.words.joinToString(" \u00B7 ").ifEmpty { null }, document.addedAt?.let(::day)).joinToString("\n"), lines = 3)
@@ -338,9 +327,5 @@ private val ClientWiki.Document.icon: ImageVector get() = when (kind.uppercase()
         "doc", "docx", "txt", "md" -> Icons.Rounded.Description
         else -> Icons.AutoMirrored.Rounded.InsertDriveFile
     }
-    else -> when {
-        "figma.com" in site -> Icons.Rounded.Brush
-        "docs.google.com" in site || "drive.google.com" in site -> Icons.Rounded.Description
-        else -> Icons.Rounded.Link
-    }
+    else -> Icons.Rounded.Link
 }
