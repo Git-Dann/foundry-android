@@ -47,15 +47,16 @@ class DocumentLibrary(app: Application) : ViewModel() {
 
     private val pages = mutableMapOf<String, DocumentPage>()
 
-    fun page(id: String): DocumentPage = pages.getOrPut(id) { DocumentPage(id, api, viewModelScope) }
+    fun page(id: String): DocumentPage = pages.getOrPut(id) { DocumentPage(id, api, viewModelScope, this) }
     fun find(id: String): FoundryDocument? = documents.valueOrNull?.firstOrNull { it.id == id }
 
-    suspend fun refresh() {
+    /** [asked] is a pull to refresh, so a failure is said even with the list on show. */
+    suspend fun refresh(asked: Boolean = false) {
         if (documents !is Loadable.Ready) api.cached(DocumentsApi.documents())?.let { documents = Loadable.Ready(it.proposals) }
         try {
             documents = Loadable.Ready(api.send(DocumentsApi.documents()).proposals)
         } catch (error: ApiError) {
-            if (documents !is Loadable.Ready) documents = Loadable.Failed(error)
+            if (documents !is Loadable.Ready) documents = Loadable.Failed(error) else if (asked) message = error.message
         }
     }
 
@@ -98,6 +99,9 @@ class DocumentLibrary(app: Application) : ViewModel() {
     } catch (error: ApiError) {
         error.message
     }
+
+    /** Where a document has got to, as its own page has just read it. */
+    internal fun setStatus(id: String, status: Status) = change(id) { it.copy(status = status) }
 
     /** Shows a change at once, and puts the document back as it was if the server says no. */
     private fun attempt(document: FoundryDocument, edit: (FoundryDocument) -> FoundryDocument, send: suspend () -> Unit) {

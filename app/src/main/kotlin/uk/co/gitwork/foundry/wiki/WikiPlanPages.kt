@@ -177,8 +177,8 @@ private fun CardRow(slug: String, card: WikiPlan.Card, position: RowPosition, mo
 @Composable
 private fun CardForm(model: WikiModel, plan: WikiPlan, onDismiss: () -> Unit) {
     val lanes = plan.lanes.filter { it.canAdd }
-    val first = remember { WikiCardDraft(laneKey = (lanes.firstOrNull { it.stage == TaskStatus.TODO } ?: lanes.firstOrNull())?.key ?: "TODO") }
-    var draft by remember { mutableStateOf(first) }
+    val first = rememberSaveable(saver = savedForm()) { WikiCardDraft(laneKey = (lanes.firstOrNull { it.stage == TaskStatus.TODO } ?: lanes.firstOrNull())?.key ?: "TODO") }
+    var draft by rememberSaveable(stateSaver = savedForm()) { mutableStateOf(first) }
     FormScreen(
         "New card", "Add", onDismiss, edited = draft != first, canSave = draft.title.isNotBlank(),
         onSave = { model.addCard(draft.copy(title = draft.title.trim(), description = draft.description?.trim()?.ifEmpty { null })) },
@@ -207,7 +207,7 @@ private fun ReleaseForm(model: WikiModel, editing: WikiPlan.Release?, onDismiss:
     val scope = rememberCoroutineScope()
     val today = remember { LocalDate.now() }
     // As the server has it. The Plan only knows its label.
-    var original by remember { mutableStateOf<WikiRelease?>(null) }
+    var original by rememberSaveable(stateSaver = savedForm()) { mutableStateOf<WikiRelease?>(null) }
     var version by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var start by rememberSaveable { mutableStateOf<LocalDate?>(today) }
@@ -221,6 +221,8 @@ private fun ReleaseForm(model: WikiModel, editing: WikiPlan.Release?, onDismiss:
     val ready = editing == null || original != null
     val fits = start == null || end == null || end!! >= start!!
     if (editing != null) LaunchedEffect(editing.id) {
+        // Already read, so the phone was turned: reading it again would undo what's been typed.
+        if (original != null) return@LaunchedEffect
         try {
             val found = model.release(editing.id)
             version = found.version; name = found.name.orEmpty()

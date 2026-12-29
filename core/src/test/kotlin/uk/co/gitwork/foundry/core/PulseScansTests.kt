@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.core
 
+import java.time.Instant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
@@ -173,6 +174,15 @@ class PulseScansTests {
         assertTrue(sent.isOnBoard(onBoard) && !sent.isOnBoard(warning))
         val returned = PulseDecisions(listOf(PulseDecisions.State(checkKey = "k", decision = "ACCEPTED_RISK", passedSinceDecision = true)))
         assertNull(returned.decision(warning))
+    }
+
+    @Test fun `an accepted risk comes back when it's due another look`() {
+        val warning = check("1", PulseCheckStatus.WARN, checkKey = "k")
+        val state = decode<PulseDecisions>("""{"states":[{"checkKey":"k","decision":"ACCEPTED_RISK","reviewAt":"2026-12-20T09:30:00.000Z"}]}""").states.single()
+        val due = Instant.parse("2026-12-20T09:30:00Z")
+        assertTrue(state.covers(warning, due.minusSeconds(1)))
+        assertFalse(state.covers(warning, due))
+        assertTrue(state.copy(reviewAt = null).covers(warning))
     }
 
     @Test fun `the running scan's stream`() {

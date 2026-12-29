@@ -59,12 +59,13 @@ class PulseDesk(app: Application) : ViewModel() {
 
     // The list
 
-    suspend fun refresh() {
+    /** [asked] is a pull to refresh, so a failure is said even with the list on show. */
+    suspend fun refresh(asked: Boolean = false) {
         if (scans !is Loadable.Ready) api.cached(PulseApi.scans())?.let { scans = Loadable.Ready(it.scans) }
         try {
             scans = Loadable.Ready(api.send(PulseApi.scans()).scans)
         } catch (error: ApiError) {
-            if (scans !is Loadable.Ready) scans = Loadable.Failed(error)
+            if (scans !is Loadable.Ready) scans = Loadable.Failed(error) else if (asked) message = error.message
         }
     }
 
@@ -109,12 +110,13 @@ class PulseDesk(app: Application) : ViewModel() {
         follow(id)
     }
 
-    suspend fun load(id: String) {
+    /** [asked] is a pull to refresh, so a failure is said even with the report on show. */
+    suspend fun load(id: String, asked: Boolean = false) {
         if (reports[id] is Loadable.Failed) reports[id] = Loadable.Loading
         val scan = try {
             api.pulseScan(id)
         } catch (error: ApiError) {
-            if (report(id) !is Loadable.Ready) reports[id] = Loadable.Failed(error)
+            if (report(id) !is Loadable.Ready) reports[id] = Loadable.Failed(error) else if (asked) message = error.message
             return
         }
         loadedAt[id] = Instant.now()

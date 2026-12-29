@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.core.api.ApiClient
@@ -166,10 +167,13 @@ private fun MonitorRow(monitor: MonitorBoard.Monitor, position: RowPosition, mod
     onClick = onOpen,
 )
 
+/** With the day: a time alone reads as today. */
+private fun since(at: Instant) = Dates.dayAndTime(at).replaceFirstChar(Char::lowercase)
+
 private val MonitorBoard.Monitor.detail: String get() = buildList {
     when {
-        state == State.STALE && checkedAt != null -> add("Not checked since ${Dates.dayAndTime(checkedAt!!).replaceFirstChar(Char::lowercase)}")
-        state == State.DOWN && downSince != null -> add("Down since ${Dates.time(downSince!!)}")
+        state == State.STALE && checkedAt != null -> add("Not checked since ${since(checkedAt!!)}")
+        state == State.DOWN && downSince != null -> add("Down since ${since(downSince!!)}")
         else -> add(state.title)
     }
     if (!isProduction) add(environmentLabel)

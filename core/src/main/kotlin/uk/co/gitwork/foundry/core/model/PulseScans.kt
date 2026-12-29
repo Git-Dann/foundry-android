@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.core.model
 
+import java.time.Instant
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -328,6 +329,8 @@ data class PulseDecisions(
         val fingerprint: String? = null,
         val decisionStatus: String? = null,
         val passedSinceDecision: Boolean? = null,
+        /** When an accepted risk is due another look, if whoever accepted it asked for one. */
+        val reviewAt: Timestamp? = null,
         /** The board task it was sent to. */
         val taskId: String? = null,
     ) {
@@ -337,11 +340,13 @@ data class PulseDecisions(
 
         /**
          * Whether the decision still covers what this scan found (the web's `staleDecision`): not when
-         * it was fixed and came back, got worse, or, for "not a real issue", says something new.
+         * it was fixed and came back, got worse, is due another look, or, for "not a real issue",
+         * says something new.
          */
-        internal fun covers(check: PulseCheck): Boolean = when {
+        internal fun covers(check: PulseCheck, now: Instant = Instant.now()): Boolean = when {
             decision == null || !check.isFinding || passedSinceDecision == true -> false
             decisionStatus == "WARN" && check.status == PulseCheckStatus.FAIL -> false
+            reviewAt != null && reviewAt <= now -> false
             decision == "FALSE_POSITIVE" && fingerprint != null && fingerprint != check.fingerprint -> false
             else -> true
         }

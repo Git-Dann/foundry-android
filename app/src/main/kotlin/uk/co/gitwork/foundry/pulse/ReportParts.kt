@@ -203,7 +203,7 @@ private fun WhatToDo(desk: PulseDesk, scanId: String, check: PulseCheck) {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var isSaving by remember { mutableStateOf(false) }
-    var deciding by remember { mutableStateOf<PulseDecisionChoice?>(null) }
+    var deciding by rememberSaveable { mutableStateOf<PulseDecisionChoice?>(null) }
     fun run(work: suspend () -> Unit) {
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         isSaving = true

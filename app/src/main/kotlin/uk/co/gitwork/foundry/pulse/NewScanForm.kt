@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import uk.co.gitwork.foundry.core.api.ApiError
-import uk.co.gitwork.foundry.core.model.ClientSummary
 import uk.co.gitwork.foundry.core.model.PulsePlatform
 import uk.co.gitwork.foundry.core.model.PulseScanDraft
 import uk.co.gitwork.foundry.core.model.PulseScanInput
@@ -42,18 +41,19 @@ internal fun NewScanForm(desk: PulseDesk, onDone: (String?) -> Unit) {
     var details by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var platform by rememberSaveable { mutableStateOf(PulsePlatform.WEB_APP) }
-    var client by remember { mutableStateOf<ClientSummary?>(null) }
+    var clientId by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
     var started by remember { mutableStateOf<String?>(null) }
 
+    val client = app.clientBook.clients?.firstOrNull { it.id == clientId }
     val target = PulseTarget.of(address)
     val words = details.trim()
     val tooLong = words.length > PulseScanDraft.LONGEST_DESCRIPTION
     val suggested = if (described) PulseScanDraft.nameFrom(words).ifEmpty { null } else target?.name
     val draft = when {
-        !described -> target?.let { PulseScanDraft.of(it, name, platform, client?.id) }
+        !described -> target?.let { PulseScanDraft.of(it, name, platform, clientId) }
         words.isEmpty() || tooLong -> null
-        else -> PulseScanDraft.describing(words, name, platform, client?.id)
+        else -> PulseScanDraft.describing(words, name, platform, clientId)
     }
     val canPickClient = app.can("clients") && app.clientBook.menu.isNotEmpty()
     LaunchedEffect(Unit) { if (app.can("clients") && app.clientBook.clients == null) app.clientBook.refresh() }
@@ -99,5 +99,5 @@ internal fun NewScanForm(desk: PulseDesk, onDone: (String?) -> Unit) {
             }
         }
     }
-    if (picking) ClientPickerSheet("Client", client?.slug, { picking = false }, first = "None", onFirst = { client = null }) { client = it }
+    if (picking) ClientPickerSheet("Client", client?.slug, { picking = false }, first = "None", onFirst = { clientId = null }) { clientId = it.id }
 }

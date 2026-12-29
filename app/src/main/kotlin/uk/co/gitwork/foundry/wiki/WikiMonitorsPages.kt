@@ -325,7 +325,9 @@ private fun MonitorPage(model: WikiModel, monitor: ClientWiki.Monitor) {
     if (editing) MonitorForm(model, monitor) { editing = false }
     if (deleting) ConfirmDialog("Delete \u201C${monitor.name}\u201D?", "Its history goes too. This can\u2019t be undone.", "Delete", onDismiss = { deleting = false }) {
         deleting = false
-        scope.launch { failure = model.deleteMonitor(monitor.id); if (failure == null) navigator.back() }
+        // Not this page's to wait for: leaving would stop it. If it's refused, the list puts it back and says why.
+        model.now { deleteMonitor(monitor.id) }
+        navigator.back()
     }
     failure?.let { MessageDialog("That didn\u2019t work", it) { failure = null } }
 }
@@ -401,8 +403,8 @@ private fun IncidentForm(model: WikiModel, incident: ClientWiki.Incident, onDism
 /** A new monitor, or changes to one. What else the web can set is left as it is. */
 @Composable
 private fun MonitorForm(model: WikiModel, editing: ClientWiki.Monitor?, onDismiss: () -> Unit) {
-    val before = remember { editing?.let(WikiMonitorDraft::of) ?: WikiMonitorDraft() }
-    var draft by remember { mutableStateOf(before) }
+    val before = rememberSaveable(saver = savedForm()) { editing?.let(WikiMonitorDraft::of) ?: WikiMonitorDraft() }
+    var draft by rememberSaveable(stateSaver = savedForm()) { mutableStateOf(before) }
     val type = draft.type
     val every = (listOf(1, 5, 10, 15, 30, 60) + draft.intervalMinutes).distinct().sorted()
     val ready = draft.ready

@@ -21,7 +21,7 @@ import uk.co.gitwork.foundry.ui.Files
 import uk.co.gitwork.foundry.ui.Loadable
 
 /** One document's page: what state it's in, who's opened it, and what's been said about it. */
-class DocumentPage(private val id: String, private val api: ApiClient, private val scope: CoroutineScope) {
+class DocumentPage(private val id: String, private val api: ApiClient, private val scope: CoroutineScope, private val library: DocumentLibrary) {
     var detail by mutableStateOf<Loadable<FoundryDocumentDetail>>(Loadable.Loading)
         private set
     var views by mutableStateOf<DocumentViews?>(null)
@@ -44,29 +44,36 @@ class DocumentPage(private val id: String, private val api: ApiClient, private v
     val shareLink: String? get() = detail.valueOrNull?.sharePath?.let { givenLink ?: it }
     val openComments: Int get() = threads.valueOrNull.orEmpty().count { !it.isResolved }
 
-    // Views and signatures are extras: without them the page still says everything else.
-    suspend fun load() = coroutineScope {
-        launch { loadDetail() }
+    /**
+     * Views and signatures are extras: without them the page still says everything else. [asked] is a
+     * pull to refresh, so a failure is said even with the page on show.
+     */
+    suspend fun load(asked: Boolean = false) = coroutineScope {
+        launch { loadDetail(asked) }
         launch { try { views = api.send(DocumentsApi.views(id)).analytics } catch (_: ApiError) { } }
         launch { try { signing = api.documentSigning(id) } catch (_: ApiError) { } }
-        launch { loadComments() }
+        launch { loadComments(asked) }
         Unit
     }
 
-    private suspend fun loadDetail() {
+    private suspend fun loadDetail(asked: Boolean) {
         if (detail !is Loadable.Ready) api.cached(DocumentsApi.document(id))?.let { detail = Loadable.Ready(it.proposal) }
+        val before = library.find(id)?.status
         try {
-            detail = Loadable.Ready(api.send(DocumentsApi.document(id)).proposal)
+            val fresh = api.send(DocumentsApi.document(id)).proposal
+            detail = Loadable.Ready(fresh)
+            // The list may be older than this, unless it was changed here meanwhile.
+            if (library.find(id)?.status == before) library.setStatus(id, fresh.status)
         } catch (error: ApiError) {
-            if (detail !is Loadable.Ready) detail = Loadable.Failed(error)
+            if (detail !is Loadable.Ready) detail = Loadable.Failed(error) else if (asked) message = error.message
         }
     }
 
-    suspend fun loadComments() {
+    suspend fun loadComments(asked: Boolean = false) {
         try {
             threads = Loadable.Ready(api.send(DocumentsApi.comments(id)).threads)
         } catch (error: ApiError) {
-            if (threads !is Loadable.Ready) threads = Loadable.Failed(error)
+            if (threads !is Loadable.Ready) threads = Loadable.Failed(error) else if (asked) message = error.message
         }
     }
 
@@ -112,11 +119,11 @@ class DocumentPage(private val id: String, private val api: ApiClient, private v
         }
     }
 
-    /** Returns null when it was added, or what went wrong. */
-    suspend fun comment(text: String, replyingTo: DocumentRemark?): String? = try {
-        val added = api.send(DocumentsApi.addComment(id, text, replyingTo?.id)).comment
+    /** A comment on the document, or under [parentId]. Returns null when it was added, or what went wrong. */
+    suspend fun comment(text: String, parentId: String?): String? = try {
+        val added = api.send(DocumentsApi.addComment(id, text, parentId)).comment
         val all = threads.valueOrNull.orEmpty()
-        threads = Loadable.Ready(if (replyingTo == null) all + added else all.map { if (it.id == replyingTo.id) it.copy(replies = it.replies + added) else it })
+        threads = Loadable.Ready(if (parentId == null) all + added else all.map { if (it.id == parentId) it.copy(replies = it.replies + added) else it })
         null
     } catch (error: ApiError) {
         error.message

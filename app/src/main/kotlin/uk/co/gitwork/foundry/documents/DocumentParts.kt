@@ -40,6 +40,7 @@ import uk.co.gitwork.foundry.ui.FormScreen
 import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.GroupNote
 import uk.co.gitwork.foundry.ui.GroupRow
+import uk.co.gitwork.foundry.ui.Loadable
 import uk.co.gitwork.foundry.ui.LoadableContent
 import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.Refreshable
@@ -100,15 +101,16 @@ internal fun DocumentCommentsScreen(id: String) {
     val library = documentLibrary()
     val page = library.page(id)
     val scope = rememberCoroutineScope()
-    var writing by rememberSaveable { mutableStateOf(false) }
-    var replyingTo by remember { mutableStateOf<DocumentRemark?>(null) }
+    // What the open form is for: a new comment, or the id of the one being replied to. One value, kept
+    // with the form's text: a reply that came back as a new comment would show on the shared page.
+    var writing by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(page) { page.loadComments(); if (library.find(id) == null) library.refresh() }
     SnackbarMessage(page.message) { page.message = null }
 
     DetailPage(
         "Comments", LocalNavigator.current::back,
         floatingActionButton = {
-            if (page.threads.valueOrNull != null) AddButton("Comment") { replyingTo = null; writing = true }
+            if (page.threads.valueOrNull != null) AddButton("Comment") { writing = NEW_COMMENT }
         },
     ) { padding ->
         LoadableContent(page.threads, { scope.launch { page.loadComments() } }, Modifier.padding(padding)) { threads ->
@@ -116,23 +118,24 @@ internal fun DocumentCommentsScreen(id: String) {
                 EmptyState("No comments", "What your team and your client say about this document shows here.", Modifier.padding(padding))
                 return@LoadableContent
             }
-            Refreshable(page::loadComments, Modifier.padding(top = padding.calculateTopPadding())) {
+            Refreshable({ page.loadComments(asked = true) }, Modifier.padding(top = padding.calculateTopPadding())) {
                 LazyColumn(
                     Modifier.fillMaxSize(), contentPadding = PaddingValues(PageMargin, 8.dp, PageMargin, padding.calculateBottomPadding() + 96.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(threads.size, key = { threads.sortedBy(DocumentRemark::isResolved)[it].id }) { index ->
                         val remark = threads.sortedBy(DocumentRemark::isResolved)[index]
-                        Thread(remark, Modifier.animateItem(), { replyingTo = remark; writing = true }) { page.setResolved(remark, !remark.isResolved) }
+                        Thread(remark, Modifier.animateItem(), { writing = remark.id }) { page.setResolved(remark, !remark.isResolved) }
                     }
                 }
             }
         }
     }
-    if (writing) {
+    writing?.let {
+        val target = CommentTarget.of(it, page.threads.valueOrNull)
         // The shared page lists every open comment, the team's included; replies stay inside.
-        val isPublic = replyingTo == null && library.find(id)?.documentType?.isBlocks == true
-        CommentForm(page, replyingTo, isPublic) { writing = false }
+        val isPublic = !target.isReply && library.find(id)?.documentType?.isBlocks == true
+        CommentForm(page, target, isPublic) { writing = null }
     }
 }
 
@@ -164,19 +167,34 @@ private fun Remark(remark: DocumentRemark) = Row(horizontalArrangement = Arrange
 }
 
 private const val LONGEST_COMMENT = 4000
+/** No comment has an empty id. */
+internal const val NEW_COMMENT = ""
+
+/** Where a comment goes: on the document, or under [parentId]. [parent] is null while that one can't be found. */
+internal data class CommentTarget(val parentId: String?, val parent: DocumentRemark?) {
+    val isReply get() = parentId != null
+    /** Never as a comment of its own when the one it answers is missing: a client could read that. */
+    val canAdd get() = !isReply || parent != null
+
+    companion object {
+        fun of(writing: String, threads: List<DocumentRemark>?): CommentTarget =
+            if (writing == NEW_COMMENT) CommentTarget(null, null) else CommentTarget(writing, threads?.firstOrNull { it.id == writing })
+    }
+}
 
 @Composable
-private fun CommentForm(page: DocumentPage, replyingTo: DocumentRemark?, isPublic: Boolean, onDismiss: () -> Unit) {
+private fun CommentForm(page: DocumentPage, target: CommentTarget, isPublic: Boolean, onDismiss: () -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     val trimmed = text.trim()
     FormScreen(
-        if (replyingTo == null) "New comment" else "Reply", "Add", onDismiss, edited = trimmed.isNotEmpty(),
-        canSave = trimmed.isNotEmpty() && trimmed.length <= LONGEST_COMMENT, onSave = { page.comment(trimmed, replyingTo) },
+        if (target.isReply) "Reply" else "New comment", "Add", onDismiss, edited = trimmed.isNotEmpty(),
+        canSave = target.canAdd && trimmed.isNotEmpty() && trimmed.length <= LONGEST_COMMENT, onSave = { page.comment(trimmed, target.parentId) },
     ) {
         TextFieldRow(
-            if (replyingTo == null) "Comment" else "Reply to ${replyingTo.authorName}", text, { text = it }, singleLine = false, minLines = 5,
+            if (!target.isReply) "Comment" else target.parent?.let { "Reply to ${it.authorName}" } ?: "Reply", text, { text = it }, singleLine = false, minLines = 5,
             isError = trimmed.length > LONGEST_COMMENT, supporting = "${trimmed.length} of $LONGEST_COMMENT".takeIf { trimmed.length > LONGEST_COMMENT },
         )
+        if (!target.canAdd && page.threads !is Loadable.Loading) GroupNote("The comment you\u2019re replying to can\u2019t be found, so this can\u2019t be added. Copy anything you want to keep.")
         if (isPublic) {
             val isShared = page.detail.valueOrNull?.isShared == true
             GroupNote(if (isShared) "This document is shared, so anyone with the link can read your comment." else "If this document is shared, anyone with the link can read your comment.")
