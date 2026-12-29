@@ -38,6 +38,8 @@ import uk.co.gitwork.foundry.dispatch.DispatchDesk
 import uk.co.gitwork.foundry.foundry
 import uk.co.gitwork.foundry.notes.Recordings
 import uk.co.gitwork.foundry.notifications.Bell
+import uk.co.gitwork.foundry.notifications.Notices
+import uk.co.gitwork.foundry.notifications.Push
 import uk.co.gitwork.foundry.shell.AppRequest
 
 /** Who is signed in, what they may do, and the client every screen talks to Foundry through. */
@@ -69,7 +71,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     val session = Session()
     val recordings: Recordings = app.recordings
     val clientBook = ClientBook(api) { canOpenClients }
-    val bell = Bell(api)
+    val bell = Bell(api) { read -> read.forEach { Notices.cancel(app, it) } }
     val dispatch = DispatchDesk(api, prefs, viewModelScope)
 
     /** Comments and replies begun and not sent, by what they're about, so leaving the page doesn't lose them. */
@@ -80,6 +82,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** The Work tab should open its new to-do, or Home its search, as soon as it's on screen. */
     var wantsNewToDo by mutableStateOf(false)
     var wantsSearch by mutableStateOf(false)
+    var wantsNewTask by mutableStateOf(false)
     /** Notes should start recording. */
     var wantsRecording by mutableStateOf(false)
 
@@ -200,6 +203,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         pending = null
         wantsNewToDo = false
         wantsSearch = false
+        wantsNewTask = false
         wantsRecording = false
         clientBook.clear()
         bell.clear()
@@ -211,6 +215,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     /** Nothing kept for this person outlives their session on this phone. */
     private suspend fun eraseTraces() {
+        // Put together while there's still a credential to say it with; sent when everything else has gone.
+        val goodbye = withContext(Dispatchers.IO) { Push.farewell(app) }
         withContext(Dispatchers.IO) {
             File(app.cacheDir, "shared").deleteRecursively()
             File(app.cacheDir, "captures").deleteRecursively()
@@ -225,6 +231,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         SignedInExtras.clear(app)
         app.getSystemService(NotificationManager::class.java).cancelAll()
         CookieManager.getInstance().removeAllCookies(null)
+        if (goodbye != null) viewModelScope.launch { goodbye() }
     }
 
     private companion object { const val USER_KEY = "session.user.v1" }

@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -38,6 +39,8 @@ import uk.co.gitwork.foundry.core.api.PortalSession
 import uk.co.gitwork.foundry.core.model.ClientWiki
 import uk.co.gitwork.foundry.core.model.WikiSectionId
 import uk.co.gitwork.foundry.session.LocalApp
+import uk.co.gitwork.foundry.session.SignedInExtras
+import uk.co.gitwork.foundry.shell.AppRequest
 import uk.co.gitwork.foundry.shell.Heading
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.LocalOpenMenu
@@ -74,6 +77,8 @@ import uk.co.gitwork.foundry.wiki.wikiModel
 fun PortalRoot() {
     // Kept while signing out fades it away, when there's no session left to ask.
     val session = LocalApp.current.portalSession ?: return
+    val context = LocalContext.current
+    LaunchedEffect(session.wiki?.token) { SignedInExtras.startClient(context.applicationContext) }
     WelcomeGate {
         AnimatedContent(session.wiki, label = "wiki", contentKey = { it?.token }) { wiki ->
             if (wiki == null) WikiChooser(session) else key(wiki.token) { PortalShell(session, wiki) }
@@ -99,6 +104,11 @@ fun PortalShell(session: PortalSession, wiki: PortalSession.Wiki) {
             if (WikiSectionId.BOARD in model.sections) model.loadPlan()
         }
         onPauseOrDispose { reading.cancel() }
+    }
+    LaunchedEffect(app.pending) {
+        val request = app.pending ?: return@LaunchedEffect
+        app.pending = null
+        if (request is AppRequest.PortalRequest) navigator.open(WikiPageRoute(wiki.slug, WikiSectionId.INTAKE, request.id), Tab.PORTAL_REQUESTS)
     }
     val tabs = if (model.wiki?.isOneSection == true) listOf(Tab.PORTAL_HOME) else Tab.client.filter { it.section == null || it.section in model.sections }
     ClientTheme(model.name, app.api.absoluteUrl(model.logoUrl), model.brandColour) {

@@ -11,8 +11,11 @@ sealed interface AppRequest {
     data class Page(val route: Route, val tab: Tab) : AppRequest
     data object AskDispatch : AppRequest
     data object NewToDo : AppRequest
+    data object NewTask : AppRequest
     data object Search : AppRequest
     data object Record : AppRequest
+    /** One of a client's own requests, in their own app. */
+    data class PortalRequest(val id: String) : AppRequest
 
     companion object {
         private const val PATH = "path"
@@ -22,6 +25,14 @@ sealed interface AppRequest {
         fun of(intent: Intent): AppRequest? = when (intent.action) {
             ACTION + "ASK_DISPATCH" -> AskDispatch
             ACTION + "NEW_TO_DO" -> NewToDo
+            ACTION + "NEW_TASK" -> NewTask
+            ACTION + "MY_WORK" -> Page(WorkRoute, Tab.WORK)
+            ACTION + "MESSAGES" -> Page(MessagesRoute, Tab.HOME)
+            ACTION + "NOTIFICATIONS" -> Page(NotificationsRoute, Tab.HOME)
+            ACTION + "MONITORS" -> Page(MonitorsRoute, Tab.HOME)
+            ACTION + "NEEDS_YOU" -> Page(NeedsYouRoute, Tab.HOME)
+            ACTION + "CALENDAR" -> Page(CalendarRoute, Tab.HOME)
+            ACTION + "PORTAL_REQUEST" -> intent.getStringExtra(NOTE)?.let(::PortalRequest)
             ACTION + "SEARCH" -> Search
             ACTION + "RECORD" -> Record
             ACTION + "RECORDER" -> Page(RecorderRoute, Tab.NOTES)
@@ -35,6 +46,14 @@ sealed interface AppRequest {
         fun askDispatch(context: Context) = intent(context, "ASK_DISPATCH")
         fun newToDo(context: Context) = intent(context, "NEW_TO_DO")
         fun search(context: Context) = intent(context, "SEARCH")
+        fun newTask(context: Context) = intent(context, "NEW_TASK")
+        fun myWork(context: Context) = intent(context, "MY_WORK")
+        fun messages(context: Context) = intent(context, "MESSAGES")
+        fun notifications(context: Context) = intent(context, "NOTIFICATIONS")
+        fun monitors(context: Context) = intent(context, "MONITORS")
+        fun needsYou(context: Context) = intent(context, "NEEDS_YOU")
+        fun calendar(context: Context) = intent(context, "CALENDAR")
+        fun portalRequest(context: Context, id: String) = intent(context, "PORTAL_REQUEST").putExtra(NOTE, id)
 
         /** Starts a recording, as the Record button does. */
         fun record(context: Context) = intent(context, "RECORD")

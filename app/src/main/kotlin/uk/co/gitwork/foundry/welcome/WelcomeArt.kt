@@ -101,6 +101,11 @@ private fun Notice(title: String, text: String) = Piece(Modifier.fillMaxWidth())
 // A client's own.
 
 @Composable
+internal fun ReplyArt() = Column(Modifier.width(280.dp), Arrangement.spacedBy(12.dp)) {
+    Notice("Priya replied to you", "That\u2019s fixed. Have another look?")
+}
+
+@Composable
 internal fun ProjectArt() = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Figure("2", "To check"); Figure("6", "In progress") }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Figure("1", "Needs you"); Figure("14", "Done") }

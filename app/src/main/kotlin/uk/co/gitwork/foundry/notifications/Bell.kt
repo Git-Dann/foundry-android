@@ -13,8 +13,11 @@ import uk.co.gitwork.foundry.core.model.NotificationsApi
 import uk.co.gitwork.foundry.core.model.UnreadCounts
 import uk.co.gitwork.foundry.ui.Loadable
 
-/** The bell. One for the app, so its number is the same on Home, in the menu and on the list. */
-class Bell(private val api: ApiClient) {
+/**
+ * The bell. One for the app, so its number is the same on Home, in the menu and on the list. [onRead]
+ * hears which rows were read here, to take them off the phone's own notifications too.
+ */
+class Bell(private val api: ApiClient, private val onRead: (List<String>) -> Unit = {}) {
     private val lists = mutableStateMapOf<NotificationTab, Loadable<List<FoundryNotification>>>()
     private var counts by mutableStateOf(UnreadCounts(0, emptyMap()))
 
@@ -55,6 +58,7 @@ class Bell(private val api: ApiClient) {
         counts = UnreadCounts(byTab[NotificationTab.FOR_YOU.key] ?: 0, byTab)
         return try {
             api.send(request)
+            onRead(items.filter { !it.read && matches(it) }.map { it.id })
             refreshCounts()
             null
         } catch (error: ApiError) {

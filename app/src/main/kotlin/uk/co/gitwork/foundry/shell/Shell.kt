@@ -109,7 +109,9 @@ fun Shell() {
         onPauseOrDispose { refreshing.cancel() }
     }
     val canUseDispatch = app.me?.canUseDispatch == true
-    LaunchedEffect(canUseDispatch, app.isInternal) { SignedInExtras.start(context.applicationContext, canUseDispatch, canRecord = app.isInternal) }
+    LaunchedEffect(canUseDispatch, app.isInternal, app.canOpenClients) {
+        SignedInExtras.start(context.applicationContext, canUseDispatch, canRecord = app.isInternal, canAddTasks = app.canOpenClients)
+    }
     /** The tabs this person's role gives them. */
     fun has(tab: Tab) = when (tab) {
         Tab.CLIENTS -> app.canOpenClients
@@ -124,7 +126,9 @@ fun Shell() {
         scope.launch { drawer.close() }
         when (request) {
             is AppRequest.Open -> if (has(Tab.CLIENTS) || request.link !is NotificationRoute.Client && request.link !is NotificationRoute.Wiki) navigator.open(request.link, context)
-            is AppRequest.Page -> if (has(request.tab)) navigator.open(request.route, request.tab)
+            is AppRequest.Page -> if (has(request.tab) && (request.route != MonitorsRoute || app.canSeeMonitors)) navigator.open(request.route, request.tab)
+            is AppRequest.PortalRequest -> Unit // A client's, and this is the team's app.
+            AppRequest.NewTask -> if (app.canOpenClients) { navigator.select(Tab.WORK); app.wantsNewTask = true }
             AppRequest.AskDispatch -> if (canUseDispatch) navigator.select(Tab.DISPATCH)
             AppRequest.NewToDo -> { navigator.select(Tab.WORK); app.wantsNewToDo = true }
             AppRequest.Record -> if (app.isInternal) { navigator.select(Tab.NOTES); app.wantsRecording = true }

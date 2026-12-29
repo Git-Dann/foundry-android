@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -133,6 +134,14 @@ dependencies {
     // Gemini Nano, on the phones that have it: Atlas's short answers.
     implementation(libs.google.genai.prompt)
     implementation(libs.kotlinx.coroutines.play.services)
+    // Push, set up at run time from what Foundry sends (notifications/Push.kt): no Google plugin, no analytics.
+    implementation(libs.google.firebase.messaging)
+    // Widgets.
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
+    // What Gemini and other assistants may do here (functions/). KSP writes the service from its annotations.
+    implementation(libs.androidx.appfunctions)
+    ksp(libs.androidx.appfunctions.compiler)
     // Playing a recording back, from the phone's own files or from Foundry.
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.datasource.okhttp)

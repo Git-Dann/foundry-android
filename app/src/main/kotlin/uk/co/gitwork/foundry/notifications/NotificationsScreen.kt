@@ -125,7 +125,7 @@ private fun NotificationList(tab: NotificationTab, padding: PaddingValues, onErr
                         // Not this page's to cancel: tapping one leaves the page before Foundry has heard.
                         val read: () -> Unit = { app.viewModelScope.launch { onError(app.bell.markRead(item, tab)) } }
                         ActionRow(position, Modifier.animateItem(), start = if (item.read) null else SwipeAction("Mark as read", Icons.Rounded.DoneAll, run = read)) { menu ->
-                            NotificationRow(item, position, menu) {
+                            NotificationRow(item, position, menu, onDone = read) {
                                 read()
                                 val route = item.route
                                 if (route != null && route.isNative) navigator.open(route, context) else if (item.actionUrl != null) openWeb(context, item.actionUrl)
@@ -140,10 +140,16 @@ private fun NotificationList(tab: NotificationTab, padding: PaddingValues, onErr
 
 /** Unread is bold with a dot, as Gmail marks a message. */
 @Composable
-private fun NotificationRow(item: FoundryNotification, position: RowPosition, onMenu: (() -> Unit)?, onOpen: () -> Unit) {
+private fun NotificationRow(item: FoundryNotification, position: RowPosition, onMenu: (() -> Unit)?, onDone: () -> Unit, onOpen: () -> Unit) {
+    val action = item.action?.takeIf { !item.read && it.buttons.isNotEmpty() }
     GroupRow(
         Modifier.semantics { stateDescription = if (item.read) "Read" else "Unread" }, position,
-        supporting = item.body?.takeIf { it.isNotBlank() }?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+        supporting = if (item.body.isNullOrBlank() && action == null) null else { {
+            Column {
+                item.body?.takeIf { it.isNotBlank() }?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                if (action != null) NoticeButtons(item, action, onDone)
+            }
+        } },
         overline = { Text(Dates.time(item.updatedAt) + if (item.count > 1) " \u00B7 ${item.count} times" else "") },
         trailing = if (item.read) null else { { Box { Badge(containerColor = MaterialTheme.colorScheme.primary) } } },
         onLongClick = onMenu, onLongClickLabel = "More actions", onClick = onOpen,

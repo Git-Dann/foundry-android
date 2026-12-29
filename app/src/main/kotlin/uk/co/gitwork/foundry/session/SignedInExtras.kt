@@ -10,28 +10,47 @@ import uk.co.gitwork.foundry.R
 import uk.co.gitwork.foundry.foundry
 import uk.co.gitwork.foundry.notes.NoteNotices
 import uk.co.gitwork.foundry.notifications.NewsCheck
+import uk.co.gitwork.foundry.notifications.NoticeActions
+import uk.co.gitwork.foundry.notifications.Notices
+import uk.co.gitwork.foundry.notifications.Push
 import uk.co.gitwork.foundry.shell.AppRequest
 
-/** What the phone does for someone outside the app while they're signed in: shortcuts, and the check for news. */
+/** What the phone does for someone outside the app while they're signed in: shortcuts, notifications, tiles and widgets. */
 object SignedInExtras {
-    private val ids = listOf("ask-dispatch", "new-to-do", "search", "record")
+    private val ids = listOf("record", "new-task", "ask-dispatch", "my-work", "new-to-do", "search")
 
-    fun start(context: Context, canUseDispatch: Boolean, canRecord: Boolean) {
+    fun start(context: Context, canUseDispatch: Boolean, canRecord: Boolean, canAddTasks: Boolean) {
+        Notices.start(context, isClient = false)
         NewsCheck.start(context)
+        Push.start(context)
         if (canRecord) { NoteNotices.start(context); context.foundry.recordings.start() }
         val shortcuts = listOfNotNull(
-            shortcut(context, ids[3], "Record", R.drawable.shortcut_record, AppRequest.record(context)).takeIf { canRecord },
-            shortcut(context, ids[0], "Ask Dispatch", R.drawable.shortcut_dispatch, AppRequest.askDispatch(context)).takeIf { canUseDispatch },
-            shortcut(context, ids[1], "New to-do", R.drawable.shortcut_new_to_do, AppRequest.newToDo(context)),
-            shortcut(context, ids[2], "Search", R.drawable.shortcut_search, AppRequest.search(context)),
+            shortcut(context, "record", "Record", R.drawable.shortcut_record, AppRequest.record(context)).takeIf { canRecord },
+            shortcut(context, "new-task", "New task", R.drawable.shortcut_new_to_do, AppRequest.newTask(context)).takeIf { canAddTasks },
+            shortcut(context, "ask-dispatch", "Ask Dispatch", R.drawable.shortcut_dispatch, AppRequest.askDispatch(context)).takeIf { canUseDispatch },
+            shortcut(context, "my-work", "My work", R.drawable.shortcut_my_work, AppRequest.myWork(context)),
         )
-        // One pinned to the home screen was switched off at the last sign-out.
-        ShortcutManagerCompat.enableShortcuts(context, shortcuts)
-        ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
+        // One pinned to the home screen was switched off at the last sign-out. These two aren't offered any more, and still work.
+        val older = listOf(
+            shortcut(context, "new-to-do", "New to-do", R.drawable.shortcut_new_to_do, AppRequest.newToDo(context)),
+            shortcut(context, "search", "Search", R.drawable.shortcut_search, AppRequest.search(context)),
+        )
+        ShortcutManagerCompat.enableShortcuts(context, shortcuts + older)
+        ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts.mapIndexed { rank, it -> ShortcutInfoCompat.Builder(it).setRank(rank).build() })
+    }
+
+    /** A client has notifications about their own work, and nothing else outside the app. */
+    fun startClient(context: Context) {
+        Notices.start(context, isClient = true)
+        Push.start(context)
     }
 
     fun clear(context: Context) {
         NewsCheck.stop(context)
+        NoticeActions.clear(context)
+        // Conversations too: they carry a colleague's name and photo.
+        ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED)
+            .map { it.id }.filter { it !in ids }.let { ShortcutManagerCompat.removeLongLivedShortcuts(context, it) }
         ShortcutManagerCompat.removeAllDynamicShortcuts(context)
         // A pinned one can't be removed for them, only switched off.
         ShortcutManagerCompat.disableShortcuts(context, ids, "Sign in to Foundry first")

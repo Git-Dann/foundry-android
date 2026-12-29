@@ -23,8 +23,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uk.co.gitwork.foundry.BuildConfig
 import uk.co.gitwork.foundry.core.api.PortalSession
+import uk.co.gitwork.foundry.notifications.Push
+import uk.co.gitwork.foundry.notifications.rememberNotificationAccess
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.openWeb
@@ -36,6 +39,7 @@ import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.GroupNote
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.RowPosition
+import uk.co.gitwork.foundry.ui.SwitchRow
 import uk.co.gitwork.foundry.ui.group
 import uk.co.gitwork.foundry.ui.pageBarColours
 import uk.co.gitwork.foundry.wiki.WikiModel
@@ -47,6 +51,8 @@ fun PortalAccount(model: WikiModel) {
     val context = LocalContext.current
     val session = app.portalSession ?: return
     var signingOut by remember { mutableStateOf(false) }
+    val notifications = rememberNotificationAccess()
+    val pushed by remember { Push.on(context) }.collectAsStateWithLifecycle()
     DetailPage("Account", LocalNavigator.current::back) { padding ->
         LazyColumn(contentPadding = padding) {
             item {
@@ -60,6 +66,9 @@ fun PortalAccount(model: WikiModel) {
                 val several = session.wikis.size > 1
                 if (several) ChoiceRow("Wiki", session.wiki, session.wikis, { it?.name.orEmpty() }, RowPosition(0, 2)) { app.choose(it) }
                 GroupRow("Open on the web", position = if (several) RowPosition(1, 2) else RowPosition.Only) { openWeb(context, model.webUrl()) }
+            }
+            if (pushed) item {
+                SwitchRow("Notifications", notifications.isOn, supporting = "When the team replies to you, or something\u2019s ready to look at.") { notifications.change() }
             }
             item { GroupRow("Sign out", Modifier.padding(top = 24.dp)) { signingOut = true } }
             item { GroupNote("Foundry ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.padding(bottom = 24.dp)) }

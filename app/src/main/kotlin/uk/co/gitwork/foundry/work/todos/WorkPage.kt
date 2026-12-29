@@ -153,6 +153,11 @@ fun WorkPage() {
         app.wantsNewToDo = false
         if (app.isInternal) adding = true
     }
+    LaunchedEffect(app.wantsNewTask) {
+        if (!app.wantsNewTask) return@LaunchedEffect
+        app.wantsNewTask = false
+        newTask = true
+    }
 
     TabPage(floatingActionButton = {
         val canAdd = if (isPersonal) app.isInternal else app.clientBook.menu.isNotEmpty()

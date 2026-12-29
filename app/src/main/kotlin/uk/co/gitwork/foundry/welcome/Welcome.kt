@@ -35,14 +35,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -52,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
 import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.R
+import uk.co.gitwork.foundry.notifications.Push
 import uk.co.gitwork.foundry.notifications.rememberNotificationAccess
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.session.Prefs
@@ -97,17 +101,23 @@ fun Welcome(firstName: String?, startPage: Int = 0, onDone: () -> Unit) {
     ), startPage, asksAtEnd = Build.VERSION.SDK_INT >= 33 && !access.isOn, onAsk = access::change, onDone = onDone)
 }
 
-/** The same for a client: their own wiki, and what they can do in it. Foundry sends clients nothing on Android yet, so it isn't promised. */
+/** The same for a client: their own wiki, and what they can do in it. Notifications come last, and only where they'd really arrive. */
 @Composable
-fun ClientWelcome(client: String?, startPage: Int = 0, onDone: () -> Unit) = Pages(listOf(
-    Page("Welcome to Foundry", if (client == null) "You and your team, in one place." else "$client and your team, in one place.", MaterialShapes.Cookie12Sided) {
-        Image(painterResource(R.drawable.foundry_mark), null, Modifier.size(168.dp))
-    },
-    Page("Your project, at a glance", "What\u2019s moving, what\u2019s ready to look at and what the team needs from you, the moment you open the app.", MaterialShapes.Sunny) { ProjectArt() },
-    Page("The plan, in your hands", "Every release and what\u2019s going into it. Add a card, move it, and change a date.", MaterialShapes.Clover4Leaf) { BoardArt() },
-    Page("Ask for anything", "Send a bug or an idea with a screenshot, and follow the conversation to the fix.", MaterialShapes.Flower) { RequestArt() },
-    Page("Say yes, or not yet", "Check the work when it\u2019s ready. Approve it, or say what needs changing.", MaterialShapes.Cookie9Sided) { ApproveArt() },
-), startPage, asksAtEnd = false, onAsk = {}, onDone = onDone)
+fun ClientWelcome(client: String?, startPage: Int = 0, onDone: () -> Unit) {
+    val access = rememberNotificationAccess(onAnswer = onDone)
+    val context = LocalContext.current
+    val pushed by remember { Push.on(context) }.collectAsState()
+    Pages(listOfNotNull(
+        Page("Welcome to Foundry", if (client == null) "You and your team, in one place." else "$client and your team, in one place.", MaterialShapes.Cookie12Sided) {
+            Image(painterResource(R.drawable.foundry_mark), null, Modifier.size(168.dp))
+        },
+        Page("Your project, at a glance", "What\u2019s moving, what\u2019s ready to look at and what the team needs from you, the moment you open the app.", MaterialShapes.Sunny) { ProjectArt() },
+        Page("The plan, in your hands", "Every release and what\u2019s going into it. Add a card, move it, and change a date.", MaterialShapes.Clover4Leaf) { BoardArt() },
+        Page("Ask for anything", "Send a bug or an idea with a screenshot, and follow the conversation to the fix.", MaterialShapes.Flower) { RequestArt() },
+        Page("Say yes, or not yet", "Check the work when it\u2019s ready. Approve it, or say what needs changing.", MaterialShapes.Cookie9Sided) { ApproveArt() },
+        Page("Hear back", "We\u2019ll tell you when the team replies to you.", MaterialShapes.SoftBurst) { ReplyArt() }.takeIf { pushed },
+    ), startPage, asksAtEnd = pushed && Build.VERSION.SDK_INT >= 33 && !access.isOn, onAsk = access::change, onDone = onDone)
+}
 
 @Composable
 private fun Pages(pages: List<Page>, startPage: Int, asksAtEnd: Boolean, onAsk: () -> Unit, onDone: () -> Unit) {
