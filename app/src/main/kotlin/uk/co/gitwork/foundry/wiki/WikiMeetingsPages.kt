@@ -58,7 +58,7 @@ fun MeetingsPage(model: WikiModel, wiki: ClientWiki) {
     DetailPage("Meetings", navigator::back, floatingActionButton = { if (model.rights.manages) AddButton("Share meetings", Icons.Rounded.Share) { choosing = true } }) { padding ->
         WikiList(
             padding, { model.load() }, model.rights.manages,
-            empty = if (meetings.isEmpty()) "No shared meetings" to "Meetings shared with the client appear here." else null,
+            empty = if (meetings.isEmpty()) "No shared meetings" to if (model.isClient) "Meetings the team shares with you appear here." else "Meetings shared with the client appear here." else null,
         ) {
             meetings.groupBy { it.startedAt?.let { at -> monthName(YearMonth.from(localDate(at)).toString()) } ?: "Undated" }.forEach { (month, held) ->
                 header(month)

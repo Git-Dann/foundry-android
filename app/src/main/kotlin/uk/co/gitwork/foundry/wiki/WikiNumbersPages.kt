@@ -190,10 +190,10 @@ fun InvoicesPage(model: WikiModel) {
     DetailPage("Invoices", LocalNavigator.current::back) { padding ->
         WikiList(
             padding, { model.load() },
-            empty = if (found.invoices.isEmpty()) "No invoices" to (found.message?.ifBlank { null } ?: "Invoices saved to the client\u2019s invoices folder appear here.") else null,
+            empty = if (found.invoices.isEmpty()) "No invoices" to (found.message?.ifBlank { null } ?: if (model.isClient) "Your invoices appear here." else "Invoices saved to the client\u2019s invoices folder appear here.") else null,
         ) {
             cards(found.invoices, "invoices") { invoice, cell ->
-                val path = WikiFiles.invoice(model.slug, invoice.id)
+                val path = WikiFiles.invoice(model.door, invoice.id)
                 val number = invoice.number?.ifBlank { null }
                 // A file named after its number needn't say it twice.
                 val file = if (number == null) invoice.path else invoice.name.takeUnless { number in it }

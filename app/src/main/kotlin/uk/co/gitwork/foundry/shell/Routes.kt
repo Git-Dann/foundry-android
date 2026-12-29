@@ -58,6 +58,18 @@ interface Route : NavKey
 /** One section of a wiki; or, with [item], one thing in it, and with [part] something inside that. */
 @Serializable data class WikiPageRoute(val slug: String, val section: WikiSectionId, val item: String? = null, val part: String? = null) : Route
 
+// A client's own app: their wiki's tabs, and what opens from them
+@Serializable data object PortalHomeRoute : Route
+@Serializable data object PortalPlanRoute : Route
+@Serializable data object PortalRequestsRoute : Route
+@Serializable data object PortalChangelogRoute : Route
+@Serializable data object PortalAccountRoute : Route
+/** Their board, a column at a time. */
+@Serializable data object PortalBoardRoute : Route
+/** One of their cards, by its id. */
+@Serializable data class PortalCardRoute(val id: String) : Route
+/** A section only the web draws, inside the app. */
+@Serializable data class PortalWebRoute(val section: WikiSectionId) : Route
 // Backstage: its own page, or one of the pages inside it.
 @Serializable data class BackstageRoute(val area: BackstageArea? = null) : Route
 @Serializable enum class BackstageArea { LEAVE, TEAM_LEAVE, EXPENSES, TEAM_EXPENSES, CALENDAR, COMING_UP, ALLOWANCES }

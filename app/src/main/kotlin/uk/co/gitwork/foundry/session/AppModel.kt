@@ -22,6 +22,8 @@ import kotlinx.coroutines.withContext
 import uk.co.gitwork.foundry.core.api.ApiClient
 import uk.co.gitwork.foundry.core.api.ApiError
 import uk.co.gitwork.foundry.core.api.FoundryJson
+import uk.co.gitwork.foundry.core.api.PortalSession
+import uk.co.gitwork.foundry.core.api.PortalSignIn
 import uk.co.gitwork.foundry.core.brand.BrandColours
 import uk.co.gitwork.foundry.core.credential.CredentialStore
 import uk.co.gitwork.foundry.core.model.Me
@@ -42,10 +44,13 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         data object Opening : Phase
         data object SignedOut : Phase
         data class SignedIn(val user: SignedInUser) : Phase
+        /** A client, in the wikis their email opens. They have no Foundry account, so [me] stays null. */
+        data class Client(val session: PortalSession) : Phase
     }
 
     private val app = application.foundry
     val api: ApiClient = app.api
+    val portalApi: ApiClient = app.portalApi
     val prefs: Prefs = app.prefs
 
     var phase by mutableStateOf<Phase>(Phase.Opening)
@@ -71,6 +76,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var wantsRecording by mutableStateOf(false)
 
     val user: SignedInUser? get() = (phase as? Phase.SignedIn)?.user
+    val portalSession: PortalSession? get() = (phase as? Phase.Client)?.session
     val name: String get() = me?.displayName ?: user?.displayName.orEmpty()
     val brandSeed: Int get() = BrandColours.parse(me?.workspace?.accentHex) ?: BrandColours.GITWORK_BLUE
 
@@ -85,12 +91,14 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         // Their sign-in ran out while the app was closed, so nothing was here to clear up after them.
         if (user == null && kept != null) eraseTraces()
         me = if (user == null) null else api.cachedMe() ?: Me.provisional(user)
-        phase = if (user == null) Phase.SignedOut else Phase.SignedIn(user)
+        val client = if (user == null) withContext(Dispatchers.IO) { app.portal.current() } else null
+        phase = if (user != null) Phase.SignedIn(user) else if (client != null) Phase.Client(client) else Phase.SignedOut
     }
 
     init {
         // A credential refused deep inside any request returns the whole app to sign-in at once.
         viewModelScope.launch { api.credentials.invalidated.collect { endSession(byPerson = false) } }
+        viewModelScope.launch { app.portal.invalidated.collect { if (portalSession != null) endSession(byPerson = false) } }
     }
 
     fun can(permission: String) = me?.can(permission) == true
@@ -105,7 +113,34 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     val canUseAtlas: Boolean get() = me?.canUseAtlas == true
 
-    suspend fun signIn(email: String, password: String) = complete(api.send(SignIn.password(email.trim(), password)))
+    /**
+     * One box for everyone: the team's own sign-in first, then a client's. Someone who is neither
+     * hears what the first said.
+     */
+    suspend fun signIn(email: String, password: String) {
+        val address = email.trim()
+        val refusal = try {
+            return complete(api.send(SignIn.password(address, password)))
+        } catch (error: ApiError.Rejected) { error }
+        val portal = try { app.portalApi.portalSignIn(address, password) } catch (_: ApiError.Rejected) { throw refusal }
+        when (portal) {
+            is PortalSignIn.Client -> complete(portal.session)
+            PortalSignIn.Staff -> throw refusal
+        }
+    }
+
+    private suspend fun complete(client: PortalSession) {
+        opening.join()
+        withContext(Dispatchers.IO) { app.portal.store(client) }
+        phase = Phase.Client(client)
+    }
+
+    /** Opens one of the client's wikis; null goes back to the list of them. */
+    fun choose(wiki: PortalSession.Wiki?) {
+        val session = portalSession?.copy(chosen = wiki?.token) ?: return
+        phase = Phase.Client(session)
+        viewModelScope.launch(Dispatchers.IO) { app.portal.store(session) }
+    }
 
     /** The browser's sign-in hands back the same 30-day token the iPhone and Mac apps use. */
     suspend fun signIn(token: String) {
@@ -170,6 +205,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             File(app.cacheDir, "shared").deleteRecursively()
             File(app.cacheDir, "captures").deleteRecursively()
             api.credentials.clear()
+            app.portal.clear()
+            app.portalApi.cache.clear()
             app.secrets.remove(USER_KEY)
             api.cache.clear()
             prefs.forgetPerson()
@@ -191,7 +228,7 @@ class Session : ViewModelStoreOwner {
 @Composable
 inline fun <reified T : ViewModel> sessionModel(crossinline make: (AppModel) -> T): T {
     val app = LocalApp.current
-    return viewModel(app.session, key = "${app.user?.id}:${T::class.java.name}") { make(app) }
+    return viewModel(app.session, key = "${app.portalSession?.fingerprint ?: app.user?.id}:${T::class.java.name}") { make(app) }
 }
 
 val LocalApp = staticCompositionLocalOf<AppModel> { error("No AppModel") }

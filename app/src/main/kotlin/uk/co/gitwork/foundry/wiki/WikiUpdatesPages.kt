@@ -89,7 +89,7 @@ fun UpdatesPage(model: WikiModel) {
                 padding, { model.loadUpdates() }, model.rights.manages,
                 empty = if (nothing) "No updates yet" to "Weekly updates and what happened each week appear here." else null,
             ) {
-                standing(updates.state, model.name)
+                standing(updates.state, if (model.isClient) "you" else model.name)
                 rows.forEach { row ->
                     when (row) {
                         is UpdatesRow.Quiet -> {

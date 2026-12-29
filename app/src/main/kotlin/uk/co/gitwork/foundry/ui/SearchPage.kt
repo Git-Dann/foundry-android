@@ -30,7 +30,7 @@ fun SearchPage(
     query: String,
     onQueryChange: (String) -> Unit,
     onBack: () -> Unit,
-    navigationIcon: @Composable () -> Unit = { BackButton(onBack) },
+    navigationIcon: @Composable () -> Unit = { LocalPageMenu.current?.invoke() ?: BackButton(onBack) },
     actions: (@Composable RowScope.() -> Unit)? = null,
     floatingActionButton: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,

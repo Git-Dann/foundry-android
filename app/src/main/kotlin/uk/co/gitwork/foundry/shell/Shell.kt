@@ -1,5 +1,15 @@
 package uk.co.gitwork.foundry.shell
 
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material3.Badge
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.navigation3.runtime.EntryProviderScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -120,23 +130,35 @@ fun Shell() {
             drawerState = drawer,
             // Swiped open only from a tab's own page: deeper in, the edge belongs to Back.
             gesturesEnabled = navigator.isAtRoot || drawer.isOpen,
-        ) { Tabs(navigator) { Pages(navigator) } }
+        ) {
+            val tabs = Tab.team.filter { (it != Tab.DISPATCH || app.me?.canUseDispatch == true) && (it != Tab.NOTES || app.isInternal) }
+            Tabs(navigator, tabs) { Pages(navigator, Tab.team) {
+                homeEntries()
+                atlasEntries()
+                workEntries()
+                clientEntries()
+                wikiEntries()
+                noteEntries()
+                dispatchEntries()
+                documentEntries()
+                pulseEntries()
+                backstageEntries()
+            } }
+        }
     }
 }
 
 @Composable
-private fun Tabs(navigator: Navigator, content: @Composable () -> Unit) {
-    val app = LocalApp.current
+internal fun Tabs(navigator: Navigator, tabs: List<Tab>, badge: (Tab) -> Int = { 0 }, content: @Composable () -> Unit) {
     val type = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
     val isBar = type == NavigationSuiteType.ShortNavigationBarCompact || type == NavigationSuiteType.ShortNavigationBarMedium
     val state = rememberNavigationSuiteScaffoldState()
-    val shows = navigator.isAtRoot || !isBar
+    val shows = tabs.size > 1 && (navigator.isAtRoot || !isBar)
     LaunchedEffect(shows) { if (shows) state.show() else state.hide() }
     NavigationSuiteScaffold(
         navigationItems = {
-            Tab.entries.forEach { tab ->
-                if (tab == Tab.DISPATCH && app.me?.canUseDispatch != true) return@forEach
-                if (tab == Tab.NOTES && !app.isInternal) return@forEach
+            tabs.forEach { tab ->
+                val count = badge(tab)
                 val selected = navigator.tab == tab
                 NavigationSuiteItem(
                     selected, onClick = { navigator.select(tab) },
@@ -149,6 +171,7 @@ private fun Tabs(navigator: Navigator, content: @Composable () -> Unit) {
                         )
                     },
                     navigationSuiteType = type,
+                    badge = if (count == 0) null else { { Badge(Modifier.semantics { contentDescription = "$count waiting on you" }) { Text("$count") } } },
                 )
             }
         },
@@ -164,6 +187,10 @@ private val Tab.icon: ImageVector get() = when (this) {
     Tab.CLIENTS -> Icons.Outlined.People
     Tab.NOTES -> Icons.Outlined.Mic
     Tab.DISPATCH -> Icons.Outlined.Forum
+    Tab.PORTAL_HOME -> Icons.Outlined.Home
+    Tab.PORTAL_PLAN -> Icons.Outlined.Map
+    Tab.PORTAL_REQUESTS -> Icons.Outlined.Inbox
+    Tab.PORTAL_CHANGELOG -> Icons.Outlined.NewReleases
 }
 
 private val Tab.selectedIcon: ImageVector get() = when (this) {
@@ -172,6 +199,10 @@ private val Tab.selectedIcon: ImageVector get() = when (this) {
     Tab.CLIENTS -> Icons.Rounded.People
     Tab.NOTES -> Icons.Rounded.Mic
     Tab.DISPATCH -> Icons.Rounded.Forum
+    Tab.PORTAL_HOME -> Icons.Rounded.Home
+    Tab.PORTAL_PLAN -> Icons.Rounded.Map
+    Tab.PORTAL_REQUESTS -> Icons.Rounded.Inbox
+    Tab.PORTAL_CHANGELOG -> Icons.Rounded.NewReleases
 }
 
 /** Two panes where they fit. Material gives a new pane the focus, which in a list opens its search: right for a keyboard, wrong for a finger. */
@@ -185,31 +216,18 @@ private fun paneDirective(): PaneScaffoldDirective = with(calculatePaneScaffoldD
 }
 
 @Composable
-private fun Pages(navigator: Navigator) {
-    val provider = remember {
-        entryProvider<NavKey> {
-            homeEntries()
-            atlasEntries()
-            workEntries()
-            clientEntries()
-            wikiEntries()
-            noteEntries()
-            dispatchEntries()
-            documentEntries()
-            pulseEntries()
-            backstageEntries()
-        }
-    }
+internal fun Pages(navigator: Navigator, tabs: List<Tab>, pages: EntryProviderScope<NavKey>.() -> Unit) {
+    val provider = remember { entryProvider<NavKey>(builder = pages) }
     // Every tab's pages stay remembered, so coming back finds the list where you left it.
-    val entries = Tab.entries.associateWith { tab ->
+    val entries = tabs.associateWith { tab ->
         rememberDecoratedNavEntries(
             navigator.stack(tab),
             listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
             provider,
         )
     }
-    val shown = if (navigator.tab == Tab.HOME) entries.getValue(Tab.HOME)
-    else entries.getValue(Tab.HOME).take(1) + entries.getValue(navigator.tab)
+    val shown = if (navigator.tab == navigator.home) entries.getValue(navigator.home)
+    else entries.getValue(navigator.home).take(1) + entries.getValue(navigator.tab)
 
     val slide = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()

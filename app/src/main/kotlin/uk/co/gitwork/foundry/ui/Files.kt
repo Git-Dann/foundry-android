@@ -97,7 +97,7 @@ class FileOpener(private val context: Context, private val api: ApiClient, priva
 @Composable
 fun rememberFileOpener(): FileOpener {
     val context = LocalContext.current
-    val api = LocalApp.current.api
+    val api = LocalApp.current.run { if (portalSession != null) portalApi else api }
     val scope = rememberCoroutineScope()
     val opener = remember(context, api, scope) { FileOpener(context, api, scope) }
     opener.problem?.let { MessageDialog("Couldn\u2019t open the file", it) { opener.problem = null } }

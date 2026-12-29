@@ -1,5 +1,9 @@
 package uk.co.gitwork.foundry.wiki
 
+import androidx.compose.material.icons.rounded.Event
+import uk.co.gitwork.foundry.core.model.WikiKeyDateDraft
+import uk.co.gitwork.foundry.shell.PortalBoardRoute
+import uk.co.gitwork.foundry.shell.PortalCardRoute
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -69,9 +73,12 @@ fun PlanPage(model: WikiModel) {
     var adding by rememberSaveable { mutableStateOf(false) }
     // A release's id, "" for a new one.
     var release by rememberSaveable { mutableStateOf<String?>(null) }
+    // The same for a key date.
+    var date by rememberSaveable { mutableStateOf<String?>(null) }
     var showsDone by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var showsFinished by rememberSaveable { mutableStateOf(false) }
-    val writes = model.rights.writes
+    val writes = model.rights.plans
+    val dated = model.isClient
     val plan = model.plan.valueOrNull
     // Back from a card, what changed there shows here.
     LifecycleResumeEffect(model) {
@@ -80,11 +87,12 @@ fun PlanPage(model: WikiModel) {
     }
     DetailPage(
         "Plan", navigator::back,
-        actions = { IconButton({ navigator.open(BoardRoute(model.slug, model.name)) }) { Icon(Icons.Rounded.ViewKanban, "Board") } },
+        actions = { IconButton({ navigator.open(if (model.isClient) PortalBoardRoute else BoardRoute(model.slug, model.name)) }) { Icon(Icons.Rounded.ViewKanban, "Board") } },
         floatingActionButton = {
             if (writes && plan != null) AddMenu(listOfNotNull(
                 AddChoice("New card", Icons.Rounded.Add) { adding = true }.takeIf { plan.lanes.any { it.canAdd } },
                 AddChoice("New release", Icons.Rounded.RocketLaunch) { release = "" },
+                AddChoice("New key date", Icons.Rounded.Event) { date = "" }.takeIf { dated },
             ))
         },
     ) { padding ->
@@ -94,8 +102,11 @@ fun PlanPage(model: WikiModel) {
             val dates = plan.keyDates.filter { localDate(it.date) >= today }.sortedBy { it.date }
             WikiList(padding, { model.loadPlan() }, writes, if (plan.stages.isEmpty() && dates.isEmpty()) "Nothing planned yet" to "Releases and their cards appear here." else null) {
                 if (dates.isNotEmpty()) header("Key dates")
-                group(dates, { "date:${it.id}" }) { date, position ->
-                    GroupRow(date.title, Modifier.animateItem(), position, supporting = listOfNotNull(day(date.date), date.note?.ifBlank { null }).joinToString(" \u00B7 "), leading = { DayMark(localDate(date.date)) })
+                group(dates, { "date:${it.id}" }) { on, position ->
+                    GroupRow(
+                        on.title, Modifier.animateItem(), position, supporting = listOfNotNull(day(on.date), on.note?.ifBlank { null }).joinToString(" \u00B7 "),
+                        leading = { DayMark(localDate(on.date)) }, onClick = if (dated) ({ date = on.id }) else null,
+                    )
                 }
                 ahead.forEach { stage ->
                     val (done, open) = stage.cards.partition { it.status == TaskStatus.DONE }
@@ -103,12 +114,12 @@ fun PlanPage(model: WikiModel) {
                     val before = if (stage.release != null) 1 else 0
                     val count = before + open.size + (if (done.isEmpty()) 0 else 1) + (if (folded) 0 else done.size)
                     header(stage.title, "stage:${stage.id}")
-                    stage.release?.let { item("progress:${stage.id}") { Progress(it, stage, RowPosition(0, count), Modifier.animateItem(), if (writes) ({ release = it.id }) else null) } }
-                    group(open, { it.id }) { card, position -> CardRow(model.slug, card, RowPosition(before + position.index, count), Modifier.animateItem()) }
+                    stage.release?.let { item("progress:${stage.id}") { Progress(it, stage, model.isClient, RowPosition(0, count), Modifier.animateItem(), if (writes) ({ release = it.id }) else null) } }
+                    group(open, { it.id }) { card, position -> CardRow(model, card, RowPosition(before + position.index, count), Modifier.animateItem()) }
                     if (done.isNotEmpty()) item("done:${stage.id}") {
                         FoldRow("${done.size} done", !folded, RowPosition(before + open.size, count), Modifier.animateItem()) { showsDone = if (folded) showsDone + stage.id else showsDone - stage.id }
                     }
-                    if (!folded) group(done, { it.id }) { card, position -> CardRow(model.slug, card, RowPosition(before + open.size + 1 + position.index, count), Modifier.animateItem()) }
+                    if (!folded) group(done, { it.id }) { card, position -> CardRow(model, card, RowPosition(before + open.size + 1 + position.index, count), Modifier.animateItem()) }
                 }
                 if (finished.isNotEmpty()) {
                     val count = if (showsFinished) finished.size + 1 else 1
@@ -124,6 +135,8 @@ fun PlanPage(model: WikiModel) {
         }
     }
     if (adding && plan != null) CardForm(model, plan) { adding = false }
+    MadeRequest(model)
+    date?.let { id -> KeyDateForm(model, plan?.keyDates?.firstOrNull { it.id == id }) { date = null } }
     release?.let { id -> ReleaseForm(model, plan?.releases?.firstOrNull { it.id == id }) { release = null } }
 }
 
@@ -136,21 +149,21 @@ fun StagePage(model: WikiModel, id: String) {
     if (stage == null && model.plan.valueOrNull != null) return GonePage("Plan")
     DetailPage(stage?.title ?: "Plan", LocalNavigator.current::back) { padding ->
         LoadableContent(model.plan, { scope.launch { model.loadPlan() } }, Modifier.padding(padding)) {
-            WikiList(padding, { model.loadPlan() }) { group(stage?.cards.orEmpty(), { it.id }) { card, position -> CardRow(model.slug, card, position, Modifier) } }
+            WikiList(padding, { model.loadPlan() }) { group(stage?.cards.orEmpty(), { it.id }) { card, position -> CardRow(model, card, position, Modifier) } }
         }
     }
 }
 
 /** How far a release has got, and when it's due. */
 @Composable
-private fun Progress(release: WikiPlan.Release, stage: WikiPlan.Stage, position: RowPosition, modifier: Modifier, onEdit: (() -> Unit)?) {
+private fun Progress(release: WikiPlan.Release, stage: WikiPlan.Stage, isClient: Boolean, position: RowPosition, modifier: Modifier, onEdit: (() -> Unit)?) {
     val late = release.endDate?.let { localDate(it) < LocalDate.now() } == true
     GroupRow(
         modifier, position,
         leading = if (stage.total > 0) { { Ring(stage.done.toFloat() / stage.total) } } else null,
         supporting = {
             val due = release.endDate?.let { "Due ${day(it)}" }
-            val hidden = "Hidden from the client".takeIf { release.hidden == true }
+            val hidden = (if (isClient) "Off the Timeline" else "Hidden from the client").takeIf { release.hidden == true }
             if (due != null || hidden != null) StatusLine(due, if (late) FoundryTheme.severity.danger else Color.Unspecified, hidden)
         },
         onClick = onEdit,
@@ -158,26 +171,32 @@ private fun Progress(release: WikiPlan.Release, stage: WikiPlan.Stage, position:
 }
 
 @Composable
-private fun CardRow(slug: String, card: WikiPlan.Card, position: RowPosition, modifier: Modifier) {
+private fun CardRow(model: WikiModel, card: WikiPlan.Card, position: RowPosition, modifier: Modifier) {
     val navigator = LocalNavigator.current
     val people = card.people.orEmpty()
     GroupRow(
         modifier, position,
         supporting = {
-            StatusLine(
+            if (model.isClient && card.waitsOnClient) StatusLine("Ready for you to check", MaterialTheme.colorScheme.primary)
+            else StatusLine(
                 card.status.label, if (card.status.isActive) MaterialTheme.colorScheme.primary else Color.Unspecified,
                 people.firstOrNull()?.let { if (people.size > 1) "$it +${people.size - 1}" else it },
             )
         },
-        onClick = { navigator.open(TaskRoute(card.id, slug, card.title)) },
+        onClick = when {
+            !model.isClient -> ({ navigator.open(TaskRoute(card.id, model.slug, card.title)) })
+            // One of the team's own tasks is only a title here.
+            card.isClients -> ({ navigator.open(PortalCardRoute(card.id)) })
+            else -> null
+        },
     ) { Text(card.title, maxLines = 3, overflow = TextOverflow.Ellipsis) }
 }
 
 /** A new card on the client's plan. It starts in an early column; the board moves it on. */
 @Composable
-private fun CardForm(model: WikiModel, plan: WikiPlan, onDismiss: () -> Unit) {
+internal fun CardForm(model: WikiModel, plan: WikiPlan, lane: String? = null, onDismiss: () -> Unit) {
     val lanes = plan.lanes.filter { it.canAdd }
-    val first = rememberSaveable(saver = savedForm()) { WikiCardDraft(laneKey = (lanes.firstOrNull { it.stage == TaskStatus.TODO } ?: lanes.firstOrNull())?.key ?: "TODO") }
+    val first = rememberSaveable(saver = savedForm()) { WikiCardDraft(laneKey = lane?.takeIf { key -> lanes.any { it.key == key } } ?: (lanes.firstOrNull { it.stage == TaskStatus.TODO } ?: lanes.firstOrNull())?.key ?: "TODO") }
     var draft by rememberSaveable(stateSaver = savedForm()) { mutableStateOf(first) }
     FormScreen(
         "New card", "Add", onDismiss, edited = draft != first, canSave = draft.title.isNotBlank(),
@@ -190,7 +209,45 @@ private fun CardForm(model: WikiModel, plan: WikiPlan, onDismiss: () -> Unit) {
         ChoiceRow("Release", draft.releaseId, listOf(null) + plan.releases.map { it.id }, { id -> plan.releases.firstOrNull { it.id == id }?.label ?: "None" }, RowPosition(1, 4)) { draft = draft.copy(releaseId = it) }
         ChoiceRow("Column", draft.laneKey, lanes.map { it.key }, { key -> lanes.firstOrNull { it.key == key }?.label ?: key }, RowPosition(2, 4)) { draft = draft.copy(laneKey = it) }
         ChoiceRow("Priority", draft.priority, listOf("LOW", "MEDIUM", "HIGH"), capital, RowPosition(3, 4)) { draft = draft.copy(priority = it) }
-        GroupNote("${model.name} sees this in their wiki\u2019s Plan.")
+        GroupNote(when {
+            !model.isClient -> "${model.name} sees this in their wiki\u2019s Plan."
+            draft.itemType == "feature" -> "The team is told as soon as you add it."
+            else -> "Bugs and feedback go to Requests, where the team picks them up."
+        })
+    }
+}
+
+/** Said once a bug or feedback added to the Plan has gone to Requests instead. */
+@Composable
+internal fun MadeRequest(model: WikiModel) {
+    model.madeRequest?.let { title ->
+        MessageDialog("Added to Requests", "\u201C$title\u201D is in Requests, where the team picks up bugs and feedback.") { model.madeRequest = null }
+    }
+}
+
+/** A day on the Plan that isn't a release. */
+@Composable
+private fun KeyDateForm(model: WikiModel, editing: WikiPlan.KeyDate?, onDismiss: () -> Unit) {
+    val was = remember { editing?.date?.let(::localDate) ?: LocalDate.now() }
+    var title by rememberSaveable { mutableStateOf(editing?.title.orEmpty()) }
+    var note by rememberSaveable { mutableStateOf(editing?.note.orEmpty()) }
+    var on by rememberSaveable { mutableStateOf(was) }
+    var deleting by remember { mutableStateOf(false) }
+    val tooLong = title.length > 120
+    FormScreen(
+        if (editing == null) "New key date" else "Edit key date", if (editing == null) "Add" else "Save", onDismiss,
+        edited = title != editing?.title.orEmpty() || note != editing?.note.orEmpty() || on != was, canSave = title.isNotBlank() && !tooLong,
+        onSave = { model.saveKeyDate(editing?.id, WikiKeyDateDraft(title.trim(), on.toString(), note.trim().ifEmpty { null })) },
+    ) {
+        TextFieldRow("Title", title, { title = it }, placeholder = "Launch, event, content drop", isError = tooLong, supporting = if (tooLong) "Keep it under 120 characters." else null)
+        TextFieldRow("Note", note, { note = it }, placeholder = "Optional", singleLine = false)
+        DateRow("Date", on, RowPosition.Only) { on = it }
+        if (editing != null) TextButton({ deleting = true }, Modifier.padding(16.dp)) { Text("Delete key date", color = MaterialTheme.colorScheme.error) }
+    }
+    if (deleting && editing != null) ConfirmDialog("Delete this key date?", "It comes off the Plan for you and the team.", "Delete", onDismiss = { deleting = false }) {
+        deleting = false
+        model.now { deleteKeyDate(editing.id) }
+        onDismiss()
     }
 }
 
@@ -251,8 +308,8 @@ private fun ReleaseForm(model: WikiModel, editing: WikiPlan.Release?, onDismiss:
         else if (start == null && end == null) GroupNote("Without dates, it shows on the Plan once it has a card.")
         if (editing != null) {
             Spacer(Modifier.height(16.dp))
-            SwitchRow("Hide from ${model.name}", hidden) { hidden = it }
-            TextButton({ deleting = true }, Modifier.padding(16.dp)) { Text("Delete release", color = MaterialTheme.colorScheme.error) }
+            SwitchRow(if (model.isClient) "Hide from the Timeline" else "Hide from ${model.name}", hidden) { hidden = it }
+            if (!model.isClient) TextButton({ deleting = true }, Modifier.padding(16.dp)) { Text("Delete release", color = MaterialTheme.colorScheme.error) }
         }
     }
     if (deleting && editing != null) ConfirmDialog("Delete this release?", "Its cards stay on the board, in no release. This can\u2019t be undone.", "Delete", onDismiss = { deleting = false }) {

@@ -49,6 +49,7 @@ import uk.co.gitwork.foundry.core.model.WikiSectionGroup
 import uk.co.gitwork.foundry.core.model.WikiSectionId
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.shell.LocalNavigator
+import uk.co.gitwork.foundry.shell.PortalWebRoute
 import uk.co.gitwork.foundry.shell.WikiPageRoute
 import uk.co.gitwork.foundry.shell.WikiRoute
 import uk.co.gitwork.foundry.shell.openWeb
@@ -68,7 +69,11 @@ import uk.co.gitwork.foundry.ui.shareText
 
 /** A client's wiki: the client, then the sections that are switched on, in the web's groups, each saying where it stands. */
 @Composable
-fun WikiHome(route: WikiRoute) = WikiFrame(route.slug, route.name) { model, wiki ->
+fun WikiHome(route: WikiRoute) = WikiFrame(route.slug, route.name) { model, wiki -> WikiContents(model, wiki, route.section) }
+
+/** [leaveOut] is what a client has as tabs, and [lead] what's waiting on them, above everything else. */
+@Composable
+fun WikiContents(model: WikiModel, wiki: ClientWiki, startAt: String? = null, leaveOut: Set<WikiSectionId> = emptySet(), lead: LazyListScope.() -> Unit = {}) {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -81,16 +86,17 @@ fun WikiHome(route: WikiRoute) = WikiFrame(route.slug, route.name) { model, wiki
     val hits by produceState<List<WikiHit>?>(null, words, wiki, model.invoices) {
         value = if (words.isEmpty()) null else withContext(Dispatchers.Default) { wiki.search(words, wiki.shownSections(model.invoices)) }
     }
-    fun open(section: WikiSectionId, item: String? = null) = navigator.open(WikiPageRoute(route.slug, section, item))
+    fun open(section: WikiSectionId, item: String? = null) = navigator.open(WikiPageRoute(model.slug, section, item))
 
     // A link can name a section. One that's switched off, or that only the web draws, stays here.
-    LaunchedEffect(route.section, model.sections) {
-        val section = WikiSectionId.of(route.section)
+    LaunchedEffect(startAt, model.sections) {
+        val section = WikiSectionId.of(startAt)
         if (!asked && section != null && section.isNative && section in model.sections) { asked = true; open(section) }
     }
 
     SearchPage("Search the wiki", search, { search = it }, navigator::back, actions = {
-        OverflowMenu(listOf(
+        // A client's own address is their way in, so it isn't handed round from here.
+        if (!model.isClient) OverflowMenu(listOf(
             MenuAction("Open in browser", Icons.AutoMirrored.Rounded.OpenInNew) { openWeb(context, url) },
             MenuAction("Share link", Icons.Rounded.Share) { shareText(context, url, "${model.name} wiki") },
             MenuAction("Copy link", Icons.Rounded.ContentCopy) { copy("Wiki link", url) },
@@ -99,8 +105,9 @@ fun WikiHome(route: WikiRoute) = WikiFrame(route.slug, route.name) { model, wiki
         Refreshable({ model.load() }) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
                 if (words.isNotEmpty()) hits?.let { results(it, words) { hit -> open(hit.section, hit.item) } }
-                else sections(model, wiki, opening) { section ->
+                else sections(model, wiki, opening, leaveOut, lead) { section ->
                     if (section.isNative) open(section)
+                    else if (model.isClient) navigator.open(PortalWebRoute(section))
                     else if (opening == null) {
                         opening = section
                         scope.launch { try { openWeb(context, model.signedInUrl(section.webId(wiki))) } finally { opening = null } }
@@ -111,10 +118,11 @@ fun WikiHome(route: WikiRoute) = WikiFrame(route.slug, route.name) { model, wiki
     }
 }
 
-private fun LazyListScope.sections(model: WikiModel, wiki: ClientWiki, opening: WikiSectionId?, open: (WikiSectionId) -> Unit) {
+private fun LazyListScope.sections(model: WikiModel, wiki: ClientWiki, opening: WikiSectionId?, leaveOut: Set<WikiSectionId>, lead: LazyListScope.() -> Unit, open: (WikiSectionId) -> Unit) {
     item("client") { ClientCard(model, wiki, Modifier.animateItem()) }
+    lead()
     WikiSectionGroup.entries.forEach { group ->
-        val (wide, small) = model.sections.filter { it.group == group }.partition { it.hasGlance(wiki) }
+        val (wide, small) = model.sections.filter { it.group == group && it !in leaveOut }.partition { it.hasGlance(wiki) }
         if (wide.isEmpty() && small.isEmpty()) return@forEach
         header(group.title)
         // What's worth more than a figure takes the width of the page; the rest sit side by side.
@@ -124,7 +132,7 @@ private fun LazyListScope.sections(model: WikiModel, wiki: ClientWiki, opening: 
         if (small.isNotEmpty()) item("cards:${group.id}") {
             CardGrid(small.size, Modifier.animateItem().padding(top = if (wide.isEmpty()) 0.dp else 8.dp)) { index, cell ->
                 val section = small[index]
-                SectionCard(section, wiki.stateOf(section, model.invoices), opening == section, cell) { open(section) }
+                SectionCard(section, model.isClient, wiki.stateOf(section, model.invoices), opening == section, cell) { open(section) }
             }
         }
     }
@@ -136,12 +144,11 @@ private fun LazyListScope.sections(model: WikiModel, wiki: ClientWiki, opening: 
 private fun ClientCard(model: WikiModel, wiki: ClientWiki, modifier: Modifier) {
     val app = LocalApp.current
     val context = LocalContext.current
-    val client = app.clientBook.find(model.slug)
     val scheme = MaterialTheme.colorScheme
     val under = wiki.updatedAt?.let { "Updated ${ago(it)}" } ?: wiki.website?.takeIf { it.isNotBlank() }?.let(::hostOf)
     Card(modifier.padding(top = 8.dp).acrossPage(), MaterialTheme.shapes.extraLarge, CardDefaults.cardColors(scheme.secondaryContainer, scheme.onSecondaryContainer)) {
         Column(Modifier.padding(20.dp)) {
-            ClientMark(model.name, app.api.absoluteUrl(client?.logoUrl), client?.brandColour, size = 80.dp)
+            ClientMark(model.name, app.api.absoluteUrl(model.logoUrl), model.brandColour, size = 80.dp)
             Column(Modifier.padding(top = 16.dp).semantics(mergeDescendants = true) {}) {
                 Text(wiki.clientName, style = MaterialTheme.typography.headlineMediumEmphasized)
                 if (under != null) Text(under)
@@ -165,10 +172,10 @@ private fun SiteLabel(text: String, icon: ImageVector) {
 
 /** A section: what it is, the figure across from it, and what the figure counts or what's newest. */
 @Composable
-private fun SectionCard(section: WikiSectionId, state: SectionState, opening: Boolean, modifier: Modifier, onClick: () -> Unit) = WikiCard(modifier, onClick) {
+private fun SectionCard(section: WikiSectionId, isClient: Boolean, state: SectionState, opening: Boolean, modifier: Modifier, onClick: () -> Unit) = WikiCard(modifier, onClick) {
     CardHead(start = { Icon(section.icon, null, tint = MaterialTheme.colorScheme.primary) }) {
         if (opening) LoadingIndicator(Modifier.size(24.dp))
-        else if (!section.isNative) WebArrow()
+        else if (!section.isNative && !isClient) WebArrow()
         else if (state.figure != null) Text(
             state.figure, Modifier.semantics { contentDescription = state.spoken ?: state.figure }, maxLines = 1,
             style = MaterialTheme.typography.titleLargeEmphasized.copy(fontFeatureSettings = "tnum"),

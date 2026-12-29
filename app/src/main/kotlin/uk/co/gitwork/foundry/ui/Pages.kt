@@ -97,7 +97,7 @@ fun DetailPage(
             MediumFlexibleTopAppBar(
                 title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 subtitle = subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-                navigationIcon = { BackButton(onBack) },
+                navigationIcon = { LocalPageMenu.current?.invoke() ?: BackButton(onBack) },
                 actions = actions,
                 colors = pageBarColours(),
                 scrollBehavior = scroll,
@@ -115,6 +115,9 @@ fun DetailPage(
 fun pageBarColours() = TopAppBarDefaults.topAppBarColors(
     containerColor = FoundryTheme.page, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
 )
+
+/** What a page that is a tab's own has in place of Back. */
+val LocalPageMenu = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
 
 @Composable
 fun BackButton(onBack: () -> Unit) {

@@ -1,5 +1,9 @@
 package uk.co.gitwork.foundry.wiki
 
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.TextButton
+import uk.co.gitwork.foundry.core.model.WikiRequestEdit
+import uk.co.gitwork.foundry.portal.AnswerSheet
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -115,13 +119,16 @@ fun RequestsPage(model: WikiModel, wiki: ClientWiki) {
     val navigator = LocalNavigator.current
     var adding by rememberSaveable { mutableStateOf(false) }
     var showsFinished by rememberSaveable { mutableStateOf(false) }
+    var answering by rememberSaveable { mutableStateOf<String?>(null) }
+    var withdrawing by remember { mutableStateOf<String?>(null) }
+    val answer = { blocker: ClientWiki.Blocker -> if (model.isClient) ({ answering = blocker.id }) else null }
     val (answered, waiting) = wiki.blockers.partition { it.isAnswered }
     val (open, finished) = wiki.requests.sortedByDescending { it.updatedAt ?: it.createdAt ?: Instant.MIN }.partition { it.isOpen }
     fun open(request: ClientWiki.Request) = navigator.open(WikiPageRoute(model.slug, WikiSectionId.INTAKE, request.id))
     DetailPage("Requests", navigator::back, floatingActionButton = { AddButton("New request") { adding = true } }) { padding ->
         WikiList(
             padding, { model.load() }, button = true,
-            empty = if (wiki.requests.isEmpty() && wiki.blockers.isEmpty()) "No requests" to "Bugs, feedback and requests raised in the wiki appear here." else null,
+            empty = if (wiki.requests.isEmpty() && wiki.blockers.isEmpty()) "No requests" to if (model.isClient) "Found a bug or have an idea? Send it to the team." else "Bugs, feedback and requests raised in the wiki appear here." else null,
         ) {
             if (open.isNotEmpty()) item("open") {
                 TextCard(Modifier.semantics(mergeDescendants = true) {}) {
@@ -131,15 +138,17 @@ fun RequestsPage(model: WikiModel, wiki: ClientWiki) {
                 }
             }
             if (waiting.isNotEmpty()) {
-                header("Waiting on ${wiki.clientName}")
-                group(waiting, { "waiting:${it.id}" }) { blocker, position -> BlockerRow(blocker, position) }
-                item("waiting-note") { GroupNote("Questions the developers need answered before they can carry on.") }
+                header(if (model.isClient) "Waiting on you" else "Waiting on ${wiki.clientName}")
+                group(waiting, { "waiting:${it.id}" }) { blocker, position -> BlockerRow(blocker, position, onAnswer = answer(blocker)) }
+                item("waiting-note") { GroupNote(if (model.isClient) "The team needs these answered before they can carry on." else "Questions the developers need answered before they can carry on.") }
             }
             if (open.isNotEmpty()) header("Open")
             items(open, { it.id }) { request ->
-                val deal = SwipeAction("Dealt with", Icons.Rounded.Check) { model.now { setRequest(request, WikiRequestStatus.DEALT_WITH) } }
+                // The team says when one is dealt with. The client can take back what nobody has picked up.
+                val deal = if (!model.isClient) SwipeAction("Dealt with", Icons.Rounded.Check) { model.now { setRequest(request, WikiRequestStatus.DEALT_WITH) } }
+                else if (request.isUntouched) SwipeAction("Withdraw", Icons.Rounded.Delete, destructive = true) { withdrawing = request.id } else null
                 Box(Modifier.animateItem().padding(bottom = 8.dp)) {
-                    SwipeRow(RowPosition.Only, end = deal) { RequestCard(request, MenuAction(deal.label, deal.icon, run = deal.run)) { open(request) } }
+                    SwipeRow(RowPosition.Only, end = deal) { RequestCard(request, deal?.let { MenuAction(it.label, it.icon, it.destructive, run = it.run) }) { open(request) } }
                 }
             }
             val done = finished.size + answered.size
@@ -148,7 +157,7 @@ fun RequestsPage(model: WikiModel, wiki: ClientWiki) {
                 item("fold") { FoldRow("$done done and answered", showsFinished, RowPosition(0, if (showsFinished) done + 1 else 1)) { showsFinished = !showsFinished } }
             }
             if (showsFinished) {
-                group(answered, { "answered:${it.id}" }) { blocker, position -> BlockerRow(blocker, RowPosition(position.index + 1, done + 1), Modifier.animateItem()) }
+                group(answered, { "answered:${it.id}" }) { blocker, position -> BlockerRow(blocker, RowPosition(position.index + 1, done + 1), Modifier.animateItem(), answer(blocker)) }
                 group(finished, { it.id }) { request, position ->
                     RequestRow(request, RowPosition(position.index + 1 + answered.size, done + 1), Modifier.animateItem()) { open(request) }
                 }
@@ -156,13 +165,19 @@ fun RequestsPage(model: WikiModel, wiki: ClientWiki) {
         }
     }
     if (adding) RequestForm(model, wiki) { adding = false }
+    answering?.let { id -> wiki.blockers.firstOrNull { it.id == id }?.let { AnswerSheet(model, it) { answering = null } } }
+    withdrawing?.let { id -> WithdrawDialog({ withdrawing = null }) { withdrawing = null; model.now { deleteRequest(id) } } }
 }
+
+@Composable
+private fun WithdrawDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) =
+    ConfirmDialog("Withdraw this request?", "Nobody has picked it up yet. This can\u2019t be undone.", "Withdraw", onDismiss = onDismiss, onConfirm = onConfirm)
 
 private val stageOrder = listOf("New", "Reviewing", "Scheduled", "In progress", "In review")
 
 /** What was asked, the start of why, where it has got to, and whether anyone has replied. */
 @Composable
-private fun RequestCard(request: ClientWiki.Request, deal: MenuAction, onClick: () -> Unit) = WikiCard(Modifier.acrossPage(), onClick, listOf(deal)) {
+private fun RequestCard(request: ClientWiki.Request, deal: MenuAction?, onClick: () -> Unit) = WikiCard(Modifier.acrossPage(), onClick, listOfNotNull(deal)) {
     val about = Markdown.preview(request.description.orEmpty())
     Text(request.title, style = MaterialTheme.typography.titleMedium)
     if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -197,12 +212,13 @@ private fun stageColour(stage: String?): Color = when (stage?.uppercase()) {
 
 /** A developer's question to the client and, once given, the answer. */
 @Composable
-private fun BlockerRow(blocker: ClientWiki.Blocker, position: RowPosition, modifier: Modifier = Modifier) = GroupRow(
-    modifier, position,
+private fun BlockerRow(blocker: ClientWiki.Blocker, position: RowPosition, modifier: Modifier = Modifier, onAnswer: (() -> Unit)? = null) = GroupRow(
+    modifier, position, onClick = onAnswer,
+    trailing = if (onAnswer == null || blocker.isAnswered) null else { { TextButton(onAnswer) { Text("Reply") } } },
     supporting = {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!blocker.blockedReason.isNullOrBlank()) Text(blocker.blockedReason.orEmpty())
-            if (blocker.isAnswered) StatusLine("Answered", FoundryTheme.severity.success, blocker.blockedResponse, lines = 8)
+            if (blocker.isAnswered) StatusLine("Answered", FoundryTheme.severity.success, blocker.blockedResponse?.ifBlank { null } ?: "Sorted", lines = 8)
             else blocker.blockedAt?.let { StatusLine("Waiting since ${day(it)}", FoundryTheme.severity.warning) }
         }
     },
@@ -223,12 +239,18 @@ fun RequestPage(model: WikiModel, wiki: ClientWiki, id: String) {
     var promoting by remember { mutableStateOf(false) }
     var asksToPromote by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var editingReply by rememberSaveable { mutableStateOf<String?>(null) }
+    var deletingReply by remember { mutableStateOf<String?>(null) }
+    val isTheirs = model.isClient && request.isUntouched
 
     DetailPage(
         "Request", navigator::back,
         actions = {
             OverflowMenu(buildList {
-                add(MenuAction("Share", Icons.Rounded.Share) { shareText(context, model.webUrl(WikiSectionId.INTAKE.id), request.title) })
+                if (isTheirs) add(MenuAction("Edit", Icons.Rounded.Edit) { editing = true })
+                if (isTheirs) add(MenuAction("Withdraw request", Icons.Rounded.Delete, destructive = true, group = 1) { deleting = true })
+                if (!model.isClient) add(MenuAction("Share", Icons.Rounded.Share) { shareText(context, model.webUrl(WikiSectionId.INTAKE.id), request.title) })
                 if (model.rights.writes) add(MenuAction("Delete request", Icons.Rounded.Delete, destructive = true) { deleting = true })
             })
         },
@@ -239,13 +261,14 @@ fun RequestPage(model: WikiModel, wiki: ClientWiki, id: String) {
                 TextCard {
                     Text(request.title, style = MaterialTheme.typography.titleLarge)
                     // How far the task has got. Before it's one, Status below says it.
-                    if (request.isTask) Text(request.stageTitle, Modifier.padding(top = 4.dp), color = stageColour(request.stage))
+                    if (request.isTask || model.isClient) Text(request.stageTitle, Modifier.padding(top = 4.dp), color = stageColour(request.stage))
                     if (!request.description.isNullOrBlank()) MarkdownText(request.description.orEmpty(), Modifier.padding(top = 12.dp))
-                    if (request.hasImage == true) Attached(WikiFiles.requestImage(model.slug, id), Modifier.padding(top = 12.dp)) { viewing = it }
+                    if (request.hasImage == true) Attached(WikiFiles.requestImage(model.door, id), Modifier.padding(top = 12.dp)) { viewing = it }
                 }
             }
-            header("What next")
-            item("status") {
+            // How it stands is the team's to say.
+            if (!model.isClient) header("What next")
+            if (!model.isClient) item("status") {
                 val canPromote = !request.isTask && model.rights.promotes
                 // Once it's a task its progress says whether it's new; only "dealt with" is left to set.
                 val options = if (request.isTask) listOf(WikiRequestStatus.REVIEWING, WikiRequestStatus.DEALT_WITH) else WikiRequestStatus.entries
@@ -262,7 +285,7 @@ fun RequestPage(model: WikiModel, wiki: ClientWiki, id: String) {
             }
             header("Details")
             item("facts") {
-                val links = listOf("Their tracker" to request.externalUrl) + request.attachmentUrls.orEmpty().mapIndexed { index, link -> "Attachment ${index + 1}" to link }
+                val links = listOf((if (model.isClient) "Your tracker" else "Their tracker") to request.externalUrl) + request.attachmentUrls.orEmpty().mapIndexed { index, link -> "Attachment ${index + 1}" to link }
                 Column {
                     Facts(
                         listOf(
@@ -278,15 +301,24 @@ fun RequestPage(model: WikiModel, wiki: ClientWiki, id: String) {
             header(if (request.thread.isEmpty()) "No replies yet" else "Conversation")
             group(request.thread, { it.id }) { comment, position ->
                 val photo = if (comment.isTeam) (wiki.productTeam + wiki.team).firstOrNull { it.name == comment.authorName }?.avatarUrl else null
-                CommentRow(comment, app.api.absoluteUrl(photo), position, Modifier.animateItem()) {
-                    if (comment.hasImage == true) Attached(WikiFiles.commentImage(model.slug, id, comment.id), Modifier.padding(top = 8.dp)) { viewing = it }
+                CommentRow(
+                    comment, if (comment.isTeam) "Gitwork" else if (model.isClient) wiki.clientName else "Client", app.api.absoluteUrl(photo), position, Modifier.animateItem(),
+                    onEdit = if (comment.canEdit == true) ({ editingReply = comment.id }) else null, onDelete = if (comment.canDelete == true) ({ deletingReply = comment.id }) else null,
+                ) {
+                    if (comment.hasImage == true) Attached(WikiFiles.commentImage(model.door, id, comment.id), Modifier.padding(top = 8.dp)) { viewing = it }
                 }
             }
         }
     }
 
     viewing?.let { path -> PictureViewer(app.api.absoluteUrl(path).orEmpty(), "Picture", path) { viewing = null } }
-    if (deleting) ConfirmDialog("Delete this request?", "It goes from ${model.name}\u2019s wiki with its conversation. This can\u2019t be undone.", "Delete", onDismiss = { deleting = false }) {
+    if (editing) RequestForm(model, wiki, request) { editing = false }
+    editingReply?.let { reply -> request.thread.firstOrNull { it.id == reply }?.let { ReplyEditor(model, id, it) { editingReply = null } } }
+    deletingReply?.let { reply ->
+        ConfirmDialog("Delete this reply?", "It goes for the team too. This can\u2019t be undone.", "Delete", onDismiss = { deletingReply = null }) { deletingReply = null; model.now { deleteReply(id, reply) } }
+    }
+    if (deleting && isTheirs) WithdrawDialog({ deleting = false }) { deleting = false; model.now { deleteRequest(id) }; navigator.back() }
+    else if (deleting) ConfirmDialog("Delete this request?", "It goes from ${model.name}\u2019s wiki with its conversation. This can\u2019t be undone.", "Delete", onDismiss = { deleting = false }) {
         deleting = false
         // Not this page's to wait for: leaving would stop it. If it's refused, the list puts it back and says why.
         model.now { deleteRequest(id) }
@@ -307,14 +339,21 @@ fun RequestPage(model: WikiModel, wiki: ClientWiki, id: String) {
 }
 
 @Composable
-private fun CommentRow(comment: ClientWiki.Comment, photo: String?, position: RowPosition, modifier: Modifier, picture: @Composable () -> Unit) = GroupRow(
+private fun CommentRow(
+    comment: ClientWiki.Comment, side: String, photo: String?, position: RowPosition, modifier: Modifier, onEdit: (() -> Unit)?, onDelete: (() -> Unit)?, picture: @Composable () -> Unit,
+) = GroupRow(
     modifier, position, leading = { Avatar(comment.authorName ?: "?", photo) },
+    trailing = if (onEdit == null && onDelete == null) null else { {
+        OverflowMenu(listOfNotNull(
+            onEdit?.let { MenuAction("Edit", Icons.Rounded.Edit, run = it) }, onDelete?.let { MenuAction("Delete", Icons.Rounded.Delete, destructive = true, run = it) },
+        ), description = "Reply options")
+    } },
 ) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
         Text(comment.authorName ?: "Someone", style = MaterialTheme.typography.titleSmall)
         Text(
-            listOfNotNull(if (comment.isTeam) "Gitwork" else "Client", comment.createdAt?.let(Dates::ago), if (comment.editedAt != null && comment.deleted != true) "Edited" else null).joinToString(" \u00B7 "),
+            listOfNotNull(side, comment.createdAt?.let(Dates::ago), if (comment.editedAt != null && comment.deleted != true) "Edited" else null).joinToString(" \u00B7 "),
             style = MaterialTheme.typography.bodySmall, color = quiet,
         )
         if (comment.deleted == true) Text("Reply deleted", Modifier.padding(top = 4.dp), color = quiet, fontStyle = FontStyle.Italic)
@@ -322,6 +361,16 @@ private fun CommentRow(comment: ClientWiki.Comment, photo: String?, position: Ro
             if (!comment.body.isNullOrBlank()) MarkdownText(comment.body.orEmpty(), Modifier.padding(top = 4.dp))
             picture()
         }
+    }
+}
+
+/** Your own reply, to put right. */
+@Composable
+private fun ReplyEditor(model: WikiModel, requestId: String, comment: ClientWiki.Comment, onDismiss: () -> Unit) {
+    val was = comment.body.orEmpty()
+    var words by rememberSaveable { mutableStateOf(was) }
+    FormScreen("Edit reply", "Save", onDismiss, edited = words != was, canSave = words.isNotBlank() && words != was, onSave = { model.editReply(requestId, comment.id, words) }) {
+        TextFieldRow("Reply", words, { words = it }, singleLine = false, minLines = 3)
     }
 }
 
@@ -419,15 +468,16 @@ private fun rememberPicture(model: WikiModel): MutableState<ByteArray?> {
 
 private val requestTypes = mapOf("FEEDBACK" to "Feedback", "BUG" to "Bug", "TASK" to "Task", "DESIGN" to "Design")
 
-/** A request raised by the team, on the client's behalf or their own. */
+/** A new request, from the client or raised for them; or, with [editing], the client's changes to one nobody has picked up. */
 @Composable
-private fun RequestForm(model: WikiModel, wiki: ClientWiki, onDismiss: () -> Unit) {
+private fun RequestForm(model: WikiModel, wiki: ClientWiki, editing: ClientWiki.Request? = null, onDismiss: () -> Unit) {
     val categories = wiki.requestCategories
-    var title by rememberSaveable { mutableStateOf("") }
-    var details by rememberSaveable { mutableStateOf("") }
-    var categoryId by rememberSaveable { mutableStateOf(categories.firstOrNull()?.id) }
+    var title by rememberSaveable { mutableStateOf(editing?.title.orEmpty()) }
+    var details by rememberSaveable { mutableStateOf(editing?.description.orEmpty()) }
+    val wasCategory = if (editing == null) categories.firstOrNull()?.id else categories.firstOrNull { it.label == editing.categoryLabel }?.id
+    var categoryId by rememberSaveable { mutableStateOf(wasCategory) }
     var kind by rememberSaveable { mutableStateOf("FEEDBACK") }
-    var priority by rememberSaveable { mutableStateOf(TaskPriority.MEDIUM) }
+    var priority by rememberSaveable { mutableStateOf(TaskPriority.entries.firstOrNull { it.name == editing?.priority } ?: TaskPriority.MEDIUM) }
     var device by rememberSaveable { mutableStateOf("") }
     var picture by rememberPicture(model)
     var problem by remember { mutableStateOf<String?>(null) }
@@ -436,8 +486,13 @@ private fun RequestForm(model: WikiModel, wiki: ClientWiki, onDismiss: () -> Uni
     val type = category?.mapsTo ?: kind
     val tooLong = title.length > WikiRequestDraft.MAX_TITLE
     FormScreen(
-        "New request", "Add", onDismiss, edited = title.isNotBlank() || details.isNotBlank() || picture != null, canSave = title.isNotBlank() && !tooLong,
+        if (editing == null) "New request" else "Edit request", if (editing != null) "Save" else if (model.isClient) "Send" else "Add", onDismiss,
+        edited = title != editing?.title.orEmpty() || details != editing?.description.orEmpty() || picture != null || categoryId != wasCategory, canSave = title.isNotBlank() && !tooLong,
         onSave = {
+            if (editing != null) return@FormScreen model.editRequest(editing.id, WikiRequestEdit(
+                title = title.trim().takeIf { it != editing.title }, description = details.trim().takeIf { it != editing.description.orEmpty() },
+                priority = priority.name.takeIf { it != editing.priority }, categoryId = categoryId.takeIf { it != wasCategory },
+            )) ?: picture?.let { model.setPicture(editing.id, it) }
             val draft = WikiRequestDraft(
                 type, title.trim(), details.trim().ifEmpty { null }, priority.name, category?.id, device.trim().ifEmpty { null }.takeIf { type == "BUG" },
             )
@@ -446,20 +501,21 @@ private fun RequestForm(model: WikiModel, wiki: ClientWiki, onDismiss: () -> Uni
     ) {
         TextFieldRow("Title", title, { title = it }, singleLine = false, isError = tooLong, supporting = if (tooLong) "Keep the title under ${WikiRequestDraft.MAX_TITLE} characters." else null)
         TextFieldRow("Details", details, { details = it }, singleLine = false, minLines = 3)
-        if (category == null) ChoiceRow("Type", kind, requestTypes.keys.toList(), { requestTypes.getValue(it) }, RowPosition(0, 2)) { kind = it }
+        if (category == null && editing != null) Unit
+        else if (category == null) ChoiceRow("Type", kind, requestTypes.keys.toList(), { requestTypes.getValue(it) }, RowPosition(0, 2)) { kind = it }
         else ChoiceRow("Category", category, categories, { it.label }, RowPosition(0, 2)) { categoryId = it.id }
-        ChoiceRow("Priority", priority, listOf(TaskPriority.LOW, TaskPriority.MEDIUM, TaskPriority.HIGH), { it.label }, RowPosition(1, 2)) { priority = it }
-        if (type == "BUG") TextFieldRow("Device", device, { device = it }, placeholder = "Such as Pixel 10")
+        ChoiceRow("Priority", priority, listOf(TaskPriority.LOW, TaskPriority.MEDIUM, TaskPriority.HIGH), { it.label }, if (category == null && editing != null) RowPosition.Only else RowPosition(1, 2)) { priority = it }
+        if (type == "BUG" && editing == null) TextFieldRow("Device", device, { device = it }, placeholder = "Such as Pixel 10")
         val chosen = picture
         if (chosen == null) Box {
-            GroupRow("Add a picture", Modifier.padding(top = 16.dp), leading = { Icon(Icons.Rounded.AddPhotoAlternate, null) }, onClick = pick::open)
+            GroupRow(if (editing?.hasImage == true) "Replace the picture" else "Add a picture", Modifier.padding(top = 16.dp), leading = { Icon(Icons.Rounded.AddPhotoAlternate, null) }, onClick = pick::open)
             PictureMenu(pick)
         }
         else {
             AsyncImage(chosen, "Picture", Modifier.padding(horizontal = PageMargin, vertical = 16.dp).heightIn(max = 240.dp).clip(MaterialTheme.shapes.large))
             GroupRow("Remove picture", leading = { Icon(Icons.Rounded.Close, null) }) { picture = null }
         }
-        GroupNote("${wiki.clientName} sees this in their wiki.")
+        if (!model.isClient) GroupNote("${wiki.clientName} sees this in their wiki.") else if (editing == null) GroupNote("The team is told as soon as you send it.")
     }
     problem?.let { MessageDialog("Couldn\u2019t add it", it) { problem = null } }
 }

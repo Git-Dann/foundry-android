@@ -35,7 +35,10 @@ val WikiSectionId.isNative: Boolean get() = when (this) {
 fun WikiSectionId.webId(wiki: ClientWiki): String = if (this == WikiSectionId.DOCS) wiki.visibleDocPages.firstOrNull()?.section ?: "ia" else id
 
 /** Invoices only once the server has let this person read them. The Timeline is part of the Plan when both are on (§205). */
-fun ClientWiki.shownSections(invoices: WikiInvoices?): List<WikiSectionId> = sections.filter {
+fun ClientWiki.shownSections(invoices: WikiInvoices?): List<WikiSectionId> = sections.let {
+    // The client's own copy never lists Invoices: having some is how it's known.
+    if (invoices != null && WikiSectionId.INVOICES !in it) it + WikiSectionId.INVOICES else it
+}.filter {
     when (it) {
         WikiSectionId.INVOICES -> invoices != null
         WikiSectionId.TIMELINE -> !isOn(WikiSectionId.BOARD)
@@ -54,7 +57,7 @@ fun ClientWiki.stateOf(section: WikiSectionId, invoices: WikiInvoices?): Section
     return when (section) {
         WikiSectionId.INTAKE -> {
             val waiting = blockers.count { !it.isAnswered }
-            if (waiting > 0) count(waiting, "waiting on the client") else count(requests.count { it.isOpen }, "open")
+            if (waiting > 0) count(waiting, if (visibleSections != null) "waiting on you" else "waiting on the client") else count(requests.count { it.isOpen }, "open")
         }
         WikiSectionId.MONITORS -> monitors.monitors.size.let { count(it, if (it == 1) "monitor" else "monitors") }
         WikiSectionId.LAUNCHPAD -> launchpad?.progress?.let { count(it.total - it.settled, "still needed") } ?: none

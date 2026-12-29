@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.wiki
 
+import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -80,15 +81,18 @@ fun ChangelogPage(model: WikiModel, wiki: ClientWiki, focus: String?) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<ChangelogEntry?>(null) }
+    var approvingAll by remember { mutableStateOf(false) }
+    val approves = model.isClient
+    val pending = if (approves) wiki.changelog.filter { it.isPending } else emptyList()
     var found by rememberSaveable { mutableStateOf(focus == null) }
     val versions = wiki.changelog.versions(platform)
     LaunchedEffect(Unit) {
         if (found) return@LaunchedEffect
         found = true
-        var at = 0
+        var at = if (pending.size > 1) 1 else 0
         for ((_, entries) in versions) {
             val row = entries.indexOfFirst { it.id == focus }
-            // One item for each version's title.
+            // The client's own card first, then one item for each version's title.
             if (row >= 0) { list.scrollToItem(at + if (row == 0) 0 else row + 1); break }
             at += entries.size + 1
         }
@@ -104,12 +108,20 @@ fun ChangelogPage(model: WikiModel, wiki: ClientWiki, focus: String?) {
         floatingActionButton = { if (writes) AddButton("New entry") { adding = true } },
     ) { padding ->
         WikiList(padding, { model.load() }, writes, if (versions.isEmpty()) "No release notes" to "What changed in each version appears here." else null, list) {
+            if (pending.size > 1) item("pending") {
+                TextCard(Modifier.animateItem().padding(bottom = 24.dp)) {
+                    Text("${pending.size} changes to approve", style = MaterialTheme.typography.titleLargeEmphasized)
+                    Text("Read them below, then approve each one or all of them.", Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button({ approvingAll = true }, ButtonDefaults.shapes(), Modifier.padding(top = 12.dp)) { Text("Approve all") }
+                }
+            }
             versions.forEach { (version, entries) ->
                 item("version:$version") { VersionRow(version, entries, RowPosition(0, entries.size + 1), Modifier.animateItem().padding(top = if (version == versions.first().first) 0.dp else 24.dp)) }
                 group(entries, { it.id }) { entry, position ->
                     ChangeRow(
                         entry, RowPosition(position.index + 1, entries.size + 1), Modifier.animateItem(), platform = entry.platform?.takeIf { platform == null && platforms.size > 1 }?.let(::platformName),
-                        actions = if (!writes) null else ChangeActions({ model.now { setApproved(entry.id, it) } }, { editing = entry.id }, { deleting = entry }),
+                        actions = if (writes) ChangeActions({ model.now { setApproved(entry.id, it) } }, { editing = entry.id }, { deleting = entry })
+                        else if (approves && entry.isPending) ChangeActions({ model.now { setApproved(entry.id, it) } }) else null,
                     )
                 }
             }
@@ -117,6 +129,10 @@ fun ChangelogPage(model: WikiModel, wiki: ClientWiki, focus: String?) {
     }
     if (adding) ChangeForm(model, wiki, null, platform ?: platforms.firstOrNull() ?: "IOS") { adding = false }
     wiki.changelog.firstOrNull { it.id == editing }?.let { ChangeForm(model, wiki, it, it.platform ?: "ALL") { editing = null } }
+    if (approvingAll) ConfirmDialog("Approve all ${pending.size} changes?", "The team is told you\u2019ve approved them.", "Approve all", destructive = false, onDismiss = { approvingAll = false }) {
+        approvingAll = false
+        model.now { approve(pending.map { it.id }) }
+    }
     deleting?.let { entry ->
         ConfirmDialog("Delete this entry?", "\u201C${entry.title}\u201D goes from ${wiki.clientName}\u2019s wiki too. This can\u2019t be undone.", "Delete", onDismiss = { deleting = null }) {
             deleting = null
@@ -149,7 +165,8 @@ private fun VersionRow(version: String?, entries: List<ChangelogEntry>, position
     },
 ) { Text(version ?: "Unversioned", style = FoundryTheme.figure) }
 
-private class ChangeActions(val approve: (Boolean) -> Unit, val edit: () -> Unit, val delete: () -> Unit)
+/** The client can say yes; only the team edits, deletes or takes a yes back. */
+private class ChangeActions(val approve: (Boolean) -> Unit, val edit: (() -> Unit)? = null, val delete: (() -> Unit)? = null)
 
 @Composable
 private fun ChangeRow(entry: ChangelogEntry, position: RowPosition, modifier: Modifier, platform: String?, actions: ChangeActions?) {
@@ -157,7 +174,7 @@ private fun ChangeRow(entry: ChangelogEntry, position: RowPosition, modifier: Mo
     val approve = actions?.let {
         if (entry.isPending) SwipeAction("Approve", Icons.Rounded.Check) { it.approve(true) } else SwipeAction("Mark not approved", Icons.AutoMirrored.Rounded.Undo) { it.approve(false) }
     }
-    val edit = actions?.let { SwipeAction("Edit", Icons.Rounded.Edit, run = it.edit) }
+    val edit = actions?.edit?.let { SwipeAction("Edit", Icons.Rounded.Edit, run = it) }
     Box(modifier) {
         SwipeRow(position, edit, approve) {
             GroupRow(
@@ -168,7 +185,7 @@ private fun ChangeRow(entry: ChangelogEntry, position: RowPosition, modifier: Mo
                     Text(entry.title, style = MaterialTheme.typography.titleMedium)
                     if (entry.isPending || platform != null) Box(Modifier.padding(top = 2.dp)) {
                         ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
-                            StatusLine("Awaiting approval".takeIf { entry.isPending }, FoundryTheme.severity.warning, platform)
+                            StatusLine((if (actions != null && actions.edit == null) "Ready for you to approve" else "Awaiting approval").takeIf { entry.isPending }, FoundryTheme.severity.warning, platform)
                         }
                     }
                     if (!entry.body.isNullOrBlank()) MarkdownText(entry.body.orEmpty(), Modifier.padding(top = 8.dp))
@@ -187,8 +204,8 @@ private fun ChangeRow(entry: ChangelogEntry, position: RowPosition, modifier: Mo
         }
         if (actions != null) ActionMenu(menu, { menu = false }, listOfNotNull(
             approve?.let { MenuAction(it.label, it.icon, run = it.run) },
-            MenuAction("Edit", Icons.Rounded.Edit, run = actions.edit),
-            MenuAction("Delete", Icons.Rounded.Delete, destructive = true, group = 1, run = actions.delete),
+            actions.edit?.let { MenuAction("Edit", Icons.Rounded.Edit, run = it) },
+            actions.delete?.let { MenuAction("Delete", Icons.Rounded.Delete, destructive = true, group = 1, run = it) },
         ))
     }
 }

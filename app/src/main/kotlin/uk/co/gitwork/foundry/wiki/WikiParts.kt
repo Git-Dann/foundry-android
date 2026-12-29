@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.wiki
 
+import androidx.compose.foundation.layout.RowScope
 import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,12 +88,11 @@ fun WikiFrame(slug: String, name: String = "", page: @Composable (WikiModel, Cli
     val navigator = LocalNavigator.current
     val model = wikiModel(slug)
     val scope = rememberCoroutineScope()
-    val client = app.clientBook.find(slug)
     LifecycleResumeEffect(model) {
         val reading = scope.launch { model.freshen() }
         onPauseOrDispose { reading.cancel() }
     }
-    ClientTheme(client?.name ?: name, app.api.absoluteUrl(client?.logoUrl), client?.brandColour) {
+    ClientTheme(model.name.ifEmpty { name }, app.api.absoluteUrl(model.logoUrl), model.brandColour) {
         ErrorSnackbar(model.error) { model.error = null }
         when (val state = model.state) {
             is Loadable.Ready -> page(model, state.value)
@@ -123,8 +123,8 @@ fun TextCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 
 /** A page to read: its text, then who last touched it. */
 @Composable
-fun ReaderPage(title: String, markdown: String, footnote: String?, url: String?, folds: Boolean = false) {
-    DetailPage(title.ifBlank { "Untitled" }, LocalNavigator.current::back, actions = { if (url != null) ShareButton(url, title) }) { padding ->
+fun ReaderPage(title: String, markdown: String, footnote: String?, url: String?, folds: Boolean = false, more: @Composable RowScope.() -> Unit = {}) {
+    DetailPage(title.ifBlank { "Untitled" }, LocalNavigator.current::back, actions = { if (url != null) ShareButton(url, title); more() }) { padding ->
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = PageMargin + 8.dp, vertical = 8.dp)) {
                 val quiet = MaterialTheme.colorScheme.onSurfaceVariant

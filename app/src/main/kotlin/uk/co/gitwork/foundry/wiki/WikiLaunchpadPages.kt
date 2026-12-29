@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry.wiki
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -90,7 +92,9 @@ fun LaunchpadPage(model: WikiModel, wiki: ClientWiki) {
     val navigator = LocalNavigator.current
     val haptics = LocalHapticFeedback.current
     val kit = wiki.launchpad?.takeIf { it.assigned }
-    val edits = model.rights.manages
+    // The team decides what's asked for; anyone who can answer ticks, answers and sends files.
+    val adds = model.rights.manages
+    val edits = model.rights.answers
     var showsSettled by rememberSaveable { mutableStateOf(false) }
     var item by rememberSaveable { mutableStateOf<String?>(null) }
     var question by rememberSaveable { mutableStateOf<String?>(null) }
@@ -106,11 +110,14 @@ fun LaunchpadPage(model: WikiModel, wiki: ClientWiki) {
                 MenuAction(if (showsSettled) "Hide completed" else "Show completed", if (showsSettled) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility) { showsSettled = !showsSettled },
             ))
         },
-        floatingActionButton = { if (edits && kit != null) AddButton("Add item") { adding = true } },
+        floatingActionButton = { if (adds && kit != null) AddButton("Add item") { adding = true } },
     ) { padding ->
         WikiList(
-            padding, { model.load() }, edits && kit != null,
-            empty = if (kit == null) "Nothing set up yet" to "Choose a Launchpad template for ${wiki.clientName} on the web."
+            padding, { model.load() }, adds && kit != null,
+            empty = if (model.isClient) {
+                if (kit == null) "Nothing here yet" to "What the team needs from you will appear here."
+                else if (asks.isEmpty()) "Nothing needed" to "The team has everything it needs." else null
+            } else if (kit == null) "Nothing set up yet" to "Choose a Launchpad template for ${wiki.clientName} on the web."
             else if (asks.isEmpty()) "Nothing needed" to "Add what you need from ${wiki.clientName}." else null,
         ) {
             if (kit == null) return@WikiList
@@ -159,7 +166,11 @@ fun LaunchpadPage(model: WikiModel, wiki: ClientWiki) {
 @Composable
 fun LaunchpadDocPage(model: WikiModel, wiki: ClientWiki, key: String) {
     val doc = wiki.launchpad?.docs?.firstOrNull { it.docKey == key } ?: return GonePage("Document")
-    ReaderPage(doc.title, doc.body.orEmpty(), "A starting point for the client\u2019s own lawyer.", model.webUrl(WikiSectionId.LAUNCHPAD.id))
+    if (!model.isClient) return ReaderPage(doc.title, doc.body.orEmpty(), "A starting point for the client\u2019s own lawyer.", model.webUrl(WikiSectionId.LAUNCHPAD.id))
+    ReaderPage(doc.title, doc.body.orEmpty(), "A starting point. Have your own lawyer read it before you use it.", null) {
+        if (doc.isApproved) TextButton({ model.now { approveDoc(key, false) } }) { Text("Approved") }
+        else Button({ model.now { approveDoc(key, true) } }, Modifier.padding(end = 12.dp)) { Text("Approve") }
+    }
 }
 
 /** A circle to tick, what's needed, and what has come in for it. */
@@ -174,7 +185,7 @@ private fun RequirementRow(
         files.size == 1 -> files[0].filename
         files.isNotEmpty() -> "${files.size} files"
         !state.link.isNullOrBlank() -> hostOf(state.link.orEmpty())
-        else -> if (kit.fromClient(field)) null else "From the team"
+        else -> if (kit.fromClient(field)) null else "The team is on this"
     }
     val (icon, colour) = when (state.status) {
         Status.NEEDED -> Icons.Rounded.RadioButtonUnchecked to MaterialTheme.colorScheme.onSurfaceVariant
@@ -202,7 +213,7 @@ private fun ItemForm(model: WikiModel, wiki: ClientWiki, field: WikiLaunchpad.Fi
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val opener = rememberFileOpener()
-    val edits = model.rights.manages
+    val edits = model.rights.answers
     val state = wiki.launchpad?.state(field) ?: WikiLaunchpad.ItemState.untouched(field.id)
     var status by rememberSaveable { mutableStateOf(state.status) }
     var link by rememberSaveable { mutableStateOf(state.link.orEmpty()) }
@@ -225,7 +236,7 @@ private fun ItemForm(model: WikiModel, wiki: ClientWiki, field: WikiLaunchpad.Fi
         }
     }
     FormScreen(
-        "Requirement", "Save", onDismiss, edited = edits && patch != WikiLaunchpadPatch(), canSave = edits && (link.isBlank() || address != null),
+        if (model.isClient) "Needed from you" else "Requirement", "Save", onDismiss, edited = edits && patch != WikiLaunchpadPatch(), canSave = edits && (link.isBlank() || address != null),
         onSave = { if (patch == WikiLaunchpadPatch()) null else model.setItem(field.id, patch) },
     ) {
         Asked(field)
@@ -240,7 +251,7 @@ private fun ItemForm(model: WikiModel, wiki: ClientWiki, field: WikiLaunchpad.Fi
         val rows = files.size + if (edits) 1 else 0
         if (rows > 0) SectionHeader("Files")
         files.forEachIndexed { index, file ->
-            val path = WikiFiles.launchpadFile(model.slug, field.id, file.id)
+            val path = WikiFiles.launchpadFile(model.door, field.id, file.id)
             GroupRow(
                 file.filename, position = RowPosition(index, rows), supporting = file.uploadedByName?.let { "From $it" },
                 trailing = if (opener.busy == path) { { LoadingIndicator(Modifier.size(24.dp)) } } else null,
@@ -252,7 +263,7 @@ private fun ItemForm(model: WikiModel, wiki: ClientWiki, field: WikiLaunchpad.Fi
                 leading = { if (uploading) LoadingIndicator(Modifier.size(24.dp)) else Icon(Icons.Rounded.UploadFile, null) },
             ) { picker.launch(arrayOf("*/*")) }
             GroupNote("Up to 10 MB each. Files are saved as soon as they\u2019re added.")
-            if (field.custom == true) GroupRow(
+            if (field.custom == true && model.rights.manages) GroupRow(
                 leading = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) }, onClick = { removing = true },
             ) { Text("Remove item", color = MaterialTheme.colorScheme.error) }
         }

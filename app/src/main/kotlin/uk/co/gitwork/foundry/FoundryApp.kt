@@ -11,6 +11,7 @@ import coil3.request.crossfade
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import uk.co.gitwork.foundry.core.api.ApiClient
+import uk.co.gitwork.foundry.core.api.PortalStore
 import uk.co.gitwork.foundry.core.api.ResponseCache
 import uk.co.gitwork.foundry.core.credential.CredentialStore
 import uk.co.gitwork.foundry.core.credential.SecretStore
@@ -27,6 +28,10 @@ open class FoundryApp : Application(), SingletonImageLoader.Factory {
     private val http by lazy { OkHttpClient.Builder().apply { Samples.interceptor?.let(::addInterceptor) }.build() }
     val api by lazy { ApiClient(BASE_URL.toHttpUrl(), CredentialStore(secrets), ResponseCache(File(cacheDir, "responses")), http) }
 
+    /** A client's own way in: their wikis only, by the cookie their sign-in earned, never the team's token. */
+    val portal by lazy { PortalStore(secrets) }
+    val portalApi by lazy { ApiClient(BASE_URL.toHttpUrl(), CredentialStore(secrets), ResponseCache(File(cacheDir, "portal")), http, portal) }
+
     val recordings by lazy { Recordings(this) }
 
     /**
@@ -37,7 +42,12 @@ open class FoundryApp : Application(), SingletonImageLoader.Factory {
         http.newBuilder().apply { interceptors().add(0) { chain ->
             val request = chain.request()
             val token = api.credentials.current()?.takeIf { request.url.isHttps && request.url.host == api.baseUrl.host }
-            chain.proceed(if (token == null) request else request.newBuilder().header("Authorization", "Bearer ${token.raw}").build())
+            val cookie = if (token == null) portal.cookieFor(request.url, api.baseUrl) else null
+            chain.proceed(when {
+                token != null -> request.newBuilder().header("Authorization", "Bearer ${token.raw}").build()
+                cookie != null -> request.newBuilder().header("Cookie", cookie).build()
+                else -> request
+            })
         } }.build()
     }
 

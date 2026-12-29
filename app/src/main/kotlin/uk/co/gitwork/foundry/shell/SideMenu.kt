@@ -119,7 +119,7 @@ private fun Item(title: String, icon: @Composable () -> Unit, route: Route, coun
 )
 
 @Composable
-private fun Heading(text: String) = Text(
+internal fun Heading(text: String) = Text(
     text, Modifier.padding(start = 16.dp, top = 24.dp, bottom = 12.dp).semantics { heading() },
     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
 )

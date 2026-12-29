@@ -60,12 +60,17 @@ import uk.co.gitwork.foundry.session.Prefs
 @Composable
 fun WelcomeGate(content: @Composable () -> Unit) {
     val app = LocalApp.current
+    val seen = if (app.portalSession == null) Prefs.WELCOMED else Prefs.CLIENT_WELCOMED
     val scope = rememberCoroutineScope()
-    val welcomed by produceState<Boolean?>(null) { app.prefs.flow(Prefs.WELCOMED, false).collect { value = it } }
+    val welcomed by produceState<Boolean?>(null) { app.prefs.flow(seen, false).collect { value = it } }
     AnimatedContent(welcomed, label = "welcome") { done ->
         when (done) {
             true -> content()
-            false -> Welcome(app.me?.firstName) { scope.launch { app.prefs.set(Prefs.WELCOMED, true) } }
+            false -> {
+                val done: () -> Unit = { scope.launch { app.prefs.set(seen, true) } }
+                val client = app.portalSession
+                if (client == null) Welcome(app.me?.firstName, onDone = done) else ClientWelcome(client.wiki?.name, onDone = done)
+            }
             null -> Surface(Modifier.fillMaxSize()) {}
         }
     }
@@ -79,7 +84,8 @@ private class Page(val title: String, val detail: String, val shape: RoundedPoly
  */
 @Composable
 fun Welcome(firstName: String?, startPage: Int = 0, onDone: () -> Unit) {
-    val pages = listOf(
+    val access = rememberNotificationAccess(onAnswer = onDone)
+    Pages(listOf(
         Page(if (firstName == null) "Welcome to Foundry" else "Welcome, $firstName", "Everything you run your work on, in your pocket.", MaterialShapes.Cookie12Sided) {
             Image(painterResource(R.drawable.foundry_mark), null, Modifier.size(168.dp))
         },
@@ -88,12 +94,27 @@ fun Welcome(firstName: String?, startPage: Int = 0, onDone: () -> Unit) {
         Page("Every client, close", "Their team, their plan and everything that\u2019s been agreed, a tap away.", MaterialShapes.Flower) { ClientsArt() },
         Page("Ask Dispatch", "Ask about any client, task or person. It answers from what Foundry knows.", MaterialShapes.SoftBurst) { DispatchArt() },
         Page("Stay in the loop", "Only what\u2019s yours: a request for you, a card that\u2019s moved, a client who\u2019s waiting.", MaterialShapes.Cookie9Sided) { LoopArt() },
-    )
+    ), startPage, asksAtEnd = Build.VERSION.SDK_INT >= 33 && !access.isOn, onAsk = access::change, onDone = onDone)
+}
+
+/** The same for a client: their own wiki, and what they can do in it. Foundry sends clients nothing on Android yet, so it isn't promised. */
+@Composable
+fun ClientWelcome(client: String?, startPage: Int = 0, onDone: () -> Unit) = Pages(listOf(
+    Page("Welcome to Foundry", if (client == null) "You and your team, in one place." else "$client and your team, in one place.", MaterialShapes.Cookie12Sided) {
+        Image(painterResource(R.drawable.foundry_mark), null, Modifier.size(168.dp))
+    },
+    Page("Your project, at a glance", "What\u2019s moving, what\u2019s ready to look at and what the team needs from you, the moment you open the app.", MaterialShapes.Sunny) { ProjectArt() },
+    Page("The plan, in your hands", "Every release and what\u2019s going into it. Add a card, move it, and change a date.", MaterialShapes.Clover4Leaf) { BoardArt() },
+    Page("Ask for anything", "Send a bug or an idea with a screenshot, and follow the conversation to the fix.", MaterialShapes.Flower) { RequestArt() },
+    Page("Say yes, or not yet", "Check the work when it\u2019s ready. Approve it, or say what needs changing.", MaterialShapes.Cookie9Sided) { ApproveArt() },
+), startPage, asksAtEnd = false, onAsk = {}, onDone = onDone)
+
+@Composable
+private fun Pages(pages: List<Page>, startPage: Int, asksAtEnd: Boolean, onAsk: () -> Unit, onDone: () -> Unit) {
     val pager = rememberPagerState(startPage) { pages.size }
     val scope = rememberCoroutineScope()
-    val access = rememberNotificationAccess(onAnswer = onDone)
     val isLast = pager.currentPage == pages.lastIndex
-    val asks = isLast && Build.VERSION.SDK_INT >= 33 && !access.isOn
+    val asks = isLast && asksAtEnd
     BackHandler(pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
 
     Surface(Modifier.fillMaxSize()) {
@@ -108,7 +129,7 @@ fun Welcome(firstName: String?, startPage: Int = 0, onDone: () -> Unit) {
                     modifier = Modifier.padding(bottom = 8.dp).clearAndSetSemantics {},
                 )
                 Button(
-                    onClick = { if (asks) access.change() else if (isLast) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+                    onClick = { if (asks) onAsk() else if (isLast) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
                     modifier = Modifier.fillMaxWidth().heightIn(ButtonDefaults.MediumContainerHeight),
                 ) {
                     Text(if (asks) "Turn on notifications" else if (isLast) "Start" else if (pager.currentPage == 0) "Get started" else "Next", style = MaterialTheme.typography.titleMediumEmphasized)

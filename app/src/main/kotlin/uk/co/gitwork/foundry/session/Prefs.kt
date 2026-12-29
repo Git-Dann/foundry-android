@@ -30,9 +30,11 @@ class Prefs(private val context: Context) {
     companion object {
         val WALLPAPER = booleanPreferencesKey("wallpaper")
         val WELCOMED = booleanPreferencesKey("welcomed")
+        /** A client is shown round their own app, not the team's. */
+        val CLIENT_WELCOMED = booleanPreferencesKey("welcomed.client")
         val RECENT_SEARCHES = stringPreferencesKey("search.recents")
         /** My work as columns rather than lists. */
         val WORK_AS_BOARD = booleanPreferencesKey("work.board")
-        private val phone = setOf(WALLPAPER.name, WELCOMED.name, WORK_AS_BOARD.name)
+        private val phone = setOf(WALLPAPER.name, WELCOMED.name, CLIENT_WELCOMED.name, WORK_AS_BOARD.name)
     }
 }

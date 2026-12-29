@@ -15,14 +15,27 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import uk.co.gitwork.foundry.core.model.NotificationRoute
+import uk.co.gitwork.foundry.core.model.WikiSectionId
 import uk.co.gitwork.foundry.foundry
 
-enum class Tab(val root: Route, val title: String) {
+/** [section] is the part of their wiki a client's tab shows. */
+enum class Tab(val root: Route, val title: String, val section: WikiSectionId? = null) {
     HOME(HomeRoute, "Home"),
     WORK(WorkRoute, "Work"),
     CLIENTS(ClientsRoute, "Clients"),
     NOTES(NotesRoute, "Notes"),
     DISPATCH(DispatchRoute, "Dispatch"),
+
+    // A client's, in the same places.
+    PORTAL_HOME(PortalHomeRoute, "Home"),
+    PORTAL_PLAN(PortalPlanRoute, "Plan", WikiSectionId.BOARD),
+    PORTAL_REQUESTS(PortalRequestsRoute, "Requests", WikiSectionId.INTAKE),
+    PORTAL_CHANGELOG(PortalChangelogRoute, "Changelog", WikiSectionId.CHANGELOG);
+
+    companion object {
+        val team = listOf(HOME, WORK, CLIENTS, NOTES, DISPATCH)
+        val client = listOf(PORTAL_HOME, PORTAL_PLAN, PORTAL_REQUESTS, PORTAL_CHANGELOG)
+    }
 }
 
 /**
@@ -30,6 +43,8 @@ enum class Tab(val root: Route, val title: String) {
  * page goes to Home, and from Home it leaves the app, as Google's apps do.
  */
 class Navigator(selected: MutableState<Tab>, private val stacks: Map<Tab, NavBackStack<NavKey>>) {
+    /** The first tab, where Back ends up. */
+    val home: Tab = stacks.keys.first()
     var tab: Tab by selected
         private set
 
@@ -56,8 +71,10 @@ class Navigator(selected: MutableState<Tab>, private val stacks: Map<Tab, NavBac
         } else reselected++
     }
 
-    /** Opens a page on top of this one. */
+    /** Opens a page on top of this one. A part of a client's wiki that has its own tab opens there. */
     fun open(route: Route) {
+        val own = (route as? WikiPageRoute)?.takeIf { it.item == null }?.let { page -> stacks.keys.firstOrNull { it.section == page.section } }
+        if (own != null) return open(own.root, own)
         if (current == route) return
         movedTab = false
         stack(tab).add(route)
@@ -81,9 +98,9 @@ class Navigator(selected: MutableState<Tab>, private val stacks: Map<Tab, NavBac
         if (!isAtRoot) {
             movedTab = false
             stack(tab).removeAt(stack(tab).lastIndex)
-        } else if (tab != Tab.HOME) {
+        } else if (tab != home) {
             movedTab = true
-            tab = Tab.HOME
+            tab = home
         }
     }
 
@@ -107,9 +124,9 @@ class Navigator(selected: MutableState<Tab>, private val stacks: Map<Tab, NavBac
 }
 
 @Composable
-fun rememberNavigator(): Navigator {
-    val selected = rememberSaveable { mutableStateOf(Tab.HOME) }
-    val stacks = Tab.entries.associateWith { rememberNavBackStack(it.root) }
+fun rememberNavigator(tabs: List<Tab> = Tab.team): Navigator {
+    val selected = rememberSaveable { mutableStateOf(tabs.first()) }
+    val stacks = tabs.associateWith { rememberNavBackStack(it.root) }
     return remember(selected, stacks.values.toList()) { Navigator(selected, stacks) }
 }
 

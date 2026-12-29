@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
@@ -93,5 +95,34 @@ private fun Notice(title: String, text: String) = Piece(Modifier.fillMaxWidth())
             Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+// A client's own.
+
+@Composable
+internal fun ProjectArt() = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Figure("2", "Ready to check"); Figure("6", "In progress") }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Figure("1", "Needs you"); Figure("14", "Done") }
+}
+
+@Composable
+internal fun RequestArt() = Column(Modifier.width(272.dp), Arrangement.spacedBy(12.dp)) {
+    Surface(Modifier.align(Alignment.End), MaterialTheme.shapes.extraLarge, MaterialTheme.colorScheme.primary) {
+        Text("The basket forgets my address.", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.bodyMedium)
+    }
+    Piece {
+        Avatar("Priya Shah", null, size = 24.dp)
+        Text("Found it. The fix is in the next release.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+internal fun ApproveArt() = Piece(Modifier.width(280.dp)) {
+    Text("Gift card balance check", style = MaterialTheme.typography.titleMedium)
+    Text("Ready for you to check", Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+    Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
+        Button({}) { Text("Approve") }
+        OutlinedButton({}) { Text("Not yet") }
     }
 }

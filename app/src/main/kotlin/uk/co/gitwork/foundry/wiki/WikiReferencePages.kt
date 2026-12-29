@@ -1,5 +1,35 @@
 package uk.co.gitwork.foundry.wiki
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FormatBold
+import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.Title
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import uk.co.gitwork.foundry.core.model.MarkdownMark
+import uk.co.gitwork.foundry.core.model.WikiPageDraft
+import uk.co.gitwork.foundry.ui.AddButton
+import uk.co.gitwork.foundry.ui.ConfirmDialog
+import uk.co.gitwork.foundry.ui.FormScreen
+import uk.co.gitwork.foundry.ui.MenuAction
+import uk.co.gitwork.foundry.ui.OverflowMenu
+import uk.co.gitwork.foundry.ui.PageMargin
+import uk.co.gitwork.foundry.ui.SwitchRow
+import uk.co.gitwork.foundry.ui.TextFieldRow
+import java.time.Instant
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -69,8 +99,11 @@ import uk.co.gitwork.foundry.ui.rememberFileOpener
 fun TextPagesPage(model: WikiModel, wiki: ClientWiki) {
     val navigator = LocalNavigator.current
     val pages = wiki.textPages.pages
-    DetailPage("Pages", navigator::back) { padding ->
-        WikiList(padding, { model.load() }, empty = if (pages.isEmpty()) "No pages yet" to "Pages written on the web appear here." else null) {
+    val writes = model.rights.files
+    var adding by rememberSaveable { mutableStateOf(false) }
+    if (adding) TextPageForm(model, null) { adding = false }
+    DetailPage("Pages", navigator::back, floatingActionButton = { if (writes) AddButton("New page") { adding = true } }) { padding ->
+        WikiList(padding, { model.load() }, writes, empty = if (pages.isEmpty()) "No pages yet" to "Notes, rules and anything worth keeping, written by you or ${if (model.isClient) "the team" else "the client"}." else null) {
             cards(pages, "pages") { page, cell ->
                 WikiCard(cell, { navigator.open(WikiPageRoute(model.slug, WikiSectionId.PAGES, page.id)) }) {
                     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
@@ -91,7 +124,64 @@ internal val ClientWiki.TextPage.firstWords: String
 fun TextPagePage(model: WikiModel, wiki: ClientWiki, id: String) {
     val page = wiki.textPages.pages.firstOrNull { it.id == id } ?: return GonePage("Pages")
     val by = (page.updatedByName ?: page.createdByName)?.let { "Edited by $it, " } ?: "Edited "
-    ReaderPage(page.title, page.content.orEmpty(), page.updatedAt?.let { by + ago(it) }, model.webUrl("pages", page.id), folds = true)
+    val navigator = LocalNavigator.current
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    ReaderPage(page.title, page.content.orEmpty(), page.updatedAt?.let { by + ago(it) }, if (model.isClient) null else model.webUrl("pages", page.id), folds = true) {
+        if (model.rights.files) {
+            IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Edit") }
+            OverflowMenu(listOf(MenuAction("Delete page", Icons.Rounded.Delete, destructive = true) { deleting = true }))
+        }
+    }
+    if (editing) TextPageForm(model, page) { editing = false }
+    if (deleting) ConfirmDialog(
+        "Delete \u201C${page.title.ifBlank { "Untitled" }}\u201D?",
+        if (model.isClient) "It goes for the team too. They can put it back if you change your mind." else "It goes for ${model.name} too. You can put it back on the web.", "Delete", onDismiss = { deleting = false },
+    ) {
+        deleting = false
+        model.now { deletePage(id) }
+        navigator.back()
+    }
+}
+
+/** A page's title and words, with a button for each mark it can have. Only what's changed is sent, and never over someone's newer words. */
+@Composable
+private fun TextPageForm(model: WikiModel, editing: ClientWiki.TextPage?, onDismiss: () -> Unit) {
+    var title by rememberSaveable { mutableStateOf(editing?.title.orEmpty()) }
+    var words by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(editing?.content.orEmpty())) }
+    var teamOnly by rememberSaveable { mutableStateOf(editing?.teamOnly == true) }
+    // As it was when the form opened, whatever arrives while it's open.
+    val base by rememberSaveable(stateSaver = savedForm()) { mutableStateOf(editing?.updatedAt?.toString()) }
+    val wasTitle = rememberSaveable { editing?.title.orEmpty() }
+    val wasWords = rememberSaveable { editing?.content.orEmpty() }
+    val wasTeamOnly = rememberSaveable { editing?.teamOnly == true }
+    FormScreen(
+        if (editing == null) "New page" else "Edit page", "Save", onDismiss, edited = title != wasTitle || words.text != wasWords || teamOnly != wasTeamOnly, canSave = title.isNotBlank(),
+        onSave = {
+            model.savePage(editing?.id, WikiPageDraft(
+                title = title.trim().takeIf { editing == null || it != wasTitle }, content = words.text.takeIf { editing == null || it != wasWords },
+                baseUpdatedAt = base?.let(Instant::parse), teamOnly = teamOnly.takeIf { !model.isClient && it != wasTeamOnly },
+            ))
+        },
+    ) {
+        TextFieldRow("Title", title, { title = it })
+        Row(Modifier.padding(horizontal = PageMargin)) {
+            listOf(
+                Triple(MarkdownMark.HEADING, Icons.Rounded.Title, "Heading"), Triple(MarkdownMark.BOLD, Icons.Rounded.FormatBold, "Bold"),
+                Triple(MarkdownMark.BULLETS, Icons.AutoMirrored.Rounded.FormatListBulleted, "Bulleted list"), Triple(MarkdownMark.NUMBERS, Icons.Rounded.FormatListNumbered, "Numbered list"),
+            ).forEach { (mark, icon, label) ->
+                IconButton({
+                    val marked = mark.applied(words.text, words.selection.min, words.selection.max)
+                    words = TextFieldValue(marked.text, TextRange(marked.start, marked.end))
+                }) { Icon(icon, label) }
+            }
+        }
+        OutlinedTextField(
+            words, { words = it }, Modifier.fillMaxWidth().padding(horizontal = PageMargin), label = { Text("Page") }, minLines = 10,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        )
+        if (!model.isClient) SwitchRow("Team only", teamOnly, supporting = "Kept off ${model.name}\u2019s copy") { teamOnly = it }
+    }
 }
 
 // Docs
@@ -217,7 +307,7 @@ fun PlatformsPage(model: WikiModel, wiki: ClientWiki) {
     val navigator = LocalNavigator.current
     val platforms = wiki.platforms.platforms
     DetailPage("Platforms", navigator::back) { padding ->
-        WikiList(padding, { model.load() }, empty = if (platforms.isEmpty()) "No platforms" to "Platforms added in Portal appear here." else null) {
+        WikiList(padding, { model.load() }, empty = if (platforms.isEmpty()) "No platforms" to if (model.isClient) "Your apps and sites appear here." else "Platforms added in Portal appear here." else null) {
             cards(platforms, "platforms") { platform, cell ->
                 val where = platform.url?.ifBlank { null }?.let(::hostOf) ?: platform.platformType?.ifBlank { null } ?: "No link yet"
                 WikiCard(cell, { navigator.open(WikiPageRoute(model.slug, WikiSectionId.PLATFORMS, platform.id)) }) {
@@ -246,7 +336,7 @@ fun PlatformPage(model: WikiModel, wiki: ClientWiki, id: String) {
             header("Sign-in details")
             item("logins") {
                 GroupRow(if (platform.hasLogins == true) "Gitwork holds sign-in details" else "No sign-in details held", leading = if (platform.hasLogins == true) { { Icon(Icons.Rounded.Lock, null) } } else null)
-                GroupNote("Sign-in details are never sent to the wiki. The team reads them in Portal.")
+                GroupNote(if (model.isClient) "Kept safe by the team. They\u2019re never shown here." else "Sign-in details are never sent to the wiki. The team reads them in Portal.")
             }
         }
     }
@@ -285,7 +375,7 @@ fun ResourcesPage(model: WikiModel, wiki: ClientWiki) {
     DetailPage("Resources", LocalNavigator.current::back) { padding ->
         WikiList(padding, { model.load() }, empty = if (documents.isEmpty()) "No resources" to "Files and links added on the web appear here." else null) {
             cards(documents, "resources") { document, cell ->
-                val path = WikiFiles.document(model.slug, document.id)
+                val path = WikiFiles.document(model.door, document.id)
                 val url = if (document.isFile) null else api.absoluteUrl(document.url)
                 WikiCard(
                     cell, if (document.isFile) ({ opener.open(path, document.fileName ?: document.title) }) else url?.let { { openWeb(context, it) } },

@@ -78,7 +78,7 @@ fun DeliveryPage(model: WikiModel, wiki: ClientWiki) {
                         0 -> FigureCard("${summary.phasesInFlight}", "In flight", cell)
                         1 -> FigureCard("${summary.phasesNotStarted}", "Not started", cell)
                         else -> FigureCard(
-                            "$waiting", "Waiting on ${wiki.clientName}", cell, if (waiting > 0) FoundryTheme.severity.warning else Color.Unspecified,
+                            "$waiting", if (model.isClient) "Waiting on you" else "Waiting on ${wiki.clientName}", cell, if (waiting > 0) FoundryTheme.severity.warning else Color.Unspecified,
                             if (waiting > 0) ({ navigator.open(WikiPageRoute(model.slug, WikiSectionId.INTAKE)) }) else null,
                         )
                     }
@@ -150,7 +150,7 @@ fun TeamPage(model: WikiModel, wiki: ClientWiki) {
     val navigator = LocalNavigator.current
     DetailPage("Team", navigator::back) { padding ->
         val nobody = wiki.team.isEmpty() && wiki.productTeam.isEmpty()
-        WikiList(padding, { model.load() }, empty = if (nobody) "No one yet" to "People placed on the client in Staff appear here." else null) {
+        WikiList(padding, { model.load() }, empty = if (nobody) "No one yet" to if (model.isClient) "The people working with you appear here." else "People placed on the client in Staff appear here." else null) {
             for ((title, people) in listOf("Product team" to wiki.productTeam, "Developers" to wiki.team)) {
                 if (people.isEmpty()) continue
                 header(title)
