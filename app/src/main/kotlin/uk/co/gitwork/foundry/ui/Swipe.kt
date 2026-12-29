@@ -16,7 +16,8 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,7 +40,10 @@ class SwipeAction(val label: String, val icon: ImageVector, val destructive: Boo
 @Composable
 fun SwipeRow(position: RowPosition, start: SwipeAction? = null, end: SwipeAction? = null, modifier: Modifier = Modifier, row: @Composable () -> Unit) {
     if (start == null && end == null) return row()
-    val state = rememberSwipeToDismissBoxState()
+    // Not `rememberSwipeToDismissBoxState`: that one is saved, so a row put back in its list (Undo, or
+    // Foundry refusing) would come back already swiped and do it again, for ever.
+    val threshold = SwipeToDismissBoxDefaults.positionalThreshold
+    val state = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, threshold) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val armed = state.targetValue != SwipeToDismissBoxValue.Settled

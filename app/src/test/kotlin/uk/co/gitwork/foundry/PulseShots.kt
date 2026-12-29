@@ -26,16 +26,16 @@ class PulseShots(look: Look) : ScreenshotTest(look) {
 
     @Test fun nothingFound() = shot("pulse-search", PulseRoute) { compose.onNode(hasSetTextAction()).performTextInput("lighthouse") }
 
-    @Test fun newScan() = shot("pulse-new", PulseRoute) { text("New scan").performClick() }
+    @Test fun newScan() = shot("pulse-new", PulseRoute) { compose.onNode(hasContentDescription("New scan")).performClick() }
 
     @Test fun newScanFilled() = shot("pulse-new-filled", PulseRoute) {
-        text("New scan").performClick()
+        compose.onNode(hasContentDescription("New scan")).performClick()
         settle()
         compose.onNode(hasSetTextAction() and hasText("Website or GitHub repository")).performTextInput("tidewater/tidewater-api")
     }
 
     @Test fun describing() = shot("pulse-new-described", PulseRoute) {
-        text("New scan").performClick()
+        compose.onNode(hasContentDescription("New scan")).performClick()
         settle()
         text("Description").performClick()
     }

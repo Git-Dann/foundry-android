@@ -147,7 +147,7 @@ private fun NotificationRow(item: FoundryNotification, position: RowPosition, on
         overline = { Text(Dates.time(item.updatedAt) + if (item.count > 1) " \u00B7 ${item.count} times" else "") },
         trailing = if (item.read) null else { { Box { Badge(containerColor = MaterialTheme.colorScheme.primary) } } },
         onLongClick = onMenu, onLongClickLabel = "More actions", onClick = onOpen,
-    ) { Text(item.title, fontWeight = if (item.read) null else FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    ) { Text(item.words, fontWeight = if (item.read) null else FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis) }
 }
 
 private val NotificationTab.empty: String get() = when (this) {

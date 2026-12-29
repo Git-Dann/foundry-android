@@ -106,7 +106,7 @@ class WorkFormTests {
 
     @Test fun `a new to-do begun in quick add`() {
         open(WorkRoute)
-        tap("New to-do")
+        press("New to-do")
         type("Water the plants", into = "New to-do")
         tap("Add details")
         turn()
@@ -115,7 +115,7 @@ class WorkFormTests {
 
     @Test fun `a new task on a board`() {
         open(BoardRoute("harbour-health", "Harbour Health"))
-        tap("New task")
+        press("New task")
         type("Check the forms", into = "Title")
         turn()
         assertStillWritten("Check the forms")

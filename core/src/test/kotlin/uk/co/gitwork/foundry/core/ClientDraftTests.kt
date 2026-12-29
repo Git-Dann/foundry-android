@@ -86,7 +86,6 @@ class ClientDraftTests {
     @Test fun `pages on the web`() {
         val base = "https://foundry.example/".toHttpUrl()
         assertEquals("https://foundry.example/app/portal/acme", base.portalUrl("acme").toString())
-        assertEquals("https://foundry.example/app/portal/acme/tasks", base.boardUrl("acme").toString())
         assertEquals("https://foundry.example/wiki/acme", base.wikiUrl("acme").toString())
         val page = base.wikiUrl("acme", section = "pages", page = "p 1")
         assertEquals("https://foundry.example/wiki/acme?section=pages&page=p%201", page.toString())

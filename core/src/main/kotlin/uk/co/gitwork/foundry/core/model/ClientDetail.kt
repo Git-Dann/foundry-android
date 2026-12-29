@@ -356,9 +356,6 @@ data class DeliveryTimeline(val weeks: List<Week>, val state: State, val readAt:
 /** The client's page in Portal. */
 fun HttpUrl.portalUrl(clientSlug: String): HttpUrl = newBuilder().addPathSegments("app/portal").addPathSegment(clientSlug).build()
 
-/** The client's task board. */
-fun HttpUrl.boardUrl(clientSlug: String): HttpUrl = portalUrl(clientSlug).newBuilder().addPathSegment("tasks").build()
-
 // Who's on the client
 
 /** A developer who can be put on a client, from Staff. */

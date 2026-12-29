@@ -57,12 +57,12 @@ class PortalShots(look: Look) : ScreenshotTest(look) {
     @Test fun cardChanges() = client("portal-card-changes") { tap("Fix the blank map", substring = true); tap("Changes needed") }
     @Test fun requests() = client("portal-requests") { tap("Requests") }
     @Test fun answer() = client("portal-answer") { tap("Requests"); tap("Which countries", substring = true) }
-    @Test fun newRequest() = client("portal-request-new") { tap("Requests"); tap("New request") }
+    @Test fun newRequest() = client("portal-request-new") { tap("Requests"); describe("New request") }
     @Test fun request() = client("portal-request") { tap("Requests"); tap("Bigger buttons", substring = true) }
     @Test fun changelog() = client("portal-changelog") { tap("Changelog") }
     @Test fun pages() = client("portal-pages") { menu("Pages") }
     @Test fun newPage() = client("portal-page-new") {
-        menu("Pages"); tap("New page")
+        menu("Pages"); describe("New page")
         compose.onAllNodes(hasSetTextAction()).onLast().performTextInput("What we agreed")
         describe("Heading")
     }

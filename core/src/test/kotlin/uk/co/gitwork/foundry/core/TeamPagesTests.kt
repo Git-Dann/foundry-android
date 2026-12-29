@@ -35,6 +35,10 @@ class TeamPagesTests {
         ).first()
         assertEquals(NotificationRoute.Task("t1", "northwind"), notification.route)
         assertEquals(2, notification.count)
+        // Slack's coloured circle goes, and nothing else does.
+        assertEquals("Booking API is down", notification.copy(title = "\uD83D\uDD34 Booking API is down").words)
+        assertEquals("Slow", notification.copy(title = "\u26A0\uFE0F Slow").words)
+        for (title in listOf("3 tasks for you", "Priya mentioned you", "")) assertEquals(title, notification.copy(title = title).words)
         val counts = read<UnreadCounts>("""{"unread":3,"byTab":{"for-you":3,"clients":1}}""")
         assertEquals(listOf(3, 1, 0), NotificationTab.entries.map { counts[it] })
     }

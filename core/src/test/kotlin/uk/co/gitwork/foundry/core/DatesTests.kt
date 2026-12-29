@@ -17,7 +17,9 @@ class DatesTests {
         assertEquals("Yesterday", Dates.day(today.minusDays(1), today))
         assertEquals("Monday", Dates.day(today.plusDays(5), today))
         assertEquals("30 Dec", Dates.day(today.plusDays(7), today))
-        assertEquals("2 Jan 2027", Dates.day(LocalDate.of(2027, 1, 2), today))
+        // Next week needs no year, whatever year it's in; next August does.
+        assertEquals("2 Jan", Dates.day(LocalDate.of(2027, 1, 2), today))
+        assertEquals("2 Aug 2027", Dates.day(LocalDate.of(2027, 8, 2), today))
         assertEquals("21 Dec", Dates.day(today.minusDays(2), today))
     }
 

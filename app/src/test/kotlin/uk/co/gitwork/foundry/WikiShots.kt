@@ -71,7 +71,7 @@ class WikiShots(look: Look) : ScreenshotTest(look) {
 
     @Test fun requestFoot() = shot("wiki-request-foot", page(WikiSectionId.INTAKE, "r1")) { compose.onAllNodes(hasScrollToNodeAction()).onLast().performTouchInput { repeat(4) { swipeUp() } } }
 
-    @Test fun requestNew() = shot("wiki-request-new", page(WikiSectionId.INTAKE)) { text("New request").performClick() }
+    @Test fun requestNew() = shot("wiki-request-new", page(WikiSectionId.INTAKE)) { press("New request") }
 
     @Test fun launchpad() = shot("wiki-launchpad", page(WikiSectionId.LAUNCHPAD))
 
@@ -107,7 +107,7 @@ class WikiShots(look: Look) : ScreenshotTest(look) {
 
     @Test fun monitorFoot() = shot("wiki-monitor-foot", page(WikiSectionId.MONITORS, "mo1")) { reveal("Domain renews") }
 
-    @Test fun monitorNew() = shot("wiki-monitor-new", page(WikiSectionId.MONITORS)) { text("New monitor").performClick() }
+    @Test fun monitorNew() = shot("wiki-monitor-new", page(WikiSectionId.MONITORS)) { press("New monitor") }
 
     @Test fun maintenance() = shot("wiki-monitor-maintenance", page(WikiSectionId.MONITORS, "mo2")) { text("Pause alerts for maintenance").performClick() }
 
@@ -119,7 +119,7 @@ class WikiShots(look: Look) : ScreenshotTest(look) {
 
     @Test fun changelogFound() = shot("wiki-changelog-found", page(WikiSectionId.CHANGELOG, "ch5"))
 
-    @Test fun changelogNew() = shot("wiki-changelog-new", page(WikiSectionId.CHANGELOG)) { text("New entry").performClick() }
+    @Test fun changelogNew() = shot("wiki-changelog-new", page(WikiSectionId.CHANGELOG)) { press("New entry") }
 
     @Test fun pages() = shot("wiki-pages", page(WikiSectionId.PAGES))
 

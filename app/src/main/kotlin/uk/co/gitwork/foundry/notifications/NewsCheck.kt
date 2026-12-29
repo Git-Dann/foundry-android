@@ -59,7 +59,7 @@ class NewsCheck(context: Context, parameters: WorkerParameters) : CoroutineWorke
             item.id, ID,
             NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(item.title)
+                .setContentTitle(item.words)
                 .setContentText(item.body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(item.body))
                 .setWhen(item.updatedAt.toEpochMilli()).setShowWhen(true)

@@ -46,44 +46,47 @@ import uk.co.gitwork.foundry.ui.MessageDialog
 fun QuickAddSheet(
     place: MyWorkPlace?, day: String?, lists: List<MyWorkList>,
     onDismiss: () -> Unit, onDetails: (MyWorkDraft) -> Unit, onAdd: suspend (MyWorkDraft) -> String?,
-) = FoundrySheet(onDismiss) { close ->
+) {
     var text by rememberSaveable { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
-    val draft = draft(text, place, lists, day)
-    val fits = text.isNotBlank() && draft.title.length <= 500
-    val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf<String?>(null) }
-    val add: () -> Unit = {
-        if (fits && !saving) {
-            saving = true
-            scope.launch {
-                failure = try { onAdd(draft) } finally { saving = false }
-                if (failure == null) close()
+    // The sheet asks before a line that was typed goes.
+    FoundrySheet(onDismiss, edited = text.isNotBlank(), sending = saving) { close ->
+        val focus = remember { FocusRequester() }
+        val draft = draft(text, place, lists, day)
+        val fits = text.isNotBlank() && draft.title.length <= 500
+        val scope = rememberCoroutineScope()
+        var failure by remember { mutableStateOf<String?>(null) }
+        val add: () -> Unit = {
+            if (fits && !saving) {
+                saving = true
+                scope.launch {
+                    failure = try { onAdd(draft) } finally { saving = false }
+                    if (failure == null) close()
+                }
             }
         }
-    }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+        LaunchedEffect(Unit) { focus.requestFocus() }
 
-    TextField(
-        text, { text = it.replace("\n", " ") }, Modifier.fillMaxWidth().padding(horizontal = 8.dp).focusRequester(focus),
-        textStyle = MaterialTheme.typography.titleLarge, placeholder = { Text("New to-do", style = MaterialTheme.typography.titleLarge) },
-        maxLines = 4,
-        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { add() },
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-        ),
-    )
-    val summary = whenAndWhere(draft.dueDate, draft.dueTime, null, lists.firstOrNull { it.id == draft.listId }?.name)
-    Text(
-        summary.ifEmpty { "Try \u201CCall Harry Fri 3pm\u201D" }, Modifier.padding(horizontal = 24.dp),
-        style = MaterialTheme.typography.bodyMedium,
-        color = if (summary.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
-    )
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 24.dp, top = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        TextButton({ onDetails(if (text.isBlank()) draft.copy(title = "") else draft); close() }, enabled = !saving) { Text("Add details") }
-        Button(add, enabled = fits && !saving) { if (saving) LoadingIndicator(Modifier.size(24.dp)) else Text("Save") }
+        TextField(
+            text, { text = it.replace("\n", " ") }, Modifier.fillMaxWidth().padding(horizontal = 8.dp).focusRequester(focus),
+            textStyle = MaterialTheme.typography.titleLarge, placeholder = { Text("New to-do", style = MaterialTheme.typography.titleLarge) },
+            maxLines = 4,
+            keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { add() },
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+            ),
+        )
+        val summary = whenAndWhere(draft.dueDate, draft.dueTime, null, lists.firstOrNull { it.id == draft.listId }?.name)
+        Text(
+            summary.ifEmpty { "Try \u201CCall Harry Fri 3pm\u201D" }, Modifier.padding(horizontal = 24.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (summary.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+        )
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 24.dp, top = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            TextButton({ onDetails(if (text.isBlank()) draft.copy(title = "") else draft); close() }, enabled = !saving) { Text("Add details") }
+            Button(add, enabled = fits && !saving) { if (saving) LoadingIndicator(Modifier.size(24.dp)) else Text("Save") }
+        }
+        failure?.let { MessageDialog("Couldn\u2019t save", it) { failure = null } }
     }
-    failure?.let { MessageDialog("Couldn\u2019t save", it) { failure = null } }
 }

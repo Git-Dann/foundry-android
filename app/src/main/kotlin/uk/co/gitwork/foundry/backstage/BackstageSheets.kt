@@ -237,62 +237,65 @@ private fun AbsenceSheet(absence: BackstageAbsence, model: BackstageModel, onDis
 
 /** One person's allowance: what they've booked and, for whoever may, their days a year and whether they approve leave. */
 @Composable
-private fun BalanceSheet(member: BackstageMember, model: BackstageModel, onDismiss: () -> Unit) = FoundrySheet(onDismiss, member.name) { close ->
-    val scope = rememberCoroutineScope()
+private fun BalanceSheet(member: BackstageMember, model: BackstageModel, onDismiss: () -> Unit) {
     val allowance = model.balances[member.id]
     val wasStandard = allowance?.isDefaultAllowance ?: true
+    val was = allowance?.allocated?.toInt()?.toString().orEmpty()
     var standard by rememberSaveable { mutableStateOf(wasStandard) }
-    var typed by rememberSaveable { mutableStateOf(allowance?.allocated?.toInt()?.toString().orEmpty()) }
+    var typed by rememberSaveable { mutableStateOf(was) }
     var saving by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var approving by remember { mutableStateOf<Boolean?>(null) }
-    var approverSet by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val whole = typed.trim().toIntOrNull()?.takeIf { it in 0..366 }
+    FoundrySheet(onDismiss, member.name, edited = standard != wasStandard || !standard && typed.trim() != was, sending = saving) { close ->
+        val scope = rememberCoroutineScope()
+        var problem by remember { mutableStateOf<String?>(null) }
+        var approving by remember { mutableStateOf<Boolean?>(null) }
+        var approverSet by rememberSaveable { mutableStateOf<Boolean?>(null) }
+        val whole = typed.trim().toIntOrNull()?.takeIf { it in 0..366 }
 
-    if (allowance != null) {
-        Facts("Left" to days(allowance.remaining), "Booked" to days(allowance.used), "Waiting for approval" to days(allowance.pending).takeIf { allowance.pending > 0 })
-        GroupNote("Their holiday year runs ${Dates.range(allowance.periodStart, allowance.periodEnd)}" + if (allowance.fromStartDate) ", from the day they started." else ".")
-    }
-    if (allowance != null && model.canChangeAllowance(member.id)) {
-        SectionHeader("Allowance")
-        SwitchRow("Use the standard allowance", standard, supporting = "What the business gives everyone") { standard = it }
-        if (!standard) TextFieldRow(
-            "Days a year", typed, { typed = it }, Modifier.padding(top = 8.dp), isError = whole == null,
-            supporting = if (whole == null) "Enter a whole number of days, 0 to 366." else null, keyboard = KeyboardOptions(keyboardType = KeyboardType.Number),
-        )
-        if (standard != wasStandard || (!standard && whole?.toDouble() != allowance.allocated)) SheetButtons("Save", {
-            saving = true
-            scope.launch {
-                problem = model.setAllowance(member.id, if (standard) null else whole)
-                saving = false
-                if (problem == null) close()
-            }
-        }, enabled = !saving && (standard || whole != null))
-    }
-    if (model.isAdmin && member.id != model.userId) {
-        SectionHeader("Approving leave")
-        GroupRow("Let them approve leave", position = RowPosition(0, 2), enabled = !saving) { approving = true }
-        GroupRow("Stop them approving leave", position = RowPosition(1, 2), enabled = !saving) { approving = false }
-        GroupNote(when (approverSet) {
-            true -> "${member.name} can approve leave now."
-            false -> "${member.name} can\u2019t approve leave now."
-            null -> "Foundry doesn\u2019t say here whether they already can. Staff on the web does."
-        })
-    }
-    approving?.let { allow ->
-        ConfirmDialog(
-            if (allow) "Let ${member.name} approve leave?" else "Stop ${member.name} approving leave?",
-            if (allow) "They\u2019ll see everyone\u2019s requests and allowances, and can mark people off." else "Requests stop going to them.",
-            if (allow) "Let them approve" else "Stop them", destructive = !allow, onDismiss = { approving = null },
-        ) {
-            approving = null
-            saving = true
-            scope.launch {
-                problem = model.setApprover(member.id, allow)
-                if (problem == null) approverSet = allow
-                saving = false
+        if (allowance != null) {
+            Facts("Left" to days(allowance.remaining), "Booked" to days(allowance.used), "Waiting for approval" to days(allowance.pending).takeIf { allowance.pending > 0 })
+            GroupNote("Their holiday year runs ${Dates.range(allowance.periodStart, allowance.periodEnd)}" + if (allowance.fromStartDate) ", from the day they started." else ".")
+        }
+        if (allowance != null && model.canChangeAllowance(member.id)) {
+            SectionHeader("Allowance")
+            SwitchRow("Use the standard allowance", standard, supporting = "What the business gives everyone") { standard = it }
+            if (!standard) TextFieldRow(
+                "Days a year", typed, { typed = it }, Modifier.padding(top = 8.dp), isError = whole == null,
+                supporting = if (whole == null) "Enter a whole number of days, 0 to 366." else null, keyboard = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            if (standard != wasStandard || (!standard && whole?.toDouble() != allowance.allocated)) SheetButtons("Save", {
+                saving = true
+                scope.launch {
+                    problem = model.setAllowance(member.id, if (standard) null else whole)
+                    saving = false
+                    if (problem == null) close()
+                }
+            }, enabled = !saving && (standard || whole != null))
+        }
+        if (model.isAdmin && member.id != model.userId) {
+            SectionHeader("Approving leave")
+            GroupRow("Let them approve leave", position = RowPosition(0, 2), enabled = !saving) { approving = true }
+            GroupRow("Stop them approving leave", position = RowPosition(1, 2), enabled = !saving) { approving = false }
+            GroupNote(when (approverSet) {
+                true -> "${member.name} can approve leave now."
+                false -> "${member.name} can\u2019t approve leave now."
+                null -> "Foundry doesn\u2019t say here whether they already can. Staff on the web does."
+            })
+        }
+        approving?.let { allow ->
+            ConfirmDialog(
+                if (allow) "Let ${member.name} approve leave?" else "Stop ${member.name} approving leave?",
+                if (allow) "They\u2019ll see everyone\u2019s requests and allowances, and can mark people off." else "Requests stop going to them.",
+                if (allow) "Let them approve" else "Stop them", destructive = !allow, onDismiss = { approving = null },
+            ) {
+                approving = null
+                saving = true
+                scope.launch {
+                    problem = model.setApprover(member.id, allow)
+                    if (problem == null) approverSet = allow
+                    saving = false
+                }
             }
         }
+        problem?.let { MessageDialog("That didn\u2019t save", it) { problem = null } }
     }
-    problem?.let { MessageDialog("That didn\u2019t save", it) { problem = null } }
 }

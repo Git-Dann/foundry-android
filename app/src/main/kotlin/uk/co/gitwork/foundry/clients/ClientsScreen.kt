@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.clients
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -126,8 +127,11 @@ internal fun ClientsScreen() {
                     verticalItemSpacing = 12.dp,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (stages.size > 1) item("stages", span = StaggeredGridItemSpan.FullLine) {
-                        Stages(stages, stage, count = { s -> clients.count { it.stage == s } }) { chosen = it }
+                    // Always there, if empty: leads and paused arrive after the list, and an item put in
+                    // above the first card would be scrolled out of sight.
+                    item("stages", span = StaggeredGridItemSpan.FullLine) {
+                        if (stages.size > 1) Stages(stages, stage, count = { s -> clients.count { it.stage == s } }) { chosen = it }
+                        else Spacer(Modifier.height(1.dp))
                     }
                     items(shown, key = { it.id }, contentType = { "client" }) { ClientCard(it, Modifier.animateItem()) }
                     if (model.deleted.isNotEmpty()) item("deleted", span = StaggeredGridItemSpan.FullLine) {

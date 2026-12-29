@@ -57,7 +57,7 @@ fun StandupForm(opened: MyDay, model: HomeModel, onDismiss: () -> Unit) {
     val sent = day.update.sentAt(phase)
 
     FormScreen(
-        "Stand-up", if (sent == null) "Send" else "Send again", onDismiss,
+        "Standup", if (sent == null) "Send" else "Send again", onDismiss,
         edited = note != firstNote || weekPlan != firstPlan,
         canSave = day.canSend(phase, left, weekPlan.takeIf { showsWeek }),
         question = FormQuestion(

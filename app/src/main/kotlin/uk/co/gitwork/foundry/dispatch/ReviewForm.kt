@@ -28,6 +28,8 @@ import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.SectionHeader
 import uk.co.gitwork.foundry.ui.SwitchRow
 import uk.co.gitwork.foundry.ui.TextFieldRow
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import java.time.LocalDate
 
 /**
@@ -36,8 +38,19 @@ import java.time.LocalDate
  */
 @Composable
 internal fun ReviewForm(preview: DispatchActionPreview, onDismiss: () -> Unit, onConfirm: suspend (DispatchActionEdits?) -> String?) {
-    val tasks = remember { preview.items.map(::TaskDraft) }
-    val update = remember { UpdateDraft(preview.fields) }
+    // Kept when Android puts the app away and brings it back.
+    val tasks = rememberSaveable(saver = listSaver(
+        save = { list -> list.flatMap { listOf(it.title, it.isMine.toString(), it.due?.toString()) } },
+        restore = { kept ->
+            preview.items.map(::TaskDraft).onEachIndexed { i, task ->
+                task.title = kept[i * 3].orEmpty(); task.isMine = kept[i * 3 + 1].toBoolean(); task.due = kept[i * 3 + 2]?.let(LocalDate::parse)
+            }
+        },
+    )) { preview.items.map(::TaskDraft) }
+    val update = rememberSaveable(saver = listSaver(
+        save = { listOf(it.title, it.status, it.due?.toString()) },
+        restore = { (title, status, due) -> UpdateDraft(preview.fields).also { it.title = title; it.status = status; it.due = due?.let(LocalDate::parse) } },
+    )) { UpdateDraft(preview.fields) }
     val edits = if (preview.style == Style.CREATE) edits(tasks) else update.edits()
     FormScreen(
         preview.kind, preview.confirmTitle, onDismiss, edited = edits != null,

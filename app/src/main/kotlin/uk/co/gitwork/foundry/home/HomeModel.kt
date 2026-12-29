@@ -232,7 +232,7 @@ class HomeModel(private val app: AppModel) : ViewModel() {
         }
     }
 
-    // Stand-up
+    // Standup
 
     suspend fun sendStandup(phase: StandupPhase, note: String?, weekPlan: String?, clientIds: List<String>?): StandupResult =
         api.send(HomeApi.sendStandup(phase, note, weekPlan, clientIds)).also(::apply)
