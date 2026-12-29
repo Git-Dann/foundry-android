@@ -103,7 +103,7 @@ private fun LazyListScope.tasks(model: HomeModel, tasks: List<HomeTask>, total: 
 @Composable
 fun StandupsScreen() {
     var evening by rememberSaveable { mutableStateOf(LocalTime.now().hour >= 13) }
-    HomeList("Daily updates", { it.roster }, { it.devs.isEmpty() }, "Nobody sends updates yet") { _, roster ->
+    HomeList("Standups", { it.roster }, { it.devs.isEmpty() }, "Nobody sends standups yet") { _, roster ->
         fun sent(person: StandupRoster.Person) = if (evening) person.pmPushedAt else person.amPushedAt
         item("part") { EitherButtons("Morning", "Evening", evening, { evening = it }) }
         val (done, waiting) = roster.devs.partition { sent(it) != null }

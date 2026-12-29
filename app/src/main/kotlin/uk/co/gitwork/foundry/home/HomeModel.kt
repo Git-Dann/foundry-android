@@ -43,7 +43,7 @@ import uk.co.gitwork.foundry.ui.Loadable
 
 /** Where Home's figures come from, as its notice names them. */
 enum class HomeSource(val title: String) {
-    NEEDS_YOU("Needs you"), TASKS("Your tasks"), MY_DAY("My day"), CALENDAR("Calendar"), STANDUPS("Daily updates"), PULSE("Pulse"), LEAVE("Leave"), EXPENSES("Expenses")
+    NEEDS_YOU("Needs you"), TASKS("Your tasks"), MY_DAY("My day"), CALENDAR("Calendar"), STANDUPS("Standups"), PULSE("Pulse"), LEAVE("Leave"), EXPENSES("Expenses")
 }
 
 /**

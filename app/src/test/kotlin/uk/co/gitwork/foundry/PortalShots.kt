@@ -45,7 +45,8 @@ class PortalShots(look: Look) : ScreenshotTest(look) {
 
     private fun describe(text: String) { compose.onAllNodes(hasContentDescription(text)).onFirst().performClick(); settle() }
 
-    private fun menu(section: String) { describe("Menu"); tap(section) }
+    /** The menu's own row, which is over the page: Home can have a card by the same name. */
+    private fun menu(section: String) { describe("Menu"); compose.onAllNodes(hasText(section) and hasClickAction()).onLast().performClick(); settle() }
 
     @Test fun home() = client("portal-home")
     @Test fun menu() = client("portal-menu") { describe("Menu") }

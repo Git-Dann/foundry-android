@@ -53,9 +53,9 @@ class WikiShots(look: Look) : ScreenshotTest(look) {
 
     @Test fun update() = shot("wiki-update", page(WikiSectionId.UPDATES)) { reveal("Offline maps are with Apple"); text("Offline maps are with Apple").performClick() }
 
-    @Test fun updateNew() = shot("wiki-update-new", page(WikiSectionId.UPDATES)) { text("Write update").performClick() }
+    @Test fun updateNew() = shot("wiki-update-new", page(WikiSectionId.UPDATES)) { press("Write update") }
 
-    @Test fun meetingsShare() = shot("wiki-meetings-share", page(WikiSectionId.MEETINGS)) { text("Share meetings").performClick() }
+    @Test fun meetingsShare() = shot("wiki-meetings-share", page(WikiSectionId.MEETINGS)) { press("Share meetings") }
 
     @Test fun meetings() = shot("wiki-meetings", page(WikiSectionId.MEETINGS))
 
@@ -79,7 +79,7 @@ class WikiShots(look: Look) : ScreenshotTest(look) {
 
     @Test fun launchpadQuestion() = shot("wiki-launchpad-question", page(WikiSectionId.LAUNCHPAD)) { text("Who answers App Store reviews?").performClick() }
 
-    @Test fun launchpadNew() = shot("wiki-launchpad-new", page(WikiSectionId.LAUNCHPAD)) { text("Add item").performClick() }
+    @Test fun launchpadNew() = shot("wiki-launchpad-new", page(WikiSectionId.LAUNCHPAD)) { press("Add item") }
 
     @Test fun launchpadDoc() = shot("wiki-launchpad-doc", page(WikiSectionId.LAUNCHPAD, "privacy"))
 
@@ -113,7 +113,7 @@ class WikiShots(look: Look) : ScreenshotTest(look) {
 
     @Test fun incident() = shot("wiki-incident", page(WikiSectionId.MONITORS, "i1"))
 
-    @Test fun incidentUpdate() = shot("wiki-incident-update", page(WikiSectionId.MONITORS, "i1")) { text("Post update").performClick() }
+    @Test fun incidentUpdate() = shot("wiki-incident-update", page(WikiSectionId.MONITORS, "i1")) { press("Post update") }
 
     @Test fun changelog() = shot("wiki-changelog", page(WikiSectionId.CHANGELOG))
 

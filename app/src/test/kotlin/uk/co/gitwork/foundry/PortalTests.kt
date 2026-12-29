@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -65,7 +66,7 @@ class PortalTests {
         val row = hasText(text, substring = true) and hasClickAction()
         fun isThere() = compose.onAllNodes(row).fetchSemanticsNodes().isNotEmpty()
         until { isThere() || runCatching { compose.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(row) }.isSuccess }
-        compose.onAllNodes(row).run { if (last) onLast() else onFirst() }.performClick()
+        compose.onAllNodes(row).run { if (last) onLast() else onFirst() }.also { runCatching { it.performScrollTo() } }.performClick()
     }
     private fun describe(text: String) {
         until { compose.onAllNodes(hasContentDescription(text)).fetchSemanticsNodes().isNotEmpty() }
