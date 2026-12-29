@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.portal
 
+import uk.co.gitwork.foundry.ui.PageSnackbar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -46,7 +46,6 @@ import uk.co.gitwork.foundry.ui.ChoiceMenu
 import uk.co.gitwork.foundry.ui.EmptyState
 import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.LoadableContent
-import uk.co.gitwork.foundry.ui.LocalSnackbar
 import uk.co.gitwork.foundry.ui.MenuAction
 import uk.co.gitwork.foundry.ui.pageBarColours
 import uk.co.gitwork.foundry.wiki.CardForm
@@ -82,7 +81,7 @@ fun PortalBoard(model: WikiModel) {
             val lane = lanes.getOrNull(pager.currentPage)?.takeIf { it.canAdd } ?: lanes.firstOrNull { it.canAdd && it.stage == TaskStatus.TODO } ?: lanes.firstOrNull { it.canAdd }
             if (lane != null) AddButton("New card") { addingTo = lane.key }
         },
-        snackbarHost = { SnackbarHost(LocalSnackbar.current) },
+        snackbarHost = { PageSnackbar() },
         containerColor = FoundryTheme.page,
     ) { padding ->
         val sides = LocalLayoutDirection.current

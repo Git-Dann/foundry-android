@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.shell
 
+import uk.co.gitwork.foundry.ui.PageSnackbar
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
@@ -15,7 +16,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarValue
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberContainedSearchBarState
 import androidx.compose.runtime.Composable
@@ -35,7 +35,6 @@ import uk.co.gitwork.foundry.search.SearchResultsList
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.ui.Avatar
 import uk.co.gitwork.foundry.ui.FoundryTheme
-import uk.co.gitwork.foundry.ui.LocalSnackbar
 
 /**
  * A tab's own page. The bar is Google's search bar, as in Gmail and Drive: the menu on the left, the
@@ -115,7 +114,7 @@ fun TabPage(
         },
         floatingActionButton = floatingActionButton,
         containerColor = FoundryTheme.page,
-        snackbarHost = { SnackbarHost(LocalSnackbar.current) },
+        snackbarHost = { PageSnackbar() },
     ) { content(it) }
 }
 

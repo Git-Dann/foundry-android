@@ -99,7 +99,7 @@ fun NeedsYouMenu(item: NeedsYouItem, model: HomeModel, open: Boolean, onDismiss:
             if (item.isOpen) add(MenuAction("Snooze", Icons.Rounded.Snooze, group = 1) { snoozing = true })
             else add(MenuAction("Bring back", Icons.AutoMirrored.Rounded.Undo, group = 1) { model.hold(item, NeedsYouHold.Clear) })
         }
-        if (item.canDismiss && item.isOpen) add(MenuAction("Dismiss", Icons.Rounded.Close, group = 1) { model.hold(item, NeedsYouHold.Dismiss) })
+        if (item.canDismiss && item.isOpen) add(MenuAction("Dismiss", Icons.Rounded.Close, group = 1) { model.dismiss(item) })
         val route = item.nativeRoute
         if (route != null) add(MenuAction(item.action, group = 2) { navigator.open(route, context) })
         else add(MenuAction("Open on the web", Icons.AutoMirrored.Rounded.OpenInNew, group = 2) { openWeb(context, item.href) })

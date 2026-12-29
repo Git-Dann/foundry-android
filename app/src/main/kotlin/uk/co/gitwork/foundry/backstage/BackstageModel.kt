@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.backstage
 
+import uk.co.gitwork.foundry.ui.offersUndo
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -91,6 +92,9 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
      * so that answer is thrown away and the list read again.
      */
     private var changes = 0
+    /** Decisions that can still be undone, which Foundry hasn't been told: a read now would put them back. */
+    private var undecided = 0
+    private fun isCurrent(asked: Int) = changes == asked && undecided == 0
 
     var error by mutableStateOf<ApiError?>(null)
 
@@ -168,11 +172,11 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
                 try { use(api.send(endpoint)) } catch (failure: ApiError) { problems += part to failure }
             }
             /** A list that a change here may have overtaken. */
-            fun <T> readList(part: String, endpoint: Endpoint<T>, use: (T) -> Unit) = read(part, endpoint) { if (changes == asked) use(it) }
+            fun <T> readList(part: String, endpoint: Endpoint<T>, use: (T) -> Unit) = read(part, endpoint) { if (isCurrent(asked)) use(it) }
             launch {
                 try {
                     val list = api.send(BackstageApi.leaveRequests())
-                    if (changes == asked) leaveById.take(list, { it.id }) { it.user.id == mine }
+                    if (isCurrent(asked)) leaveById.take(list, { it.id }) { it.user.id == mine }
                     state = Loadable.Ready(Unit)
                 } catch (failure: ApiError) {
                     if (state !is Loadable.Ready) state = Loadable.Failed(failure) else problems += "your leave" to failure
@@ -197,7 +201,7 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
         }
         missing = problems.map { it.first }
         missingReason = problems.firstOrNull()?.second?.message
-        return changes == asked
+        return changes == asked || undecided > 0
     }
 
     /** One list, read again if something changed here on the way. */
@@ -205,7 +209,7 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
         repeat(3) {
             val asked = changes
             val list = api.send(endpoint)
-            if (changes == asked) return use(list)
+            if (isCurrent(asked)) return use(list)
         }
     }
 
@@ -292,13 +296,13 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
         change(leaveById, request.id, request.copy(status = LeaveStatus.CANCELLED), BackstageApi.cancelLeave(request.id)) { leaveChanged(request.user.id) }
     }
 
-    fun approve(request: BackstageLeave) = now { decide(request, LeaveStatus.APPROVED, null) }
+    fun approve(request: BackstageLeave) = now { decide(request, LeaveStatus.APPROVED, null, "Approved") }
     suspend fun decline(request: BackstageLeave, reason: String?): String? = decide(request, LeaveStatus.REJECTED, reason)
 
-    private suspend fun decide(request: BackstageLeave, status: LeaveStatus, note: String?): String? {
+    private suspend fun decide(request: BackstageLeave, status: LeaveStatus, note: String?, said: String? = null): String? {
         val local = request.copy(status = status, approvedBy = BackstageDecider(userId, app.name), approvedAt = today, rejectionNote = note)
         val endpoint = if (status == LeaveStatus.APPROVED) BackstageApi.approveLeave(request.id, note) else BackstageApi.rejectLeave(request.id, note)
-        return change(leaveById, request.id, local, endpoint) { leaveChanged(request.user.id) }
+        return change(leaveById, request.id, local, endpoint, said) { leaveChanged(request.user.id) }
     }
 
     /** Leave moved: the figures and calendars built from it are read again, without holding up whoever changed it. */
@@ -365,12 +369,12 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
     }
 
     fun delete(expense: BackstageExpense) = now { drop(expensesById, expense.id, BackstageApi.deleteExpense(expense.id)) }
-    fun settle(expense: BackstageExpense, status: ExpenseStatus) = now { review(expense, status, null) }
+    fun settle(expense: BackstageExpense, status: ExpenseStatus) = now { review(expense, status, null, if (status == ExpenseStatus.REIMBURSED) "Marked as paid" else "Approved") }
     suspend fun reject(expense: BackstageExpense, reason: String?): String? = review(expense, ExpenseStatus.REJECTED, reason)
 
-    private suspend fun review(expense: BackstageExpense, status: ExpenseStatus, note: String?): String? {
+    private suspend fun review(expense: BackstageExpense, status: ExpenseStatus, note: String?, said: String? = null): String? {
         val local = expense.copy(status = status, reviewedBy = BackstageDecider(userId, app.name), reviewedAt = today, reviewNote = note ?: expense.reviewNote)
-        return change(expensesById, expense.id, local, BackstageApi.reviewExpense(expense.id, status, note))
+        return change(expensesById, expense.id, local, BackstageApi.reviewExpense(expense.id, status, note), said)
     }
 
     // Who may do what
@@ -401,11 +405,21 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
 
     // Changes
 
-    /** Shows it at once, then keeps what the server made of it, or puts it back and says why. */
-    private suspend fun <T> change(into: SnapshotStateMap<String, T>, id: String, local: T, endpoint: Endpoint<T>, then: () -> Unit = {}): String? {
+    /**
+     * Shows it at once, then keeps what the server made of it, or puts it back and says why. With [said]
+     * it can be undone, and goes to Foundry only once it hasn't been.
+     */
+    private suspend fun <T> change(into: SnapshotStateMap<String, T>, id: String, local: T, endpoint: Endpoint<T>, said: String? = null, then: () -> Unit = {}): String? {
         val before = into[id]
         into[id] = local
         changes += 1
+        undecided++
+        val undone = try { said != null && app.snackbar.offersUndo(said) } finally { undecided-- }
+        if (undone) {
+            if (before == null) into.remove(id) else into[id] = before
+            changes += 1
+            return null
+        }
         return try {
             into[id] = api.send(endpoint)
             changes += 1

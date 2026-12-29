@@ -7,7 +7,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -46,9 +45,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun Foundry(app: AppModel) {
     val useWallpaper by app.prefs.useWallpaper.collectAsStateWithLifecycle(false)
-    val snackbar = remember { SnackbarHostState() }
     FoundryTheme(app.brandSeed, useWallpaper) {
-        CompositionLocalProvider(LocalApp provides app, LocalSnackbar provides snackbar) {
+        CompositionLocalProvider(LocalApp provides app, LocalSnackbar provides app.snackbar) {
             Crossfade(app.phase::class) { phase ->
                 when (phase) {
                     AppModel.Phase.SignedIn::class -> WelcomeGate { Shell() }

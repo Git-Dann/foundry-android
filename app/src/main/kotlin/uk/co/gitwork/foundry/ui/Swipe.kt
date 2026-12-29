@@ -58,14 +58,19 @@ fun SwipeRow(position: RowPosition, start: SwipeAction? = null, end: SwipeAction
             val action = if (fromStart) start else end
             if (action != null && state.dismissDirection != SwipeToDismissBoxValue.Settled) {
                 val colours = MaterialTheme.colorScheme
+                val (fill, ink) = when {
+                    !armed -> colours.surfaceContainerHighest to colours.onSurfaceVariant
+                    action.destructive -> colours.error to colours.onError
+                    else -> colours.primary to colours.onPrimary
+                }
                 Row(
                     Modifier.fillMaxSize()
                         .padding(start = PageMargin, end = PageMargin, top = if (position.index > 0) ListItemDefaults.SegmentedGap else 0.dp)
                         .clip(position.shapes.shape)
-                        .background(if (armed) colours.primary else colours.surfaceContainerHighest)
+                        .background(fill)
                         .padding(horizontal = 24.dp),
                     if (fromStart) Arrangement.Start else Arrangement.End, Alignment.CenterVertically,
-                ) { Icon(action.icon, action.label, tint = if (armed) colours.onPrimary else colours.onSurfaceVariant) }
+                ) { Icon(action.icon, action.label, tint = ink) }
             }
         },
     ) { Row(Modifier.fillMaxWidth()) { row() } }

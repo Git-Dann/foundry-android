@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.dispatch
 
+import uk.co.gitwork.foundry.ui.PageSnackbar
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -35,7 +36,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -74,7 +74,6 @@ import uk.co.gitwork.foundry.ui.ClientChoices
 import uk.co.gitwork.foundry.ui.ClientPickerSheet
 import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.LoadingState
-import uk.co.gitwork.foundry.ui.LocalSnackbar
 import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.SnackbarMessage
 import uk.co.gitwork.foundry.ui.pageBarColours
@@ -111,7 +110,7 @@ fun DispatchScreen() {
                     Composer(chat, onPickClient = { picking = true }, Modifier.widthIn(max = chatWidth))
                 }
             },
-            snackbarHost = { SnackbarHost(LocalSnackbar.current) },
+            snackbarHost = { PageSnackbar() },
             containerColor = FoundryTheme.page,
             contentWindowInsets = WindowInsets(0),
         ) { padding ->

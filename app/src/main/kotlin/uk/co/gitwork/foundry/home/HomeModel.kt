@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.home
 
+import uk.co.gitwork.foundry.ui.offersUndo
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -176,7 +177,7 @@ class HomeModel(private val app: AppModel) : ViewModel() {
 
     fun run(action: NeedsYouAction, item: NeedsYouItem) {
         val endpoint = NeedsYouApi.run(action, null) ?: return
-        change(needsYouState, endpoint) { it.without(item) }
+        change(needsYouState, endpoint, "Dismissed".takeIf { action.isDismissal }) { it.without(item) }
     }
 
     private fun NeedsYou.without(item: NeedsYouItem) = copy(items = items.filter { it.id != item.id })
@@ -196,6 +197,12 @@ class HomeModel(private val app: AppModel) : ViewModel() {
             if (asking.isActive) answer.complete(failure) else error = failure
         }
         return answer.await()
+    }
+
+    /** Off the list, with a way back. */
+    fun dismiss(item: NeedsYouItem) {
+        hold(item, NeedsYouHold.Dismiss)
+        viewModelScope.launch { if (app.snackbar.offersUndo("Dismissed")) hold(item, NeedsYouHold.Clear) }
     }
 
     fun hold(item: NeedsYouItem, hold: NeedsYouHold) = change(needsYouState, NeedsYouApi.hold(hold, item)) { inbox ->
@@ -240,15 +247,17 @@ class HomeModel(private val app: AppModel) : ViewModel() {
     // Leave and expenses
 
     fun decide(request: LeaveRequest, approve: Boolean) =
-        change(leaveState, HomeApi.decideLeave(request.id, approve)) { list -> list.filter { it.id != request.id } }
+        change(leaveState, HomeApi.decideLeave(request.id, approve), "Approved".takeIf { approve }) { list -> list.filter { it.id != request.id } }
 
     fun review(claim: ExpenseClaim, approve: Boolean) =
-        change(expensesState, HomeApi.reviewExpense(claim.id, approve)) { list -> list.filter { it.id != claim.id } }
+        change(expensesState, HomeApi.reviewExpense(claim.id, approve), "Approved".takeIf { approve }) { list -> list.filter { it.id != claim.id } }
 
-    private fun <T> change(state: MutableState<Loadable<T>>, endpoint: Endpoint<*>, apply: (T) -> T) {
+    /** With [said], it can be undone, and goes to Foundry only once it hasn't been. */
+    private fun <T> change(state: MutableState<Loadable<T>>, endpoint: Endpoint<*>, said: String? = null, apply: (T) -> T) {
         val before = state.value.valueOrNull ?: return
         state.value = Loadable.Ready(apply(before))
         changing {
+            if (said != null && app.snackbar.offersUndo(said)) { state.value = Loadable.Ready(before); return@changing }
             try {
                 api.send(endpoint)
             } catch (failure: ApiError) {

@@ -141,7 +141,7 @@ private fun MessageRow(message: TeamMessage, sent: Boolean, model: MessagesModel
         SwipeRow(
             position,
             start = if (sent) null else SwipeAction(readLabel, readIcon) { model.setRead(message, unread) },
-            end = if (sent) SwipeAction("Delete", Icons.Rounded.Delete) { deleting = true } else SwipeAction("Remove", Icons.Rounded.Delete) { model.dismiss(message) },
+            end = if (sent) SwipeAction("Delete", Icons.Rounded.Delete, destructive = true) { deleting = true } else SwipeAction("Remove", Icons.Rounded.Delete, destructive = true) { model.dismiss(message, app.snackbar) },
         ) {
             GroupRow(
                 Modifier.semantics { if (!sent) stateDescription = if (unread) "Unread" else "Read" }, position,
@@ -153,7 +153,7 @@ private fun MessageRow(message: TeamMessage, sent: Boolean, model: MessagesModel
             ) { Text(message.subject, fontWeight = if (unread) FontWeight.Bold else null, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         ActionMenu(menu, { menu = false }, if (sent) listOf(MenuAction("Delete for everyone", Icons.Rounded.Delete, destructive = true) { deleting = true })
-        else listOf(MenuAction(readLabel, readIcon) { model.setRead(message, unread) }, MenuAction("Remove", Icons.Rounded.Delete, destructive = true) { model.dismiss(message) }))
+        else listOf(MenuAction(readLabel, readIcon) { model.setRead(message, unread) }, MenuAction("Remove", Icons.Rounded.Delete, destructive = true) { model.dismiss(message, app.snackbar) }))
     }
     if (deleting) DeleteForEveryone({ deleting = false }) { deleting = false; model.delete(message) }
 }
@@ -182,7 +182,7 @@ fun MessageScreen(id: String) {
                 if (message.isAuthor) listOf(MenuAction("Delete for everyone", Icons.Rounded.Delete, destructive = true) { deleting = true })
                 else listOf(
                     MenuAction("Mark as unread", Icons.Rounded.MarkEmailUnread) { model.setRead(message, false); navigator.back() },
-                    MenuAction("Remove", Icons.Rounded.Delete, destructive = true) { model.dismiss(message); navigator.back() },
+                    MenuAction("Remove", Icons.Rounded.Delete, destructive = true) { model.dismiss(message, app.snackbar); navigator.back() },
                 ),
             )
         },

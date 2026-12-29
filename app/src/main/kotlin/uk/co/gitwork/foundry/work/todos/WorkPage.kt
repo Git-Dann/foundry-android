@@ -220,6 +220,7 @@ private fun Tabs(tabs: List<WorkTab>, selected: WorkTab, state: MyWorkState, isI
 @Composable
 private fun TabContent(tab: WorkTab, state: MyWorkState, work: WorkModel, asBoard: Boolean, bottom: Dp, day: String, onDay: (String) -> Unit, retry: () -> Unit, onEdit: (MyWorkItem) -> Unit) {
     val navigator = LocalNavigator.current
+    val snackbar = LocalSnackbar.current
     val list = rememberLazyListState()
     LaunchedEffect(navigator.reselected) { if (navigator.reselected > 0) list.animateScrollToItem(0) }
     val openTask = { task: ClientTask -> navigator.open(TaskRoute(task.id, task.client.slug, task.title)) }
@@ -249,7 +250,7 @@ private fun TabContent(tab: WorkTab, state: MyWorkState, work: WorkModel, asBoar
                 byClient.forEach { (client, tasks) ->
                     header(client.name, key = "client:${client.id}", action = "Board") { navigator.open(BoardRoute(client.slug, client.name)) }
                     group(tasks.sortedWith(compareBy({ it.dueDay ?: "9999" }, { it.orderKey })), key = { it.id }) { task, position ->
-                        TaskRow(task, position, showsClient = false, { openTask(task) }, { work.setStatus(task, it) }, Modifier.animateItem())
+                        TaskRow(task, position, showsClient = false, { openTask(task) }, { work.setStatus(task, it, snackbar) }, Modifier.animateItem())
                     }
                 }
             }
@@ -325,7 +326,10 @@ private fun WorkRow(
     onEdit: (MyWorkItem) -> Unit, onTask: (ClientTask) -> Unit,
 ) = when (row) {
     is MyWorkRow.Item -> ToDoRow(row.item, state.lists, position, work, modifier, hidesDay || row.saysToday(place), place) { onEdit(row.item) }
-    is MyWorkRow.Task -> TaskRow(row.task, position, showsClient = true, { onTask(row.task) }, { work.setStatus(row.task, it) }, modifier, hidesDay || row.saysToday(place))
+    is MyWorkRow.Task -> {
+        val snackbar = LocalSnackbar.current
+        TaskRow(row.task, position, showsClient = true, { onTask(row.task) }, { work.setStatus(row.task, it, snackbar) }, modifier, hidesDay || row.saysToday(place))
+    }
 }
 
 /** "Today" under Today says nothing. */

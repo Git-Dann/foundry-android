@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.work.tasks
 
+import uk.co.gitwork.foundry.ui.LocalSnackbar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import uk.co.gitwork.foundry.ui.MenuAction
 @Composable
 fun BoardCard(task: ClientTask, model: BoardModel, menuOpen: Boolean, onMenu: (Boolean) -> Unit, modifier: Modifier = Modifier, onOpen: () -> Unit) {
     var moving by remember { mutableStateOf(false) }
+    val snackbar = LocalSnackbar.current
     Box(modifier.fillMaxWidth()) {
         // The board follows the finger itself; a screen reader's long press comes here.
         BoardCardFace(task, Modifier.fillMaxWidth().semantics { onLongClick("More options") { onMenu(true); true } }, onClick = onOpen)
@@ -51,7 +53,7 @@ fun BoardCard(task: ClientTask, model: BoardModel, menuOpen: Boolean, onMenu: (B
             MenuAction("Open", run = onOpen),
             MenuAction("Move to\u2026") { moving = true },
             me?.let { MenuAction(if (mine) "Unassign me" else "Assign to me", group = 1) { model.toggle(it, task) } },
-            MenuAction("Archive", group = 1) { model.archive(task) },
+            MenuAction("Archive", group = 1) { model.archive(task, snackbar) },
         ))
         val lanes = TaskBoard.lanes(model.columns)
         ChoiceMenu(moving, { moving = false }, lanes.firstOrNull { it.id == model.laneId(task) }, lanes, { it.label }) {

@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry.work.todos
 
+import androidx.compose.material3.SnackbarHostState
+import uk.co.gitwork.foundry.ui.offersUndo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +60,12 @@ class WorkModel(private val app: AppModel) : ViewModel() {
     suspend fun save(work: suspend (MyWorkStore) -> String?): String? {
         val store = store ?: return ApiError.SignedOut.message
         return work(store)
+    }
+
+    /** From a row, where one flick finishes it: with a way back. */
+    fun setStatus(task: ClientTask, status: TaskStatus, snackbar: SnackbarHostState) {
+        setStatus(task, status)
+        if (status == TaskStatus.DONE) viewModelScope.launch { if (snackbar.offersUndo("Done")) setStatus(task.copy(status = TaskStatus.DONE), task.status) }
     }
 
     fun setStatus(task: ClientTask, status: TaskStatus) = run { store ->

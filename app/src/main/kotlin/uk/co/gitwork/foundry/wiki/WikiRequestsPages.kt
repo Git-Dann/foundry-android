@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.wiki
 
+import uk.co.gitwork.foundry.ui.offersUndo
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.TextButton
 import uk.co.gitwork.foundry.core.model.WikiRequestEdit
@@ -96,6 +97,7 @@ import uk.co.gitwork.foundry.ui.Fact
 import uk.co.gitwork.foundry.ui.Facts
 import uk.co.gitwork.foundry.ui.FormScreen
 import uk.co.gitwork.foundry.ui.FoundryTheme
+import uk.co.gitwork.foundry.ui.LocalSnackbar
 import uk.co.gitwork.foundry.ui.GroupNote
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.MarkdownText
@@ -121,6 +123,7 @@ fun RequestsPage(model: WikiModel, wiki: ClientWiki) {
     var showsFinished by rememberSaveable { mutableStateOf(false) }
     var answering by rememberSaveable { mutableStateOf<String?>(null) }
     var withdrawing by remember { mutableStateOf<String?>(null) }
+    val snackbar = LocalSnackbar.current
     val answer = { blocker: ClientWiki.Blocker -> if (model.isClient) ({ answering = blocker.id }) else null }
     val (answered, waiting) = wiki.blockers.partition { it.isAnswered }
     val (open, finished) = wiki.requests.sortedByDescending { it.updatedAt ?: it.createdAt ?: Instant.MIN }.partition { it.isOpen }
@@ -145,7 +148,10 @@ fun RequestsPage(model: WikiModel, wiki: ClientWiki) {
             if (open.isNotEmpty()) header("Open")
             items(open, { it.id }) { request ->
                 // The team says when one is dealt with. The client can take back what nobody has picked up.
-                val deal = if (!model.isClient) SwipeAction("Dealt with", Icons.Rounded.Check) { model.now { setRequest(request, WikiRequestStatus.DEALT_WITH) } }
+                val deal = if (!model.isClient) SwipeAction("Dealt with", Icons.Rounded.Check) {
+                    val before = request.chosenStatus
+                    model.now { setRequest(request, WikiRequestStatus.DEALT_WITH) ?: if (snackbar.offersUndo("Dealt with")) setRequest(request, before) else null }
+                }
                 else if (request.isUntouched) SwipeAction("Withdraw", Icons.Rounded.Delete, destructive = true) { withdrawing = request.id } else null
                 Box(Modifier.animateItem().padding(bottom = 8.dp)) {
                     SwipeRow(RowPosition.Only, end = deal) { RequestCard(request, deal?.let { MenuAction(it.label, it.icon, it.destructive, run = it.run) }) { open(request) } }

@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry.work.tasks
 
+import androidx.compose.material3.SnackbarHostState
+import uk.co.gitwork.foundry.ui.offersUndo
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -155,7 +157,10 @@ class BoardModel(private val app: AppModel, private val slug: String) : ViewMode
 
     fun laneId(task: ClientTask): String = TaskBoard.laneId(task, columns)
 
-    fun archive(task: ClientTask) = change(task, task.copy(archivedAt = Instant.now().toString()), TaskPatch(archived = true))
+    fun archive(task: ClientTask, snackbar: SnackbarHostState) {
+        change(task, task.copy(archivedAt = Instant.now().toString()), TaskPatch(archived = true))
+        viewModelScope.launch { if (snackbar.offersUndo("Archived")) restore(task)?.let { failure = it } }
+    }
 
     /** Null once it's back on the board, else what went wrong: the archive covers the board, and says it there. */
     suspend fun restore(task: ClientTask): String? = viewModelScope.async {

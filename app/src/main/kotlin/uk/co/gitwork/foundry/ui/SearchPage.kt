@@ -10,7 +10,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
@@ -62,7 +61,7 @@ fun SearchPage(
             )
         },
         floatingActionButton = floatingActionButton,
-        snackbarHost = { SnackbarHost(LocalSnackbar.current) },
+        snackbarHost = { PageSnackbar() },
         containerColor = FoundryTheme.page,
     ) { content(it) }
 }

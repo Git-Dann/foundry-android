@@ -1,5 +1,10 @@
 package uk.co.gitwork.foundry.work.tasks
 
+import uk.co.gitwork.foundry.core.model.TasksApi
+import uk.co.gitwork.foundry.core.model.TaskPatch
+import uk.co.gitwork.foundry.core.api.ApiError
+import androidx.lifecycle.viewModelScope
+import uk.co.gitwork.foundry.ui.offersUndo
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -204,15 +209,22 @@ private fun ClientLine(route: TaskRoute, model: TaskModel) {
     }
 }
 
+/** The page closes behind an archived task, so the way back is the app's to offer. */
+private fun AppModel.offerUnarchive(task: ClientTask) = viewModelScope.launch {
+    if (!snackbar.offersUndo("Archived")) return@launch
+    try { TaskNews.changed(api.send(TasksApi.update(task.id, TaskPatch(archived = false))), from = this@offerUnarchive) }
+    catch (failure: ApiError) { snackbar.showSnackbar(failure.message) }
+}
+
 private fun menu(task: ClientTask, model: TaskModel, app: AppModel, navigator: Navigator, context: Context, open: (Over) -> Unit): List<MenuAction> = buildList {
     if (app.me?.canUseDispatch == true) add(MenuAction("Ask Dispatch") { app.askDispatch(navigator, task.client.slug, task.client.name, task.id) })
     add(if (task.flag == null) MenuAction("Flag for follow-up") { open(Over.Flag) } else MenuAction("Clear flag") { model.unflag() })
     add(if (!task.isBlocked) MenuAction("Mark blocked") { open(Over.Block) } else MenuAction("Clear block") { model.unblock() })
     val address = "/app/portal/${task.client.slug}/tasks?task=${task.id}"
     add(MenuAction("Share", group = 1) { shareText(context, app.api.absoluteUrl(address).orEmpty(), task.title) })
-    add(MenuAction("Open in Foundry", group = 1) { openWeb(context, address) })
+    add(MenuAction("Open on the web", group = 1) { openWeb(context, address) })
     // A subtask lives on its parent's page, so it isn't archived on its own.
-    if (task.parentId == null) add(MenuAction(if (task.archivedAt == null) "Archive" else "Restore to board", group = 2) { model.archive() })
+    if (task.parentId == null) add(MenuAction(if (task.archivedAt == null) "Archive" else "Restore to board", group = 2) { model.archive(); if (task.archivedAt == null) app.offerUnarchive(task) })
     add(MenuAction("Delete", destructive = true, group = 2) { open(Over.Delete) })
 }
 

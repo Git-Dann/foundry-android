@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry.messages
 
+import androidx.compose.material3.SnackbarHostState
+import uk.co.gitwork.foundry.ui.offersUndo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +23,8 @@ class MessagesModel(private val api: ApiClient) : ViewModel() {
     private val boxes = mutableStateMapOf<Boolean, Loadable<TeamMessagePage>>()
     var error by mutableStateOf<ApiError?>(null)
     private var loadingMore = false
+    /** Removed here, though Foundry may not have heard yet: a read in the meantime doesn't bring them back. */
+    private val leaving = mutableSetOf<String>()
 
     fun box(sent: Boolean): Loadable<TeamMessagePage> = boxes[sent] ?: Loadable.Loading
 
@@ -31,7 +35,8 @@ class MessagesModel(private val api: ApiClient) : ViewModel() {
         val request = TeamMessagesApi.list(sent)
         if (boxes[sent]?.valueOrNull == null) api.cached(request)?.let { boxes[sent] = Loadable.Ready(it) }
         try {
-            boxes[sent] = Loadable.Ready(api.send(request))
+            val fresh = api.send(request)
+            boxes[sent] = Loadable.Ready(fresh.copy(messages = fresh.messages.filter { it.id !in leaving }))
         } catch (failure: ApiError) {
             if (boxes[sent]?.valueOrNull == null) boxes[sent] = Loadable.Failed(failure)
         }
@@ -45,7 +50,7 @@ class MessagesModel(private val api: ApiClient) : ViewModel() {
         try {
             val next = api.send(TeamMessagesApi.list(sent, cursor))
             val have = page.messages.map { it.id }.toSet()
-            boxes[sent] = Loadable.Ready(next.copy(messages = page.messages + next.messages.filter { it.id !in have }))
+            boxes[sent] = Loadable.Ready(next.copy(messages = page.messages + next.messages.filter { it.id !in have && it.id !in leaving }))
         } catch (failure: ApiError) {
             error = failure
         } finally { loadingMore = false }
@@ -61,7 +66,10 @@ class MessagesModel(private val api: ApiClient) : ViewModel() {
     fun setRead(message: TeamMessage, read: Boolean) =
         change(false, TeamMessagesApi.setRead(message.id, read)) { list -> list.map { if (it.id == message.id) it.copy(readAt = if (read) Instant.now() else null) else it } }
 
-    fun dismiss(message: TeamMessage) = change(false, TeamMessagesApi.dismiss(message.id)) { list -> list.filter { it.id != message.id } }
+    fun dismiss(message: TeamMessage, snackbar: SnackbarHostState) {
+        leaving += message.id
+        change(false, TeamMessagesApi.dismiss(message.id), { snackbar.offersUndo("Removed").also { if (it) leaving -= message.id } }) { list -> list.filter { it.id != message.id } }
+    }
     fun delete(message: TeamMessage) = change(true, TeamMessagesApi.delete(message.id)) { list -> list.filter { it.id != message.id } }
 
     suspend fun send(subject: String, body: String, to: List<String>) {
@@ -69,10 +77,11 @@ class MessagesModel(private val api: ApiClient) : ViewModel() {
         load(sent = true)
     }
 
-    private fun change(sent: Boolean, endpoint: Endpoint<*>, apply: (List<TeamMessage>) -> List<TeamMessage>) {
+    private fun change(sent: Boolean, endpoint: Endpoint<*>, undone: suspend () -> Boolean = { false }, apply: (List<TeamMessage>) -> List<TeamMessage>) {
         val before = boxes[sent]
         before?.valueOrNull?.let { boxes[sent] = Loadable.Ready(it.copy(messages = apply(it.messages))) }
         viewModelScope.launch {
+            if (undone()) { if (before != null) boxes[sent] = before; return@launch }
             try {
                 api.send(endpoint)
             } catch (failure: ApiError) {

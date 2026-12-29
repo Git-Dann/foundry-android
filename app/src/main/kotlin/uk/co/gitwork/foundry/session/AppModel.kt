@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.session
 
+import androidx.compose.material3.SnackbarHostState
 import android.app.Application
 import android.app.NotificationManager
 import android.webkit.CookieManager
@@ -59,6 +60,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** The person as Foundry sees them now, read again on every return to the app. */
     var me by mutableStateOf<Me?>(null)
         private set
+
+    /** Short messages at the foot of whichever page is showing, with Undo where it makes sense. */
+    val snackbar = SnackbarHostState()
 
     /** Holds the models that several pages share, and lets go of them at sign-out. */
     val session = Session()
