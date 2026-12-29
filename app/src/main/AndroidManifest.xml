@@ -35,8 +35,10 @@
         android:theme="@style/Theme.Foundry"
         android:usesCleartextTraffic="false">
 
+        <!-- Compose lays itself out again when the phone turns, so the page isn't thrown away: a save on its way carries on. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:launchMode="singleTask"
             android:theme="@style/Theme.Foundry.Starting"

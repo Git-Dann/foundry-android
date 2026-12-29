@@ -64,8 +64,9 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     action: String? = null,
-    onAction: () -> Unit = {},
     mark: (@Composable () -> Unit)? = null,
+    // Last, so a lambda after the brackets is always what the button does.
+    onAction: () -> Unit = {},
 ) {
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
