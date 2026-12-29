@@ -60,7 +60,7 @@ class PortalShots(look: Look) : ScreenshotTest(look) {
     @Test fun answer() = client("portal-answer") { tap("Requests"); tap("Which countries", substring = true) }
     @Test fun newRequest() = client("portal-request-new") { tap("Requests"); describe("New request") }
     @Test fun request() = client("portal-request") { tap("Requests"); tap("Bigger buttons", substring = true) }
-    @Test fun changelog() = client("portal-changelog") { tap("Changelog") }
+    @Test fun changelog() = client("portal-changelog") { compose.onAllNodes(hasText("Changelog") and hasClickAction()).onLast().performClick(); settle(); compose.onAllNodes(hasText("Approve all")).onFirst().assertExists() }
     @Test fun pages() = client("portal-pages") { menu("Pages") }
     @Test fun newPage() = client("portal-page-new") {
         menu("Pages"); describe("New page")
