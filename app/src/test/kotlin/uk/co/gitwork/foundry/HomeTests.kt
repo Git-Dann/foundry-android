@@ -5,11 +5,15 @@ import org.junit.Test
 import uk.co.gitwork.foundry.core.model.StaffDirectory
 import uk.co.gitwork.foundry.core.model.HomeTask
 import uk.co.gitwork.foundry.core.model.TaskAttention
+import uk.co.gitwork.foundry.core.model.AgendaEvent
+import uk.co.gitwork.foundry.core.model.HomeBlock
+import uk.co.gitwork.foundry.home.HomePartKind
 import uk.co.gitwork.foundry.home.HomeSource
-import uk.co.gitwork.foundry.home.deskTasks
+import uk.co.gitwork.foundry.home.lanes
+import uk.co.gitwork.foundry.home.yourTasks
 import uk.co.gitwork.foundry.home.money
 import uk.co.gitwork.foundry.home.trouble
-import uk.co.gitwork.foundry.home.updated
+import uk.co.gitwork.foundry.home.homeParts
 import uk.co.gitwork.foundry.people.PeopleGrouping
 import uk.co.gitwork.foundry.people.peopleGroups
 import uk.co.gitwork.foundry.ui.tileRows
@@ -24,10 +28,20 @@ class HomeTests {
 
     private fun task(id: String) = HomeTask(id, id, "DOING", client = HomeTask.ClientRef("c", "C", "c"))
 
-    @Test fun `the desk is three overdue then work in progress to make four, never twice`() {
-        val attention = TaskAttention(listOf("a", "b", "c", "d").map(::task), 4, listOf("a", "e", "f").map(::task), 0, 3)
-        assertEquals(listOf("a", "b", "c", "e"), deskTasks(attention).map { it.id })
-        assertEquals(listOf("a", "e", "f"), deskTasks(attention.copy(overdue = emptyList())).map { it.id })
+    @Test fun `your tasks are late first, then under way, never twice`() {
+        val attention = TaskAttention(listOf("a", "b").map(::task), 2, listOf("a", "e").map(::task), 0, 2)
+        assertEquals(listOf("a", "b", "e"), yourTasks(attention, null).map { it.id })
+    }
+
+    @Test fun `blocks that say the same thing are one part, in the person's order`() {
+        assertEquals(listOf(HomePartKind.NEEDS_YOU, HomePartKind.TODAY, HomePartKind.TASKS, HomePartKind.ATLAS), homeParts(listOf(HomeBlock.NEEDS_YOU, HomeBlock.CALENDAR, HomeBlock.MY_DAY, HomeBlock.DESK), atlas = true))
+        assertEquals(listOf(HomePartKind.TODAY, HomePartKind.NEEDS_YOU, HomePartKind.APPROVALS, HomePartKind.TASKS), homeParts(listOf(HomeBlock.TODAY), atlas = false))
+    }
+
+    @Test fun `events that overlap sit in rows of their own`() {
+        val nine = java.time.Instant.parse("2026-12-29T09:00:00Z")
+        fun event(from: Long, minutes: Long) = AgendaEvent("$from", "", nine.plusSeconds(from * 60), nine.plusSeconds((from + minutes) * 60), false)
+        assertEquals(listOf(0, 1, 0, 1), lanes(listOf(event(0, 60), event(30, 60), event(60, 60), event(90, 30))))
     }
 
     @Test fun `money in a currency the phone does not know keeps its code`() {
@@ -47,13 +61,11 @@ class HomeTests {
         assertEquals(listOf("Z" to listOf("Zoë")), groups(PeopleGrouping.NAME, "alder"))
     }
 
-    @Test fun `Home says how old it is, and what couldn't be read again`() {
+    @Test fun `Home says what couldn't be read again, and how old it is`() {
         val now = java.time.LocalDate.now().atTime(14, 0).atZone(java.time.ZoneId.systemDefault()).toInstant()
         val morning = now.minusSeconds(3 * 3600)
-        assertEquals("Updated just now", updated(now.minusSeconds(20), now))
-        assertEquals("Updated 11:00", updated(morning, now))
         val read = mapOf(HomeSource.NEEDS_YOU to morning)
-        assertEquals("Couldn\u2019t refresh Needs you and Desk. From 11:00", trouble(listOf(HomeSource.NEEDS_YOU, HomeSource.TASKS), read::get, now))
+        assertEquals("Couldn\u2019t refresh Needs you and Your tasks. From 11:00", trouble(listOf(HomeSource.NEEDS_YOU, HomeSource.TASKS), read::get, now))
         assertEquals("Couldn\u2019t read Pulse", trouble(listOf(HomeSource.PULSE), read::get, now))
     }
 }

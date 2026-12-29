@@ -62,8 +62,6 @@ import java.util.Locale
 /** Something waiting on you: what it is and who it's about. Everything else is a tap away. */
 @Composable
 fun NeedsYouRow(item: NeedsYouItem, model: HomeModel, position: RowPosition, modifier: Modifier = Modifier, onOpen: () -> Unit) {
-    val context = LocalContext.current
-    val navigator = LocalNavigator.current
     var menu by remember { mutableStateOf(false) }
     var snoozing by remember { mutableStateOf(false) }
     val primary = item.primaryAction?.takeIf { it.runsInOneTap }
@@ -84,19 +82,29 @@ fun NeedsYouRow(item: NeedsYouItem, model: HomeModel, position: RowPosition, mod
                 onLongClick = { menu = true }, onLongClickLabel = "More actions", onClick = onOpen,
             ) { Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
-        ActionMenu(menu, { menu = false }, buildList {
-            item.actions.filter { it.runsInOneTap }.forEach { action -> add(MenuAction(action.title, destructive = action.isDismissal) { model.run(action, item) }) }
-            if (item.canHold) {
-                if (item.isOpen) add(MenuAction("Snooze", Icons.Rounded.Snooze, group = 1) { snoozing = true })
-                else add(MenuAction("Bring back", Icons.AutoMirrored.Rounded.Undo, group = 1) { model.hold(item, NeedsYouHold.Clear) })
-            }
-            if (item.canDismiss && item.isOpen) add(MenuAction("Dismiss", Icons.Rounded.Close, group = 1) { model.hold(item, NeedsYouHold.Dismiss) })
-            val route = item.nativeRoute
-            if (route != null) add(MenuAction(item.action, group = 2) { navigator.open(route, context) })
-            else add(MenuAction("Open on the web", Icons.AutoMirrored.Rounded.OpenInNew, group = 2) { openWeb(context, item.href) })
-        })
+        NeedsYouMenu(item, model, menu) { menu = false }
         SnoozeMenu(snoozing, { snoozing = false }) { model.hold(item, it) }
     }
+}
+
+/** Everything that can be done about an item: the same from its card and its row. */
+@Composable
+fun NeedsYouMenu(item: NeedsYouItem, model: HomeModel, open: Boolean, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val navigator = LocalNavigator.current
+    var snoozing by remember { mutableStateOf(false) }
+    ActionMenu(open, onDismiss, buildList {
+        item.actions.filter { it.runsInOneTap }.forEach { action -> add(MenuAction(action.title, destructive = action.isDismissal) { model.run(action, item) }) }
+        if (item.canHold) {
+            if (item.isOpen) add(MenuAction("Snooze", Icons.Rounded.Snooze, group = 1) { snoozing = true })
+            else add(MenuAction("Bring back", Icons.AutoMirrored.Rounded.Undo, group = 1) { model.hold(item, NeedsYouHold.Clear) })
+        }
+        if (item.canDismiss && item.isOpen) add(MenuAction("Dismiss", Icons.Rounded.Close, group = 1) { model.hold(item, NeedsYouHold.Dismiss) })
+        val route = item.nativeRoute
+        if (route != null) add(MenuAction(item.action, group = 2) { navigator.open(route, context) })
+        else add(MenuAction("Open on the web", Icons.AutoMirrored.Rounded.OpenInNew, group = 2) { openWeb(context, item.href) })
+    })
+    SnoozeMenu(snoozing, { snoozing = false }) { model.hold(item, it) }
 }
 
 @Composable
@@ -117,10 +125,8 @@ internal val NeedsYouItem.sourceName: String get() = if (source == "requests") "
 @Composable
 fun TaskRow(task: HomeTask, model: HomeModel, position: RowPosition, modifier: Modifier = Modifier) {
     val navigator = LocalNavigator.current
-    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
-    val app = LocalApp.current
     val done = model.isTicked(task)
     val overdue = task.isOverdue() && !done
     val toggle = {
@@ -148,13 +154,23 @@ fun TaskRow(task: HomeTask, model: HomeModel, position: RowPosition, modifier: M
                 )
             }
         }
-        ActionMenu(menu, { menu = false }, listOfNotNull(
-            MenuAction(if (done) "Mark as not done" else "Mark as done", if (done) Icons.AutoMirrored.Rounded.Undo else Icons.Rounded.Check, run = toggle),
-            MenuAction("Ask Dispatch", Icons.Rounded.Forum) { app.askDispatch(navigator, task.client.slug, task.client.name, task.id) }
-                .takeIf { app.me?.canUseDispatch == true },
-            MenuAction("Open on the web", Icons.AutoMirrored.Rounded.OpenInNew) { openWeb(context, task.webPath) },
-        ))
+        TaskMenu(task, model, menu) { menu = false }
     }
+}
+
+/** What else can be done with a task: the same from its card and its row. */
+@Composable
+fun TaskMenu(task: HomeTask, model: HomeModel, open: Boolean, onDismiss: () -> Unit) {
+    val navigator = LocalNavigator.current
+    val context = LocalContext.current
+    val app = LocalApp.current
+    val done = model.isTicked(task)
+    ActionMenu(open, onDismiss, listOfNotNull(
+        MenuAction(if (done) "Mark as not done" else "Mark as done", if (done) Icons.AutoMirrored.Rounded.Undo else Icons.Rounded.Check) { model.toggle(task) },
+        MenuAction("Ask Dispatch", Icons.Rounded.Forum) { app.askDispatch(navigator, task.client.slug, task.client.name, task.id) }
+            .takeIf { app.me?.canUseDispatch == true },
+        MenuAction("Open on the web", Icons.AutoMirrored.Rounded.OpenInNew) { openWeb(context, task.webPath) },
+    ))
 }
 
 /** Leave waiting on you: who, and how long. */

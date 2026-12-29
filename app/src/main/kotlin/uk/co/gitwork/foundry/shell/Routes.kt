@@ -20,8 +20,9 @@ interface Route : NavKey
 
 // Home
 @Serializable data object NeedsYouRoute : Route
-@Serializable data object OverdueRoute : Route
-@Serializable data object InProgressRoute : Route
+/** What one client needs of you: its key, and its name for the title. */
+@Serializable data class NeedsYouAboutRoute(val key: String, val name: String) : Route
+@Serializable data object YourTasksRoute : Route
 @Serializable data object StandupsRoute : Route
 @Serializable data object NotificationsRoute : Route
 @Serializable data object MessagesRoute : Route

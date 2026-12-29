@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -20,9 +19,12 @@ import uk.co.gitwork.foundry.core.api.Endpoint
 import uk.co.gitwork.foundry.core.model.ExpenseClaim
 import uk.co.gitwork.foundry.core.model.HomeApi
 import uk.co.gitwork.foundry.core.model.HomeBlock
-import uk.co.gitwork.foundry.core.model.HomeBrief
 import uk.co.gitwork.foundry.core.model.HomeTask
 import uk.co.gitwork.foundry.core.model.LeaveRequest
+import uk.co.gitwork.foundry.core.model.ClientList
+import uk.co.gitwork.foundry.core.model.ClientSummary
+import uk.co.gitwork.foundry.core.model.ClientsApi
+import uk.co.gitwork.foundry.core.model.NeedsYouGroup
 import uk.co.gitwork.foundry.core.model.MyDay
 import uk.co.gitwork.foundry.core.model.NeedsYou
 import uk.co.gitwork.foundry.core.model.NeedsYouAction
@@ -40,7 +42,7 @@ import uk.co.gitwork.foundry.ui.Loadable
 
 /** Where Home's figures come from, as its notice names them. */
 enum class HomeSource(val title: String) {
-    NEEDS_YOU("Needs you"), TASKS("Desk"), MY_DAY("My day"), CALENDAR("Calendar"), STANDUPS("Stand-ups"), PULSE("Pulse"), LEAVE("Leave"), EXPENSES("Expenses")
+    NEEDS_YOU("Needs you"), TASKS("Your tasks"), MY_DAY("My day"), CALENDAR("Calendar"), STANDUPS("Daily updates"), PULSE("Pulse"), LEAVE("Leave"), EXPENSES("Expenses")
 }
 
 /**
@@ -68,6 +70,7 @@ class HomeModel(private val app: AppModel) : ViewModel() {
     val pulse by pulseState
     val leave by leaveState
     val expenses by expensesState
+    private var clients by mutableStateOf<Map<String, ClientSummary>>(emptyMap())
 
     /** Tasks ticked off since the last read, with the status to put back if they're unticked. */
     private val ticked = mutableStateMapOf<String, String>()
@@ -80,7 +83,6 @@ class HomeModel(private val app: AppModel) : ViewModel() {
     private val readAt = mutableStateMapOf<HomeSource, Instant>()
     /** The sources whose last read failed. */
     private val failures = mutableStateMapOf<HomeSource, ApiError>()
-    private var hasLoaded by mutableStateOf(false)
     private var turn = 0
 
     /**
@@ -96,26 +98,7 @@ class HomeModel(private val app: AppModel) : ViewModel() {
         private set
     val failing: List<HomeSource> get() = HomeSource.entries.filter { it in failures }
 
-    /** The oldest figure on the page, or the oldest of those that couldn't be read again: what "Updated" means. */
-    val updatedAt: Instant? get() = (failing.ifEmpty { HomeSource.entries }).mapNotNull { readAt[it] }.minOrNull()
-
     fun readAt(source: HomeSource): Instant? = readAt[source]
-
-    /** Home's opening line. */
-    fun brief(now: Instant, meetings: List<HomeBrief.Meeting>): String? {
-        val needs = needsYou.valueOrNull.takeIf { isCurrent(HomeSource.NEEDS_YOU, now) }
-        return HomeBrief.text(
-            now, needs, attention.valueOrNull.takeIf { isCurrent(HomeSource.TASKS, now) }, meetings,
-            isComplete = hasLoaded && failures.isEmpty() && needs?.failed?.isEmpty() == true,
-        )
-    }
-
-    /**
-     * Read recently, with nothing wrong since. The opening line states only what is: "the API is down"
-     * from this morning's copy isn't news, and may no longer be true.
-     */
-    private fun isCurrent(source: HomeSource, now: Instant) =
-        source !in failures && readAt[source]?.let { Duration.between(it, now) < Duration.ofMinutes(15) } == true
 
     private fun shows(block: HomeBlock) = block in blocks
     val showsLeave: Boolean get() = shows(HomeBlock.TEAM_LEAVE) || (shows(HomeBlock.TODAY) && app.can("backstage.approve"))
@@ -131,8 +114,8 @@ class HomeModel(private val app: AppModel) : ViewModel() {
             coroutineScope {
                 if (calendar != null) launch { landed(HomeSource.CALENDAR, calendar()) }
                 readAll(turn)
+                launch { readClients() }
             }
-            if (turn == this.turn) hasLoaded = true
         } finally {
             if (turn == this.turn) isRefreshing = false
         }
@@ -152,6 +135,15 @@ class HomeModel(private val app: AppModel) : ViewModel() {
         if (showsLeave) read(HomeSource.LEAVE, turn, HomeApi.leaveToApprove(), leaveState)
         if (showsExpenses) read(HomeSource.EXPENSES, turn, HomeApi.expensesToReview(), expensesState)
     }
+
+    /** The clients' logos and colours, for the cards about them. Without them a card has an initial. */
+    private suspend fun readClients() {
+        fun show(list: ClientList) { clients = list.clients.associateBy { NeedsYouGroup.key(it.name) } }
+        if (clients.isEmpty()) api.cached(ClientsApi.list())?.let(::show)
+        try { show(api.send(ClientsApi.list())) } catch (_: ApiError) {}
+    }
+
+    fun client(name: String?): ClientSummary? = clients[NeedsYouGroup.key(name)]
 
     /** Opens on what this phone last saw. A read that fails keeps it, and is named at the top of Home. */
     private fun <T> CoroutineScope.read(source: HomeSource, turn: Int, endpoint: Endpoint<T>, into: MutableState<Loadable<T>>, then: () -> Unit = {}) = launch {

@@ -1,9 +1,17 @@
 package uk.co.gitwork.foundry.home
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import java.time.Instant
+import java.time.LocalTime
+import uk.co.gitwork.foundry.core.model.StandupRoster
+import uk.co.gitwork.foundry.core.text.Dates
+import uk.co.gitwork.foundry.ui.EitherButtons
+import uk.co.gitwork.foundry.ui.RowPosition
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.core.model.HomeTask
+import uk.co.gitwork.foundry.core.model.NeedsYou
+import uk.co.gitwork.foundry.core.model.NeedsYouGroup
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.session.sessionModel
 import uk.co.gitwork.foundry.shell.LocalNavigator
@@ -60,30 +70,54 @@ fun NeedsYouScreen() {
     opened?.let { HomeSheetContent(it, model) { opened = null } }
 }
 
+/** What one client needs, from its card on Home. */
 @Composable
-fun OverdueScreen() = HomeList("Overdue", { it.attention }, { it.overdue.isEmpty() }, "Nothing\u2019s overdue") { model, attention ->
-    tasks(model, attention.overdue, attention.overdueCount)
+fun NeedsYouAboutScreen(key: String, name: String) {
+    var opened by remember { mutableStateOf<HomeSheet?>(null) }
+    val model = sessionModel { HomeModel(it) }
+    fun about(inbox: NeedsYou) = inbox.open.filter { NeedsYouGroup.key(it.clientName) == key }
+    HomeList(name, { it.needsYou }, { about(it).isEmpty() }, "All dealt with") { home, inbox ->
+        group(about(inbox), { it.id }) { item, position -> NeedsYouRow(item, home, position, Modifier.animateItem()) { opened = HomeSheet.Item(item) } }
+    }
+    opened?.let { HomeSheetContent(it, model) { opened = null } }
 }
 
 @Composable
-fun InProgressScreen() = HomeList("In progress", { it.attention }, { it.doing.isEmpty() }, "Nothing\u2019s in progress") { model, attention ->
-    tasks(model, attention.doing, attention.doingCount)
+fun YourTasksScreen() = HomeList("Your tasks", { it.attention }, { it.overdue.isEmpty() && it.doing.isEmpty() }, "Nothing overdue or in progress") { model, attention ->
+    if (attention.overdue.isNotEmpty()) header("Overdue")
+    tasks(model, attention.overdue, attention.overdueCount)
+    // Late work that's under way is listed once, under Overdue.
+    val doing = attention.doing.filter { task -> attention.overdue.none { it.id == task.id } }
+    if (doing.isNotEmpty()) header("In progress")
+    tasks(model, doing, attention.doingCount - (attention.doing.size - doing.size))
 }
 
 private fun LazyListScope.tasks(model: HomeModel, tasks: List<HomeTask>, total: Int) {
     group(tasks, { it.id }) { task, position -> TaskRow(task, model, position, Modifier.animateItem()) }
-    if (total > tasks.size) item { GroupNote("Showing ${tasks.size} of $total. The rest are on your board in Work.") }
+    if (total > tasks.size) item("note:${tasks.firstOrNull()?.id}") { GroupNote("Showing ${tasks.size} of $total. The rest are on your board in Work.") }
 }
 
-/** Who has sent today's updates. */
+/** Today's updates: who they're still coming from, then who has sent one and when. */
 @Composable
-fun StandupsScreen() = HomeList("Stand-ups", { it.roster }, { it.devs.isEmpty() }, "Nobody sends stand-ups yet") { _, roster ->
-    group(roster.devs, { it.user.id }) { person, position ->
-        val app = LocalApp.current
-        GroupRow(
-            person.user.name, position = position,
-            supporting = if (person.pmPushedAt != null) "Evening sent" else if (person.amPushedAt != null) "Morning sent" else "Not yet",
-            leading = { Avatar(person.user.name, app.api.absoluteUrl(person.user.avatarUrl)) },
-        )
+fun StandupsScreen() {
+    var evening by rememberSaveable { mutableStateOf(LocalTime.now().hour >= 13) }
+    HomeList("Daily updates", { it.roster }, { it.devs.isEmpty() }, "Nobody sends updates yet") { _, roster ->
+        fun sent(person: StandupRoster.Person) = if (evening) person.pmPushedAt else person.amPushedAt
+        item("part") { EitherButtons("Morning", "Evening", evening, { evening = it }) }
+        val (done, waiting) = roster.devs.partition { sent(it) != null }
+        if (waiting.isNotEmpty()) header("Waiting on ${waiting.size}")
+        group(waiting, { it.user.id }) { person, position -> StandupRow(person, null, position, Modifier.animateItem()) }
+        if (done.isNotEmpty()) header("Sent by ${done.size}")
+        group(done, { it.user.id }) { person, position -> StandupRow(person, sent(person), position, Modifier.animateItem()) }
     }
+}
+
+@Composable
+private fun StandupRow(person: StandupRoster.Person, sentAt: Instant?, position: RowPosition, modifier: Modifier) {
+    val app = LocalApp.current
+    GroupRow(
+        person.user.name, modifier, position,
+        leading = { Avatar(person.user.name, app.api.absoluteUrl(person.user.avatarUrl)) },
+        trailing = sentAt?.let { { Text(Dates.time(it)) } },
+    )
 }

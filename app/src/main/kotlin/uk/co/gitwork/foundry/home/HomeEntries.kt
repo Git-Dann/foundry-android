@@ -15,25 +15,25 @@ import uk.co.gitwork.foundry.people.PersonScreen
 import uk.co.gitwork.foundry.shell.AccountRoute
 import uk.co.gitwork.foundry.shell.CalendarRoute
 import uk.co.gitwork.foundry.shell.HomeRoute
-import uk.co.gitwork.foundry.shell.InProgressRoute
 import uk.co.gitwork.foundry.shell.LocalNavigator
 import uk.co.gitwork.foundry.shell.MessageRoute
 import uk.co.gitwork.foundry.shell.MessagesRoute
 import uk.co.gitwork.foundry.shell.MonitorsRoute
+import uk.co.gitwork.foundry.shell.NeedsYouAboutRoute
 import uk.co.gitwork.foundry.shell.NeedsYouRoute
 import uk.co.gitwork.foundry.shell.NotificationsRoute
-import uk.co.gitwork.foundry.shell.OverdueRoute
 import uk.co.gitwork.foundry.shell.PeopleRoute
 import uk.co.gitwork.foundry.shell.PersonRoute
 import uk.co.gitwork.foundry.shell.StandupsRoute
+import uk.co.gitwork.foundry.shell.YourTasksRoute
 import uk.co.gitwork.foundry.ui.EmptyState
 
 /** The pages this area draws. A list and what it opens sit side by side on a wide screen. */
 fun EntryProviderScope<NavKey>.homeEntries() {
     entry<HomeRoute> { HomeScreen() }
     entry<NeedsYouRoute> { NeedsYouScreen() }
-    entry<OverdueRoute> { OverdueScreen() }
-    entry<InProgressRoute> { InProgressScreen() }
+    entry<NeedsYouAboutRoute> { NeedsYouAboutScreen(it.key, it.name) }
+    entry<YourTasksRoute> { YourTasksScreen() }
     entry<StandupsRoute> { StandupsScreen() }
     entry<CalendarRoute> { AgendaScreen() }
     entry<NotificationsRoute> { NotificationsScreen() }

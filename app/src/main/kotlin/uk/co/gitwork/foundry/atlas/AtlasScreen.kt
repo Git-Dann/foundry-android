@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry.atlas
 
+import kotlin.math.abs
+import uk.co.gitwork.foundry.home.HomeCard
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -68,12 +70,35 @@ import uk.co.gitwork.foundry.ui.header
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Atlas on Home: whether it's there, and how the last four weeks went. */
+/** Atlas on Home: whether the work is keeping up with what's asked for. */
 @Composable
-fun AtlasRow(model: AtlasModel, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun AtlasCard(model: AtlasModel, modifier: Modifier = Modifier, onClick: () -> Unit) = HomeCard(modifier.fillMaxWidth(), onClick) {
     val directory = model.directory.valueOrNull
-    val flow = directory?.takeIf { it.clients.isNotEmpty() }?.let { "${it.created} in, ${it.done} done in 4 weeks" }
-    GroupRow("Atlas", modifier, supporting = listOfNotNull(model.state, flow).joinToString(" \u00B7 "), leading = { Dot(model) }, onClick = onClick)
+    val gap = directory?.let { it.created - it.done } ?: 0
+    val busy = directory?.clients?.isNotEmpty() == true
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        AtlasMark(size = 52.dp, isOnline = model.isOnline)
+        Column(Modifier.weight(1f)) {
+            Text(
+                when {
+                    directory == null -> if (model.failure == null) "Connecting to Atlas" else "Couldn\u2019t reach Atlas"
+                    !busy -> "Ask Atlas"
+                    gap > 0 -> "Work is arriving faster than it\u2019s finished"
+                    gap < 0 -> "You\u2019re getting ahead"
+                    else -> "Keeping pace"
+                },
+                style = MaterialTheme.typography.titleMediumEmphasized,
+            )
+            Text(
+                when {
+                    directory != null && !model.isOnline -> "Atlas is offline"
+                    !busy || gap == 0 -> "Ask about any client"
+                    else -> "${abs(gap)} more ${if (abs(gap) == 1) "task" else "tasks"} ${if (gap > 0) "in than out" else "finished than added"} in four weeks"
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
 }
 
 /** Green while the Work Mac is there; the words beside it say so too. */

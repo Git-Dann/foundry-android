@@ -97,18 +97,6 @@ class HomeRefreshTests {
         assertTrue(model.needsYou.valueOrNull!!.items.none { it.id == item.id })
     }
 
-    /** An alarm from an old copy isn't news: it may have cleared long ago. */
-    @Test fun `the opening line only states what was read recently`() {
-        val model = home(holdsReads = false)
-        val now = Instant.now()
-        assertTrue(model.brief(now, emptyList())!!.contains("is down"))
-        assertFalse(model.brief(now.plusSeconds(16 * 60), emptyList()).orEmpty().contains("is down"))
-        Samples.failing = setOf("api/hq/needs-you")
-        model.reload()
-        until("the failed read") { model.failing.isNotEmpty() && !model.isRefreshing }
-        assertFalse(model.brief(now, emptyList()).orEmpty().contains("is down"))
-    }
-
     @Test fun `an answer that lands while a change is still being sent does not undo it`() {
         val model = home(holdsReads = false)
         val item = model.needsYou.valueOrNull!!.open.first { it.canHold }

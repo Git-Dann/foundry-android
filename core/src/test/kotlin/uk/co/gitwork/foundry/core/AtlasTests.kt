@@ -29,7 +29,7 @@ import uk.co.gitwork.foundry.core.model.AtlasPrompt
 import uk.co.gitwork.foundry.core.model.AtlasReply
 import uk.co.gitwork.foundry.core.model.AtlasSource
 import uk.co.gitwork.foundry.core.model.AtlasSpin
-import uk.co.gitwork.foundry.core.model.HomeBrief
+import uk.co.gitwork.foundry.core.model.groups
 import uk.co.gitwork.foundry.core.model.MonitorBoard
 import uk.co.gitwork.foundry.core.model.NeedsYou
 import uk.co.gitwork.foundry.core.model.atlas
@@ -191,26 +191,19 @@ class AtlasTests {
     }
 }
 
-class HomeBriefTests {
-    private val now = Instant.ofEpochSecond(1_798_000_000)
-    private val down = """{"id":"monitors:1","source":"monitors","severity":"critical","title":"Booking API is down","detail":"","why":"","clientName":"Acme","href":"/app/monitors","action":"Open","since":null,"fingerprint":"f","actions":[],"hold":null}"""
+class NeedsYouGroupTests {
+    private fun item(id: String, client: String?, source: String = "foreman", severity: String = "warn") =
+        """{"id":"$id","source":"$source","severity":"$severity","title":"$id","detail":"","why":"","clientName":${client?.let { "\"$it\"" }},"href":"/app","action":"Open","since":null,"fingerprint":"f","actions":[],"hold":null}"""
+    private val down = item("monitors:1", "Acme", "monitors", "critical")
 
     private fun inbox(items: String) = read<NeedsYou>("""{"items":[$items],"checked":["monitors"],"failed":[],"readAt":"2026-12-28T10:00:00.000Z"}""")
-    private fun line(needsYou: NeedsYou?, vararg meetings: HomeBrief.Meeting, complete: Boolean = true) =
-        HomeBrief.text(now, needsYou, null, meetings.toList(), complete, ZoneOffset.UTC)
 
-    @Test fun `leads with what is urgent, then what is next`() {
-        val meeting = HomeBrief.Meeting("Catch-up", now.plusSeconds(601), now.plusSeconds(2400))
-        assertEquals("Booking API is down for Acme. Catch-up starts in 11 minutes.", line(inbox(down), meeting))
+    @Test fun `a client is one group, what is broken now leads, then whoever has the most waiting`() {
+        val groups = inbox(listOf(item("a", "Birch"), item("late", "Cedar", severity = "critical"), item("b", "Alder"), item("c", " birch "), item("d", null), down, item("e", "Acme")).joinToString()).groups
+        assertEquals(listOf("Acme", "Cedar", "Birch", "Alder", null), groups.map { it.clientName })
+        assertEquals(listOf("monitors:1", "e"), groups[0].items.map { it.id })
+        assertEquals(listOf("a", "c"), groups[2].items.map { it.id })
     }
-
-    @Test fun `never says all clear while something couldn't be read`() {
-        assertNull(line(inbox(""), complete = false))
-        assertNull(line(null, complete = false))
-        assertEquals("Nothing needs you right now.", line(inbox("")))
-    }
-
-    @Test fun `a meeting tomorrow is not next`() = assertNull(HomeBrief.next(listOf(HomeBrief.Meeting("Later", now.plusSeconds(7200), now.plusSeconds(9000))), now))
 
     /** One item from a newer Foundry used to lose the person their whole inbox. */
     @Test fun `one unreadable item doesn't lose the rest, and is owned up to`() {

@@ -19,7 +19,7 @@ import uk.co.gitwork.foundry.shell.MessagesRoute
 import uk.co.gitwork.foundry.shell.MonitorsRoute
 import uk.co.gitwork.foundry.shell.NeedsYouRoute
 import uk.co.gitwork.foundry.shell.NotificationsRoute
-import uk.co.gitwork.foundry.shell.OverdueRoute
+import uk.co.gitwork.foundry.shell.YourTasksRoute
 import uk.co.gitwork.foundry.shell.PeopleRoute
 import uk.co.gitwork.foundry.shell.PersonRoute
 import uk.co.gitwork.foundry.shell.StandupsRoute
@@ -33,8 +33,8 @@ class HomeShots(look: Look) : ScreenshotTest(look) {
         Samples.failing = setOf("api/hq/needs-you", "api/tasks/attention")
         try { shot("home-trouble", HomeRoute) } finally { Samples.failing = emptySet() }
     }
-    @Test fun homeMiddle() = shot("home-middle", HomeRoute) { scrollTo("Pulse") }
-    @Test fun homeEnd() = shot("home-end", HomeRoute) { scrollTo("People") }
+    @Test fun homeMiddle() = shot("home-middle", HomeRoute) { scrollTo("Team") }
+    @Test fun homeEnd() = shot("home-end", HomeRoute) { scrollTo("Launch readiness") }
     @Test fun needsYou() = shot("needs-you", NeedsYouRoute)
     @Test fun needsYouSheet() = shot("needs-you-sheet", NeedsYouRoute) { tap("Booking API is down") }
     @Test fun postUpdate() = shot("post-update-sheet", NeedsYouRoute) { tap("Booking API is down"); settle(); tap("Post update") }
@@ -47,9 +47,9 @@ class HomeShots(look: Look) : ScreenshotTest(look) {
         )
         shot("standup-sheet") { StandupForm(day, model) {} }
     }
-    @Test fun overdue() = shot("overdue", OverdueRoute)
+    @Test fun yourTasks() = shot("your-tasks", YourTasksRoute)
     @Test fun standups() = shot("standups", StandupsRoute)
-    @Test fun leaveSheet() = shot("leave-sheet", HomeRoute) { scrollTo("Amara Okafor"); tap("Amara Okafor") }
+    @Test fun leaveSheet() = shot("leave-sheet", HomeRoute) { scrollTo("To approve"); compose.onAllNodes(hasText("Annual leave", substring = true)).onFirst().performClick() }
     @Test fun calendar() = shot("calendar", CalendarRoute)
     @Test fun eventSheet() = shot("event-sheet", CalendarRoute) { tap("Weekly catch-up with Harbour Health") }
     @Test fun notifications() = shot("notifications", NotificationsRoute)
