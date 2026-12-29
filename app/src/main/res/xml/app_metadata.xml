@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What an assistant reads first about Foundry (functions/AssistantFunctions.kt). -->
+<AppFunctionAppMetadata xmlns:appfn="http://schemas.android.com/apk/androidx.appfunctions"
+    appfn:instructions="Foundry runs a team's work for its clients. It creates, finds, comments on and moves client tasks, lists what needs the user's attention and who is off, requests leave, logs expenses, checks clients' services and opens the recorder. Every task belongs to a client: when a request names no client, the user knows which one, and findClients lists them. A task's ID comes from findTasks or createTask. Foundry doesn't take personal reminders or to-dos." />

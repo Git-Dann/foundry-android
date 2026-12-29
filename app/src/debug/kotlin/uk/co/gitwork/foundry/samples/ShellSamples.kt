@@ -36,15 +36,16 @@ private val clients by lazy {
 }
 
 private val notifications by lazy {
-    fun item(id: String, event: String, title: String, body: String?, url: String, hours: Double, read: Boolean = false, count: Int = 1) =
-        """{"id":"$id","event":"$event","title":${string(title)},"body":${string(body)},"count":$count,"read":$read,"actionUrl":"$url","updatedAt":"${ago(hours)}"}"""
+    fun item(id: String, event: String, title: String, body: String?, url: String, hours: Double, read: Boolean = false, count: Int = 1, action: String = "null") =
+        """{"id":"$id","event":"$event","title":${string(title)},"body":${string(body)},"count":$count,"read":$read,"actionUrl":"$url","updatedAt":"${ago(hours)}","action":$action}"""
+    fun action(category: String, type: String, id: String) = """{"category":"$category","target":{"type":"$type","id":"$id","clientSlug":"harbour-health"}}"""
     mapOf(
         "for-you" to listOf(
-            item("n1", "tasks.mentioned", "Priya Shah mentioned you", "Can you check the wording on the checkout page before we ship?", "/app/portal/harbour-health/tasks?task=t1", 0.4),
-            item("n2", "backstage.leave_submitted", "Amara Okafor asked for leave", "5 days, from 4 January", "/app/backstage?area=approvals", 2.0),
-            item("n3", "clients.monitor_alert", "Booking API is down", "Harbour Health, production", "/app/portal/harbour-health/wiki#monitors", 5.0, read = true),
+            item("n1", "tasks.mentioned", "Priya Shah mentioned you", "Can you check the wording on the checkout page before we ship?", "/app/portal/harbour-health/tasks?task=t1", 0.4, action = action("TASK", "task", "t1")),
+            item("n2", "backstage.leave_submitted", "Amara Okafor asked for leave", "5 days, from 4 January", "/app/backstage?area=approvals", 2.0, action = action("LEAVE", "leave", "l1")),
+            item("n3", "clients.monitor_alert", "Booking API is down", "Harbour Health, production", "/app/portal/harbour-health/wiki#monitors", 5.0, read = true, action = action("MONITOR", "incident", "i1")),
             item("n4", "tasks.assigned", "You were assigned 3 tasks", "Harbour Health", "/app/portal/harbour-health/tasks", 26.0, read = true, count = 3),
-            item("n5", "team.message", "Plans for the new year", "A short note on who is covering what over the break.", "/app/messages/m1", 30.0, read = true),
+            item("n5", "team.message", "Plans for the new year", "A short note on who is covering what over the break.", "/app/messages/m1", 30.0, read = true, action = action("MESSAGE", "message", "m1")),
         ),
         "clients" to listOf(
             item("c1", "wiki.board_activity", "Ana moved 2 cards on the Plan", "Harbour Health", "/app/portal/harbour-health/wiki#board", 1.0, count = 2),

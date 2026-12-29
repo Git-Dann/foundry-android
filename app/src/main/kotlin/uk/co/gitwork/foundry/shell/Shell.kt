@@ -84,6 +84,7 @@ import uk.co.gitwork.foundry.home.homeEntries
 import uk.co.gitwork.foundry.notes.noteEntries
 import uk.co.gitwork.foundry.pulse.pulseEntries
 import uk.co.gitwork.foundry.session.LocalApp
+import uk.co.gitwork.foundry.functions.AssistantFunctions
 import uk.co.gitwork.foundry.session.SignedInExtras
 import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.wiki.wikiEntries
@@ -109,8 +110,9 @@ fun Shell() {
         onPauseOrDispose { refreshing.cancel() }
     }
     val canUseDispatch = app.me?.canUseDispatch == true
-    LaunchedEffect(canUseDispatch, app.isInternal, app.canOpenClients) {
-        SignedInExtras.start(context.applicationContext, canUseDispatch, canRecord = app.isInternal, canAddTasks = app.canOpenClients)
+    val assistant = AssistantFunctions.Access(clients = app.canOpenClients, backstage = app.canUseBackstage, monitors = app.canSeeMonitors, team = app.isInternal)
+    LaunchedEffect(canUseDispatch, assistant) {
+        SignedInExtras.start(context.applicationContext, canUseDispatch, canRecord = app.isInternal, canAddTasks = app.canOpenClients, assistant)
     }
     /** The tabs this person's role gives them. */
     fun has(tab: Tab) = when (tab) {

@@ -74,6 +74,20 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <!-- What Gemini and other assistants Android trusts can ask Foundry to do. Only the system can bind to it. -->
+        <service
+            android:name=".functions.FoundryFunctionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_APP_FUNCTION_SERVICE"
+            tools:targetApi="36">
+            <property android:name="android.app.appfunctions.schema" android:value="app_functions_schema.xsd" />
+            <property android:name="android.app.appfunctions.v2" android:value="foundry_functions.xml" />
+            <intent-filter>
+                <action android:name="android.app.appfunctions.AppFunctionService" />
+            </intent-filter>
+        </service>
+        <property android:name="android.app.appfunctions.app_metadata" android:resource="@xml/app_metadata" />
+
         <!-- The buttons on a notification. -->
         <receiver android:name=".notifications.NoticeActionReceiver" android:exported="false" />
 

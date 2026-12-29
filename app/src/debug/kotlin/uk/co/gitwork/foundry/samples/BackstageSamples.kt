@@ -5,6 +5,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.util.Base64
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import uk.co.gitwork.foundry.samples.World.ago
 import uk.co.gitwork.foundry.samples.World.day
 import uk.co.gitwork.foundry.samples.World.dayAt
@@ -21,6 +25,12 @@ fun backstageSamples(request: SampleRequest): String? {
     fun month() = YearMonth.of(request.query.getValue("year").toInt(), request.query.getValue("month").toInt())
     request.match("api/backstage/expenses/{}/receipt")?.let { return receipt }
     request.match("api/backstage/leave/{}")?.let { (id) -> return leave.firstOrNull { it.id == id }?.json }
+    fun sent(name: String) = Json.parseToJsonElement(request.body).jsonObject[name]?.jsonPrimitive?.contentOrNull
+    // What was asked for, handed back as the request or the expense it would have become.
+    if (request.match("api/backstage/leave", "POST") != null) return """{"id":"l-new","user":${person(World.me)},"type":"${sent("type")}","startDate":"${sent("startDate")}","endDate":"${sent("endDate")}",
+        "halfDayStart":false,"halfDayEnd":false,"countsToAllowance":true,"workingDays":1,"reason":${string(sent("reason"))},"status":"PENDING","createdAt":"${ago(0.0)}"}"""
+    if (request.match("api/backstage/expenses", "POST") != null) return """{"id":"e-new","user":${person(World.me)},"amount":${sent("amount")},"currency":"${sent("currency")}","category":"${sent("category")}",
+        "vendor":${string(sent("vendor"))},"occurredOn":"${sent("occurredOn")}","notes":null,"hasReceipt":false,"status":"SUBMITTED","createdAt":"${ago(0.0)}"}"""
     return when {
         request.match("api/backstage/leave") != null ->
             leave.filter { (scope == "team" || it.who == World.me) && (status == null || it.status == status) }.joinToString(",", "[", "]") { it.json }

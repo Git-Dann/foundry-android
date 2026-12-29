@@ -46,7 +46,7 @@ class SignOutTests {
             app.prefs.set(Prefs.WALLPAPER, true)
         }
         val file = File(phone.cacheDir, "shared/a/Receipt.jpg").apply { parentFile!!.mkdirs(); writeText("x") }
-        SignedInExtras.start(phone, canUseDispatch = true, canRecord = true)
+        SignedInExtras.start(phone, canUseDispatch = true, canRecord = true, canAddTasks = true)
         assertNotNull(run { app.api.cached(ClientsApi.list()) })
         assertTrue(ShortcutManagerCompat.getDynamicShortcuts(phone).isNotEmpty())
 

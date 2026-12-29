@@ -9,6 +9,9 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 import uk.co.gitwork.foundry.core.api.ApiClient
 import uk.co.gitwork.foundry.core.api.PortalStore
@@ -25,6 +28,9 @@ import java.io.File
 open class FoundryApp : Application(), SingletonImageLoader.Factory {
     open val secrets: SecretStore by lazy { KeystoreSecretStore(this) }
     val prefs by lazy { Prefs(this) }
+
+    /** For what has to finish whatever is on the screen, or nothing is: telling Android, not asking Foundry. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http by lazy { OkHttpClient.Builder().apply { Samples.interceptor?.let(::addInterceptor) }.build() }
     val api by lazy { ApiClient(BASE_URL.toHttpUrl(), CredentialStore(secrets), ResponseCache(File(cacheDir, "responses")), http) }
 

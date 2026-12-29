@@ -6,8 +6,10 @@ import androidx.annotation.DrawableRes
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.R
 import uk.co.gitwork.foundry.foundry
+import uk.co.gitwork.foundry.functions.AssistantFunctions
 import uk.co.gitwork.foundry.notes.NoteNotices
 import uk.co.gitwork.foundry.notifications.NewsCheck
 import uk.co.gitwork.foundry.notifications.NoticeActions
@@ -19,7 +21,8 @@ import uk.co.gitwork.foundry.shell.AppRequest
 object SignedInExtras {
     private val ids = listOf("record", "new-task", "ask-dispatch", "my-work", "new-to-do", "search")
 
-    fun start(context: Context, canUseDispatch: Boolean, canRecord: Boolean, canAddTasks: Boolean) {
+    fun start(context: Context, canUseDispatch: Boolean, canRecord: Boolean, canAddTasks: Boolean, assistant: AssistantFunctions.Access? = null) {
+        context.foundry.scope.launch { AssistantFunctions.set(context, assistant) }
         Notices.start(context, isClient = false)
         NewsCheck.start(context)
         Push.start(context)
@@ -47,6 +50,7 @@ object SignedInExtras {
 
     fun clear(context: Context) {
         NewsCheck.stop(context)
+        context.foundry.scope.launch { AssistantFunctions.set(context, null) }
         NoticeActions.clear(context)
         // Conversations too: they carry a colleague's name and photo.
         ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED)
