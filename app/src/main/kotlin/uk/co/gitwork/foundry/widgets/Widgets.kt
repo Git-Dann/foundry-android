@@ -129,8 +129,9 @@ object Widgets {
 
     fun canPin(context: Context) = AppWidgetManager.getInstance(context)?.isRequestPinAppWidgetSupported == true
 
+    /** The home screen shows the picker's own preview. Drawing the live one here never finishes: it keeps listening. */
     suspend fun pin(context: Context, kind: WidgetKind) {
-        GlanceAppWidgetManager(context).requestPinGlanceAppWidget(kind.receiver.java, preview = kind.widget)
+        GlanceAppWidgetManager(context).requestPinGlanceAppWidget(kind.receiver.java)
     }
 
     /** Android 15 draws the real widget, in the phone's own colours, in its picker. Once for each version of the app. */
