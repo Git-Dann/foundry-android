@@ -129,3 +129,49 @@ screen a list and its detail sit side by side through the entry's `ListDetailSce
   `app/build/shots/board-light.png`, `-dark` and `-large` (text at 2.0). Open the pictures and fix
   what looks wrong: clipped or crammed text, a row that repeats itself, empty space, low contrast.
 - `--no-daemon` or a retry gets round a "jar-snapshot.bin (No such file)" error; it isn't your code.
+
+## 6. What Android lends us
+The code is one package each. Every one follows the person's role and is emptied at sign-out.
+
+| Part of Android | Used for | Where |
+|---|---|---|
+| Push (Firebase Cloud Messaging) | Everything the bell gets. Set up at run time from Foundry, so nothing about the project is in this repo. Without it, or without Play services, `NewsCheck` looks every 15 minutes; with it, `NewsCheck` is a rare safety net | `notifications/Push.kt` |
+| Notification buttons | Approve, reply, mark done and so on, done in the background. Approve, decline and done need the phone unlocked | `notifications/` |
+| Conversations | Messages show the sender's photo and sit with the phone's other conversations | `notifications/Notices.kt` |
+| Share sheet | Words, links, pictures and PDFs into a task, a client request or a to-do. Foundry holds pictures only, so a PDF goes as its first pages and the sheet says so; a request holds one picture; a to-do holds words | `share/` |
+| Widgets (Glance) | Needs you, Today, Monitors. Kept off the lock screen because they name clients | `widgets/` |
+| Quick Settings tiles | Record a note, New task | `tiles/` |
+| App shortcuts | Record, New task, Ask Dispatch, My work, and the clients opened most in the share sheet | `session/SignedInExtras.kt` |
+| Live Updates | A recording, and how far a transcript, an upload or the speech download has got | `notes/` |
+| AppFunctions | What Gemini may do in Foundry, once Google lets it (below) | `functions/` |
+| Text selection | Long text can be selected, which brings the phone's own copy, translate and search | `ui/MarkdownText.kt` |
+| Predictive back, themed icon, per-app language | On. English (UK) is the one language | the manifest |
+| Backup | Off, so a copy of someone's work never leaves the phone | the manifest |
+
+Not used, and why:
+- **App Actions** (Google Assistant's shortcuts): they need a Play listing, and Google is replacing Assistant with Gemini.
+- **AppSearch**: whether a phone's own search shows an app's things is up to its maker, and Foundry's own search covers more.
+- **Wear OS**: a watch app can only sensibly be installed from Play.
+- **On-device Gemini** for anything new: an assistant may use Foundry; Foundry doesn't add another. Atlas's short
+  reading of a client was there first and stays.
+
+### To turn on push
+1. In the Firebase console, make a project with Analytics off, and add an Android app with this app's package name. Don't download
+   or commit `google-services.json`.
+2. Under Project settings, copy the app ID, the API key and the sender ID. Limit the key to this app's package and signing certificate.
+3. Under Service accounts, create a key that may only send messages.
+4. Give the Foundry server `FCM_SERVICE_ACCOUNT_JSON`, `FCM_ANDROID_APP_ID`, `FCM_ANDROID_API_KEY` and `FCM_SENDER_ID`, and restart it.
+   Phones pick it up the next time the app opens.
+
+### To let Gemini use it
+The app's side is finished and tested. Gemini only calls apps that Google has let in, through its Connected Apps preview:
+1. Have a Play developer account, and an app in it with this package name and a default listing (icon and words). It needn't be public.
+2. Apply at `connected.google.com/console`, and accept its terms.
+3. Add a connected app of the "Android MCP" kind, linked to that Play app, with an icon, a description, example prompts and links to
+   the privacy policy and terms.
+4. Upload an app bundle to internal testing and submit it for review there.
+5. Add testers by their personal Gmail addresses. Each needs the exact build that was submitted, and then says
+   "@Foundry add a task for …".
+
+Try a function without Gemini: `adb shell cmd app_function execute-app-function --package <package> --function <id> --parameters '<json>'`.
+`cmd app_function list-app-functions` prints the ids. My work is never among them.
