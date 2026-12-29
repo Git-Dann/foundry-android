@@ -46,6 +46,7 @@ import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.RowPosition
+import uk.co.gitwork.foundry.work.kept
 
 /** Where the team talks about a task. "@" offers the people who can be mentioned. */
 @Composable
@@ -53,7 +54,7 @@ fun CommentBar(model: TaskModel) {
     val api = LocalApp.current.api
     val scope = rememberCoroutineScope()
     var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
-    var mentioned by remember { mutableStateOf<List<TaskUserRef>>(emptyList()) }
+    var mentioned by rememberSaveable(stateSaver = kept<List<TaskUserRef>>()) { mutableStateOf(emptyList()) }
     var sending by remember { mutableStateOf(false) }
     val offered = model.mentionable(text.text)
     val canSend = text.text.isNotBlank() && !sending

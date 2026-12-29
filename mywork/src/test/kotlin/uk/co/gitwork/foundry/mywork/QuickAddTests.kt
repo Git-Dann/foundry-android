@@ -57,6 +57,19 @@ class QuickAddTests {
         assertEquals("2027-12-01", q("Renew domain 1 dec").dueDate)
     }
 
+    @Test fun `a month is a whole word, not the start of another`() {
+        for (line in listOf("Send 3 marketing emails", "Plan 2 decks", "Book 4 seats", "Buy 2 marbles", "Order 10 junction boxes")) {
+            assertEquals(QuickAdd.Result(line), q(line))
+        }
+        for (line in listOf("Renew 5 sep", "Renew 5 sept", "Renew september 5")) assertEquals("2027-09-05", q(line).dueDate)
+    }
+
+    @Test fun `29 February only when next year has one`() {
+        assertNull(QuickAdd.parse("Party 29 feb", "2028-03-01").dueDate)
+        assertEquals("Party 29 feb", QuickAdd.parse("Party 29 feb", "2028-03-01").title)
+        assertEquals("2028-02-29", QuickAdd.parse("Party 29 feb", "2028-01-10").dueDate)
+    }
+
     @Test fun `does not invent an impossible date`() {
         assertNull(q("Pay 31 feb").dueDate)
         assertEquals("Pay 31 feb", q("Pay 31 feb").title)

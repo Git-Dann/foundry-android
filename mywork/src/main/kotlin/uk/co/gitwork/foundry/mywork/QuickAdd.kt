@@ -22,28 +22,31 @@ object QuickAdd {
     data class Result(val title: String, val dueDate: String? = null, val dueTime: String? = null, val listId: String? = null)
 
     private val days = listOf("sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday")
-    private val months = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+    private val months = listOf(
+        "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
+    )
+    /** The words that name a month, whole: matching the first three letters read "3 marketing" as 3 March. */
+    private val monthWords: Map<String, Int> =
+        months.flatMapIndexed { index, month -> listOf(month to index, month.take(3) to index) }.toMap() + ("sept" to 8)
     private val dayWords: Map<String, Int> =
         days.flatMapIndexed { index, day -> listOf(day to index, day.take(3) to index) }.toMap() +
             mapOf("tues" to 2, "weds" to 3, "thur" to 4, "thurs" to 4)
 
     private val space = Regex("[\\s\\p{Z}]+")
     private val number = Regex("[0-9]{1,2}")
-    private val letters = Regex("[A-Za-z]{3,9}")
     private val twelveHour = Regex("([0-9]{1,2})(?::([0-9]{2}))?(am|pm)")
     private val twentyFourHour = Regex("([01]?[0-9]|2[0-3]):([0-5][0-9])")
 
     /** 0 = January, or null when the word isn't a month. */
-    private fun month(word: String): Int? =
-        if (letters.matches(word)) months.indexOf(word.lowercase().take(3)).takeIf { it >= 0 } else null
+    private fun month(word: String): Int? = monthWords[word.lowercase()]
 
     /** A real day this year, or next year if it has passed; null for 31 Feb and friends. */
     private fun date(day: Int, month: Int, today: String): String? {
         val year = CalendarDay.parse(today)?.year ?: return null
-        fun inYear(year: Int) = "%04d-%02d-%02d".format(Locale.ROOT, year, month + 1, day)
-        val candidate = inYear(year)
-        if (CalendarDay.parse(candidate) == null) return null
-        return if (candidate < today) inYear(year + 1) else candidate
+        // Next year's must be real too: 29 Feb may not be.
+        fun real(year: Int) = "%04d-%02d-%02d".format(Locale.ROOT, year, month + 1, day).takeIf { CalendarDay.parse(it) != null }
+        val candidate = real(year) ?: return null
+        return if (candidate < today) real(year + 1) else candidate
     }
 
     /** "3pm" is "15:00", "3:30pm" is "15:30", "15:00" is itself; null if it isn't a time. */

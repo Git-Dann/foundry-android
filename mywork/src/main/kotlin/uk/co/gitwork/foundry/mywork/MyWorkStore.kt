@@ -8,8 +8,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.core.api.ApiClient
 import uk.co.gitwork.foundry.core.api.ApiError
+import uk.co.gitwork.foundry.core.api.Endpoint
 import uk.co.gitwork.foundry.core.model.ClientTask
 import uk.co.gitwork.foundry.core.model.TaskClientRef
 import uk.co.gitwork.foundry.core.model.TaskDraft
@@ -29,6 +31,8 @@ data class MyWorkState(
     val phase: Phase = Phase.Loading,
     /** The last refused change, for a snackbar. */
     val failure: String? = null,
+    /** Why the client tasks couldn't be read, when the to-dos could: they show without them. */
+    val tasksFailure: String? = null,
 ) {
     sealed interface Phase {
         data object Loading : Phase
@@ -78,7 +82,12 @@ class MyWorkStore(
      * Items still being saved. A new one shows at once with an id of this phone's own; anything done
      * to it before the server answers waits for the real id.
      */
-    private val saving = ConcurrentHashMap<String, Deferred<MyWorkItem?>>()
+    private val saving = ConcurrentHashMap<String, Deferred<Result<MyWorkItem>>>()
+
+    /** Changes made here, those still on their way to the server, and whether a refresh is waiting for them. */
+    private var edits = 0
+    private var sending = 0
+    private var owesRefresh = false
 
     private val today: String get() = CalendarDay.today()
 
@@ -89,32 +98,66 @@ class MyWorkStore(
 
     suspend fun load() {
         val api = api ?: return
-        if (!isPersonal) {
-            try {
-                val tasks = api.send(assignedTasks)
-                current.update { it.copy(tasks = tasks, phase = MyWorkState.Phase.Loaded) }
-            } catch (error: ApiError) {
-                loadFailed(error)
-            }
-            return
-        }
         // Last time's to-dos first (kept on this phone only, erased on sign-out), then refresh.
-        if (isEmpty) {
+        if (isPersonal && isEmpty && current.value.phase != MyWorkState.Phase.Loaded) {
             api.cached(MyWorkApi.snapshot())?.let { kept ->
                 val tasks = api.cached(assignedTasks)
                 current.update { it.copy(tasks = tasks ?: it.tasks).showing(kept) }
             }
         }
-        if (isEmpty) current.update { it.copy(phase = MyWorkState.Phase.Loading) }
+        if (current.value.phase is MyWorkState.Phase.Failed) current.update { it.copy(phase = MyWorkState.Phase.Loading) }
+        owesRefresh = false
+        coroutineScope {
+            // Neither waits for the other: a slow list of client tasks mustn't hold up the to-dos.
+            launch { loadTasks(api) }
+            if (isPersonal) loadMine(api)
+        }
+    }
+
+    private suspend fun loadMine(api: ApiClient) {
         try {
-            coroutineScope {
-                val assigned = async { try { api.send(assignedTasks) } catch (_: ApiError) { null } }
-                val mine = api.send(MyWorkApi.snapshot())
-                val tasks = assigned.await()
-                current.update { it.copy(tasks = tasks ?: it.tasks).showing(mine) }
-            }
+            val mine = fresh(MyWorkApi.snapshot(), api) ?: return
+            current.update { it.showing(mine) }
         } catch (error: ApiError) {
             loadFailed(error)
+        }
+    }
+
+    private suspend fun loadTasks(api: ApiClient) {
+        try {
+            val tasks = fresh(assignedTasks, api) ?: return
+            current.update { it.copy(tasks = tasks, tasksFailure = null, phase = if (isPersonal) it.phase else MyWorkState.Phase.Loaded) }
+        } catch (error: ApiError) {
+            if (isPersonal) current.update { it.copy(tasksFailure = error.message) } else loadFailed(error)
+        }
+    }
+
+    /**
+     * The server's answer, or null if a change is still being sent: showing it would untick what was
+     * just ticked. It's asked for again once the change has gone, or now if it already has.
+     */
+    private suspend fun <T> fresh(request: Endpoint<T>, api: ApiClient): T? {
+        while (true) {
+            val before = edits
+            val answer = api.send(request)
+            if (sending > 0) {
+                owesRefresh = true
+                return null
+            }
+            if (edits == before) return answer
+        }
+    }
+
+    /** Sends a change. What's asked for while it's on its way is out of date by the time it lands. */
+    private suspend fun <T> sending(send: suspend () -> T): T {
+        edits++
+        sending++
+        try {
+            return send()
+        } finally {
+            edits++
+            sending--
+            if (sending == 0 && owesRefresh) scope.launch { load() }
         }
     }
 
@@ -145,8 +188,13 @@ class MyWorkStore(
         return add(MyWorkDraft(parsed.title, listId = listId, dueDate = dueDate, dueTime = parsed.dueTime))
     }
 
-    /** The saved item, or null when the server refused it. */
-    suspend fun add(draft: MyWorkDraft): MyWorkItem? {
+    /** The saved item, or null when the server refused it and [MyWorkState.failure] says why. */
+    suspend fun add(draft: MyWorkDraft): MyWorkItem? = made(draft).getOrElse { refused(it); null }
+
+    /** Adds a to-do from a form, which stays open and says so when it's refused. Null when it was saved, else what went wrong. */
+    suspend fun create(draft: MyWorkDraft): String? = made(draft).problem
+
+    private suspend fun made(draft: MyWorkDraft): Result<MyWorkItem> {
         val now = Instant.now()
         val local = MyWorkItem(
             id = localId(), title = draft.title, note = draft.note, listId = draft.listId, dueDate = draft.dueDate,
@@ -154,22 +202,17 @@ class MyWorkStore(
             orderKey = now.toEpochMilli().toDouble(), createdAt = now.toString(),
         )
         current.update { it.copy(items = it.items + local) }
-        val api = api ?: return local
+        val api = api ?: return Result.success(local)
         val creation = scope.async {
-            try {
-                val saved = api.send(MyWorkApi.createItem(draft)).item
-                current.update { state ->
-                    when {
-                        state.item(local.id) != null -> state.replacing(local.id, saved)
-                        // A refresh that landed while this was saving has already replaced the list.
-                        state.item(saved.id) == null -> state.copy(items = state.items + saved)
-                        else -> state
-                    }
+            sending {
+                try {
+                    val saved = api.send(MyWorkApi.createItem(draft)).item
+                    current.update { it.replacing(local.id, saved) }
+                    Result.success(saved)
+                } catch (error: ApiError) {
+                    current.update { it.without(local.id) }
+                    Result.failure(error)
                 }
-                saved
-            } catch (error: ApiError) {
-                current.update { state -> state.copy(items = state.items.filter { it.id != local.id }, failure = error.message) }
-                null
             }
         }
         saving[local.id] = creation
@@ -180,28 +223,39 @@ class MyWorkStore(
      * The item as the server knows it. A row or sheet opened on one that was only just added still
      * holds this phone's own id for it.
      */
-    private suspend fun saved(item: MyWorkItem): MyWorkItem? {
-        val creation = saving[item.id] ?: return item
-        val real = creation.await() ?: return null
-        return current.value.item(real.id) ?: real
+    private suspend fun saved(item: MyWorkItem): Result<MyWorkItem> {
+        val creation = saving[item.id] ?: return Result.success(item)
+        return creation.await().map { current.value.item(it.id) ?: it }
     }
 
-    suspend fun update(item: MyWorkItem, patch: MyWorkPatch): Unit = toTheEnd {
-        val id = saved(item)?.id ?: return@toTheEnd
-        val before = current.value.item(id) ?: return@toTheEnd
+    /** Changes a to-do; a refusal puts it back and [MyWorkState.failure] says why. */
+    suspend fun update(item: MyWorkItem, patch: MyWorkPatch) {
+        changed(item, patch).onFailure(::refused)
+    }
+
+    /** Changes a to-do from a form, as [create]. */
+    suspend fun save(item: MyWorkItem, patch: MyWorkPatch): String? = changed(item, patch).problem
+
+    private suspend fun changed(item: MyWorkItem, patch: MyWorkPatch): Result<Unit> = toTheEnd {
+        val id = saved(item).getOrElse { return@toTheEnd Result.failure(it) }.id
+        val before = current.value.item(id) ?: return@toTheEnd Result.success(Unit)
         current.update { it.replacing(id, patch.applied(before)) }
         val ticksOffARepeat = patch.status == MyWorkStatus.DONE && before.repeats != null && before.dueDate != null
         if (api == null) {
             if (ticksOffARepeat && !before.isDone) repeatOnThisPhone(before)
-            return@toTheEnd
+            return@toTheEnd Result.success(Unit)
         }
-        try {
-            val saved = api.send(MyWorkApi.updateItem(id, patch.copy(today = today))).item
-            current.update { it.replacing(id, saved) }
-            // Ticking off a repeating item makes the next one on the server: fetch it.
-            if (ticksOffARepeat) load()
-        } catch (error: ApiError) {
-            current.update { it.replacing(id, before).copy(failure = error.message) }
+        sending {
+            try {
+                val saved = api.send(MyWorkApi.updateItem(id, patch.copy(today = today))).item
+                current.update { it.replacing(id, saved) }
+                // Ticking off a repeating item makes the next one on the server: fetch it.
+                if (ticksOffARepeat) owesRefresh = true
+                Result.success(Unit)
+            } catch (error: ApiError) {
+                current.update { it.replacing(id, before) }
+                Result.failure(error)
+            }
         }
     }
 
@@ -219,22 +273,27 @@ class MyWorkStore(
     suspend fun toggle(item: MyWorkItem): Unit =
         update(item, MyWorkPatch(status = if (item.isDone) MyWorkStatus.TODO else MyWorkStatus.DONE))
 
-    suspend fun delete(item: MyWorkItem): Unit = toTheEnd {
-        val id = saved(item)?.id ?: return@toTheEnd
+    suspend fun delete(item: MyWorkItem) {
+        removed(item).onFailure(::refused)
+    }
+
+    private suspend fun removed(item: MyWorkItem): Result<Unit> = toTheEnd {
+        val id = saved(item).getOrElse { return@toTheEnd Result.failure(it) }.id
         val index = current.value.items.indexOfFirst { it.id == id }
-        if (index < 0) return@toTheEnd
+        if (index < 0) return@toTheEnd Result.success(Unit)
         val removed = current.value.items[index]
         current.update { it.without(id) }
-        if (api == null) return@toTheEnd
-        try {
-            api.send(MyWorkApi.deleteItem(id))
-            // A refresh that began before the delete may have brought it back.
-            current.update { it.without(id) }
-        } catch (error: ApiError) {
-            current.update { state ->
-                val at = index.coerceAtMost(state.items.size)
-                val items = if (state.item(id) == null) state.items.take(at) + removed + state.items.drop(at) else state.items
-                state.copy(items = items, failure = error.message)
+        if (api == null) return@toTheEnd Result.success(Unit)
+        sending {
+            try {
+                api.send(MyWorkApi.deleteItem(id))
+                Result.success(Unit)
+            } catch (error: ApiError) {
+                current.update { state ->
+                    val at = index.coerceAtMost(state.items.size)
+                    if (state.item(id) == null) state.copy(items = state.items.take(at) + removed + state.items.drop(at)) else state
+                }
+                Result.failure(error)
             }
         }
     }
@@ -245,31 +304,39 @@ class MyWorkStore(
 
     // Lists
 
-    suspend fun createList(name: String): MyWorkList? = toTheEnd {
-        val trimmed = name.trim().cutTo(60).ifEmpty { return@toTheEnd null }
+    /** The list as saved, or what went wrong, which the form that asked says. [name] isn't blank. */
+    suspend fun createList(name: String): Result<MyWorkList> = toTheEnd {
+        val trimmed = name.trim().cutTo(60)
         val local = MyWorkList(localId(), trimmed, orderKey = (current.value.lists.lastOrNull()?.orderKey ?: 0.0) + 1)
         current.update { it.copy(lists = it.lists + local) }
-        if (api == null) return@toTheEnd local
-        try {
-            val saved = api.send(MyWorkApi.createList(trimmed)).list
-            current.update { it.replacing(local.id, saved) }
-            saved
-        } catch (error: ApiError) {
-            current.update { state -> state.copy(lists = state.lists.filter { it.id != local.id }, failure = error.message) }
-            null
+        if (api == null) return@toTheEnd Result.success(local)
+        sending {
+            try {
+                val saved = api.send(MyWorkApi.createList(trimmed)).list
+                current.update { it.replacing(local.id, saved) }
+                Result.success(saved)
+            } catch (error: ApiError) {
+                current.update { state -> state.copy(lists = state.lists.filter { it.id != local.id }) }
+                Result.failure(error)
+            }
         }
     }
 
-    suspend fun renameList(list: MyWorkList, name: String): Unit = toTheEnd {
+    /** Null when it was renamed, else what went wrong. */
+    suspend fun renameList(list: MyWorkList, name: String): String? = toTheEnd {
         val trimmed = name.trim().cutTo(60)
         val before = current.value.list(list.id)
-        if (trimmed.isEmpty() || before == null) return@toTheEnd
+        if (trimmed.isEmpty() || before == null) return@toTheEnd null
         current.update { it.replacing(list.id, before.copy(name = trimmed)) }
-        if (api == null) return@toTheEnd
-        try {
-            api.send(MyWorkApi.renameList(list.id, trimmed))
-        } catch (error: ApiError) {
-            current.update { it.replacing(list.id, before).copy(failure = error.message) }
+        if (api == null) return@toTheEnd null
+        sending {
+            try {
+                api.send(MyWorkApi.renameList(list.id, trimmed))
+                null
+            } catch (error: ApiError) {
+                current.update { it.replacing(list.id, before) }
+                error.message
+            }
         }
     }
 
@@ -283,10 +350,12 @@ class MyWorkStore(
             )
         }
         if (api == null) return@toTheEnd
-        try {
-            api.send(MyWorkApi.deleteList(list.id))
-        } catch (error: ApiError) {
-            current.update { it.copy(lists = before.lists, items = before.items, failure = error.message) }
+        sending {
+            try {
+                api.send(MyWorkApi.deleteList(list.id))
+            } catch (error: ApiError) {
+                current.update { it.copy(lists = before.lists, items = before.items, failure = error.message) }
+            }
         }
     }
 
@@ -297,11 +366,13 @@ class MyWorkStore(
         val before = current.value.tasks.firstOrNull { it.id == task.id } ?: return@toTheEnd
         current.update { it.replacing(before.copy(status = status, boardColumnId = null)) }
         if (api == null) return@toTheEnd
-        try {
-            val saved = api.send(TasksApi.move(task.id, status, before.orderKey, boardColumnId = null)).keepingCounts(before)
-            current.update { it.replacing(saved) }
-        } catch (error: ApiError) {
-            current.update { it.replacing(before).copy(failure = error.message) }
+        sending {
+            try {
+                val saved = api.send(TasksApi.move(task.id, status, before.orderKey, boardColumnId = null)).keepingCounts(before)
+                current.update { it.replacing(saved) }
+            } catch (error: ApiError) {
+                current.update { it.replacing(before).copy(failure = error.message) }
+            }
         }
     }
 
@@ -310,6 +381,7 @@ class MyWorkStore(
      * dropped if they were taken off it or it was archived.
      */
     fun taskChanged(task: ClientTask, me: String?) {
+        edits++
         val isMine = task.archivedAt == null && task.parentId == null && task.assignees.any { it.id == me }
         current.update { state ->
             when {
@@ -320,15 +392,20 @@ class MyWorkStore(
         }
     }
 
-    fun taskRemoved(id: String) = current.update { state -> state.copy(tasks = state.tasks.filter { it.id != id }) }
+    fun taskRemoved(id: String) {
+        edits++
+        current.update { state -> state.copy(tasks = state.tasks.filter { it.id != id }) }
+    }
 
     /**
      * A to-do that turned out to be client work: it goes on that client's board, assigned to the
      * person, with its note as the description, and only then leaves their list, so it is never in
-     * neither place. Returns what went wrong, or null.
+     * neither place. [item] carries the words as they read now, saved or not. Returns what went
+     * wrong, or null.
      */
     suspend fun makeClientTask(item: MyWorkItem, client: TaskClientRef, me: TaskUserRef): String? = toTheEnd {
-        val mine = saved(item) ?: return@toTheEnd "That to-do couldn\u2019t be saved, so it can\u2019t be moved."
+        // Added a moment ago: the server's id for it, with the words as they read here.
+        val mine = saved(item).getOrElse { return@toTheEnd it.message }.copy(title = item.title, note = item.note, dueDate = item.dueDate)
         if (api == null) {
             val made = ClientTask(
                 localId(), client, mine.title, TaskStatus.BACKLOG, assignees = listOf(me), description = mine.note, priority = "MEDIUM", dueDate = mine.dueDate,
@@ -338,14 +415,17 @@ class MyWorkStore(
         }
         try {
             taskChanged(api.send(TasksApi.create(clientTaskDraft(mine, client.id, me.id))), me.id)
-            delete(mine)
-            null
         } catch (error: ApiError) {
-            error.message
+            return@toTheEnd error.message
         }
+        removed(mine).problem?.let { "It\u2019s on ${client.name}\u2019s board now, but it couldn\u2019t be taken off your list, so delete it there. $it" }
     }
 
     // Helpers
+
+    private val Result<*>.problem: String? get() = exceptionOrNull()?.message
+
+    private fun refused(error: Throwable) = current.update { it.copy(failure = error.message) }
 
     /** Runs in the store's own scope, so a screen that closes can't stop it halfway. */
     private suspend fun <T> toTheEnd(work: suspend () -> T): T = scope.async { work() }.await()

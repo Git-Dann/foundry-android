@@ -1,8 +1,10 @@
 package uk.co.gitwork.foundry.mywork
 
 import kotlinx.serialization.Serializable
+import uk.co.gitwork.foundry.core.api.TimestampSerializer
 import uk.co.gitwork.foundry.core.model.ClientTask
 import uk.co.gitwork.foundry.core.model.TaskStatus
+import java.time.ZoneId
 
 /**
  * Where in My work a person is looking. The rules for each come from the web's
@@ -72,11 +74,17 @@ object MyWorkRules {
         }
     }
 
-    fun rows(place: MyWorkPlace, items: List<MyWorkItem>, tasks: List<ClientTask>, today: String, includeTasks: Boolean = true): MyWorkPlaceRows {
+    /** The person's own day, not UTC's: near midnight they differ. */
+    private fun finishedOn(item: MyWorkItem, zone: ZoneId): String =
+        item.completedAt?.let(TimestampSerializer::parse)?.let { CalendarDay.today(it, zone) }.orEmpty()
+
+    fun rows(
+        place: MyWorkPlace, items: List<MyWorkItem>, tasks: List<ClientTask>, today: String, includeTasks: Boolean = true, zone: ZoneId = ZoneId.systemDefault(),
+    ): MyWorkPlaceRows {
         val (finished, open) = items.filter { contains(it, place, today) }.partition { it.isDone }
         // Done rows: in Today, only what was finished today, so yesterday's ticks don't linger.
         val done = finished
-            .filter { place != MyWorkPlace.Today || it.completedAt.orEmpty().take(10) >= today || it.dueDate == today }
+            .filter { place != MyWorkPlace.Today || finishedOn(it, zone) >= today || it.dueDate == today }
             .sortedByDescending { it.completedAt.orEmpty() }
         val theirs = if (includeTasks) tasks.filter { contains(it, place, today) } else emptyList()
         return MyWorkPlaceRows(

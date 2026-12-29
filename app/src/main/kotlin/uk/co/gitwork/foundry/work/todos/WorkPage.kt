@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -81,6 +82,7 @@ import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.TextFieldRow
 import uk.co.gitwork.foundry.ui.group
 import uk.co.gitwork.foundry.ui.header
+import uk.co.gitwork.foundry.work.kept
 import uk.co.gitwork.foundry.work.tasks.CountedLabel
 import uk.co.gitwork.foundry.work.tasks.TaskForm
 import uk.co.gitwork.foundry.work.tasks.TaskFormMode
@@ -126,10 +128,10 @@ fun WorkPage() {
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     var day by rememberSaveable { mutableStateOf(CalendarDay.today()) }
     var adding by rememberSaveable { mutableStateOf(false) }
-    var starting by remember { mutableStateOf<MyWorkDraft?>(null) }
-    var editing by remember { mutableStateOf<MyWorkItem?>(null) }
-    var namingList by remember { mutableStateOf(false) }
-    var newTask by remember { mutableStateOf(false) }
+    var starting by rememberSaveable(stateSaver = kept<MyWorkDraft?>()) { mutableStateOf(null) }
+    var editing by rememberSaveable(stateSaver = kept<MyWorkItem?>()) { mutableStateOf(null) }
+    var namingList by rememberSaveable { mutableStateOf(false) }
+    var newTask by rememberSaveable { mutableStateOf(false) }
 
     val asBoard by remember { app.prefs.flow(Prefs.WORK_AS_BOARD, false) }.collectAsState(false)
 
@@ -179,12 +181,14 @@ fun WorkPage() {
     if (adding) {
         QuickAddSheet(
             (tab as? WorkTab.Place)?.place, day.takeIf { tab is WorkTab.Calendar }, state.lists,
-            onDismiss = { adding = false }, onDetails = { starting = it }, onAdd = { draft -> work.run { it.add(draft) } },
+            onDismiss = { adding = false }, onDetails = { starting = it }, onAdd = { draft -> work.save { it.create(draft) } },
         )
     }
     starting?.let { ToDoForm(null, it, state.lists, work) { starting = null } }
     editing?.let { ToDoForm(it, null, state.lists, work) { editing = null } }
-    if (namingList) NameList("New list", "", { namingList = false }) { name -> work.run { made -> made.createList(name)?.let { chosen = "list:${it.id}" } } }
+    if (namingList) NameList("New list", "", { namingList = false }) { name ->
+        work.save { store -> store.createList(name).fold({ chosen = "list:${it.id}"; null }, { it.message }) }
+    }
     if (newTask) TaskForm(TaskFormMode.New(null), { newTask = false }) { TaskNews.changed(it, from = Unit) }
 }
 
@@ -229,14 +233,19 @@ private fun TabContent(tab: WorkTab, state: MyWorkState, work: WorkModel, asBoar
         MyWorkState.Phase.Loaded -> {}
     }
     when (tab) {
-        is WorkTab.Place -> PlaceList(tab.place, state, work, asBoard, list, padding, onEdit, openTask)
+        is WorkTab.Place -> PlaceList(tab.place, state, work, asBoard, list, padding, retry, onEdit, openTask)
         WorkTab.Calendar -> WorkCalendar(state, day, onDay, bottom) { row, position, modifier ->
             WorkRow(row, state, work, position, modifier, hidesDay = true, place = null, onEdit, openTask)
         }
         WorkTab.Assigned -> {
             val byClient = state.openTasks.groupBy { it.client }.toList().sortedBy { it.first.name.lowercase() }
-            if (byClient.isEmpty()) return EmptyState("Nothing assigned", "Client tasks assigned to you show here.")
+            val failure = state.tasksFailure
+            if (byClient.isEmpty()) {
+                return if (failure == null) EmptyState("Nothing assigned", "Client tasks assigned to you show here.")
+                else EmptyState("Couldn\u2019t load your client tasks", failure, action = "Try again", onAction = retry)
+            }
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = bottom)) {
+                if (failure != null) item(key = "failure") { TasksFailure(failure, retry) }
                 byClient.forEach { (client, tasks) ->
                     header(client.name, key = "client:${client.id}", action = "Board") { navigator.open(BoardRoute(client.slug, client.name)) }
                     group(tasks.sortedWith(compareBy({ it.dueDay ?: "9999" }, { it.orderKey })), key = { it.id }) { task, position ->
@@ -252,14 +261,16 @@ private fun TabContent(tab: WorkTab, state: MyWorkState, work: WorkModel, asBoar
 /** One of the person's own places: what's open, then what's done if they ask. */
 @Composable
 private fun PlaceList(
-    place: MyWorkPlace, state: MyWorkState, work: WorkModel, asBoard: Boolean, list: LazyListState, padding: PaddingValues,
+    place: MyWorkPlace, state: MyWorkState, work: WorkModel, asBoard: Boolean, list: LazyListState, padding: PaddingValues, retry: () -> Unit,
     onEdit: (MyWorkItem) -> Unit, onTask: (ClientTask) -> Unit,
 ) {
     var showsDone by rememberSaveable { mutableStateOf(false) }
     val rows = state.rows(place)
     val today = CalendarDay.today()
     val own = (place as? MyWorkPlace.InList)?.let { state.list(it.id) }
-    if (rows.open.isEmpty() && rows.done.isEmpty() && own == null) {
+    // Without the client tasks, "Nothing for today" may not be so.
+    val failure = state.tasksFailure.takeIf { place.includesTasks }
+    if (rows.open.isEmpty() && rows.done.isEmpty() && own == null && failure == null) {
         return EmptyState(when (place) {
             MyWorkPlace.Today -> "Nothing for today"
             MyWorkPlace.Upcoming -> "Nothing coming up"
@@ -268,6 +279,7 @@ private fun PlaceList(
     }
     if (asBoard) return Column(Modifier.fillMaxSize()) {
         if (own != null) ListHeading(own, work)
+        if (failure != null) TasksFailure(failure, retry)
         ToDoBoard(place, state, work, padding.calculateBottomPadding() - 88.dp, onEdit, onTask)
     }
     fun LazyListScope.rows(rows: List<MyWorkRow>, hidesDay: Boolean) = group(rows, key = { it.id }) { row, position ->
@@ -275,6 +287,7 @@ private fun PlaceList(
     }
     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = padding) {
         if (own != null) item(key = "list") { ListHeading(own, work) }
+        if (failure != null) item(key = "failure") { TasksFailure(failure, retry) }
         when (place) {
             MyWorkPlace.Upcoming -> MyWorkRules.groupedByDay(rows.open).forEach { day ->
                 header(CalendarDay.label(day.day), key = "day:${day.day}")
@@ -292,7 +305,7 @@ private fun PlaceList(
             else -> rows(rows.open, hidesDay = false)
         }
         if (rows.open.isEmpty()) item(key = "clear") {
-            EmptyState(if (place == MyWorkPlace.Today) "All done for today" else "No to-dos", modifier = Modifier.fillParentMaxHeight(0.4f))
+            EmptyState(if (place == MyWorkPlace.Today && failure == null) "All done for today" else "No to-dos", modifier = Modifier.fillParentMaxHeight(0.4f))
         }
         if (rows.done.isNotEmpty()) {
             header("Completed \u00B7 ${rows.done.size}", key = "header:done", action = if (showsDone) "Hide" else "Show") { showsDone = !showsDone }
@@ -300,6 +313,11 @@ private fun PlaceList(
         }
     }
 }
+
+/** Said above the to-dos, which show without them. */
+@Composable
+private fun TasksFailure(message: String, retry: () -> Unit) =
+    GroupRow("Couldn\u2019t load your client tasks", Modifier.padding(bottom = 8.dp), supporting = message, trailing = { TextButton(retry) { Text("Try again") } })
 
 @Composable
 private fun WorkRow(
@@ -315,7 +333,7 @@ private fun MyWorkRow.saysToday(place: MyWorkPlace?) = place == MyWorkPlace.Toda
 
 @Composable
 private fun ListHeading(list: MyWorkList, work: WorkModel) {
-    var renaming by remember { mutableStateOf(false) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(start = PageMargin + 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(list.name, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -324,7 +342,7 @@ private fun ListHeading(list: MyWorkList, work: WorkModel) {
             MenuAction("Delete list", destructive = true) { deleting = true },
         ), description = "List options")
     }
-    if (renaming) NameList("Rename list", list.name, { renaming = false }) { name -> work.run { it.renameList(list, name) } }
+    if (renaming) NameList("Rename list", list.name, { renaming = false }) { name -> work.save { it.renameList(list, name) } }
     if (deleting) ConfirmDialog("Delete ${list.name}?", "Its to-dos stay, in Unsorted.", "Delete list", onDismiss = { deleting = false }) {
         deleting = false
         work.run { it.deleteList(list) }
@@ -332,11 +350,11 @@ private fun ListHeading(list: MyWorkList, work: WorkModel) {
 }
 
 @Composable
-private fun NameList(title: String, start: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+private fun NameList(title: String, start: String, onDismiss: () -> Unit, onSave: suspend (String) -> String?) {
     var name by rememberSaveable { mutableStateOf(start) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    FormScreen(title, "Save", onDismiss, edited = name.trim() != start, canSave = name.isNotBlank(), onSave = { onSave(name.trim()); null }) {
+    FormScreen(title, "Save", onDismiss, edited = name.trim() != start, canSave = name.isNotBlank(), onSave = { onSave(name.trim()) }) {
         TextFieldRow("Name", name, { name = it.take(60) }, Modifier.focusRequester(focus))
     }
 }

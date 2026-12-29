@@ -69,6 +69,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import java.time.LocalDate
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import uk.co.gitwork.foundry.core.api.TimestampSerializer
 import uk.co.gitwork.foundry.core.model.ClientTask
 import uk.co.gitwork.foundry.core.model.TaskAttachment
@@ -116,16 +117,18 @@ import uk.co.gitwork.foundry.ui.inlineMarkdown
 import uk.co.gitwork.foundry.ui.pageBarColours
 import uk.co.gitwork.foundry.ui.rememberPictureSource
 import uk.co.gitwork.foundry.ui.shareText
+import uk.co.gitwork.foundry.work.kept
 
-/** What's open over a task's page. */
+/** What's open over a task's page. Kept with the page, so turning the phone doesn't close what's being written. */
+@Serializable
 private sealed interface Over {
-    data class Form(val task: ClientTask) : Over
-    data object Block : Over
-    data object Flag : Over
-    data object Reply : Over
-    data object Delete : Over
-    data class DeleteSubtask(val task: ClientTask) : Over
-    data class Picture(val picture: TaskAttachment) : Over
+    @Serializable data class Form(val task: ClientTask) : Over
+    @Serializable data object Block : Over
+    @Serializable data object Flag : Over
+    @Serializable data object Reply : Over
+    @Serializable data object Delete : Over
+    @Serializable data class DeleteSubtask(val task: ClientTask) : Over
+    @Serializable data class Picture(val picture: TaskAttachment) : Over
 }
 
 /** One client task: where it's got to, what it is, and what's been said about it. In its client's colours. */
@@ -144,7 +147,7 @@ private fun TaskContent(route: TaskRoute, model: TaskModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbar.current
-    var over by remember { mutableStateOf<Over?>(null) }
+    var over by rememberSaveable(stateSaver = kept<Over?>()) { mutableStateOf(null) }
     val task = model.task
 
     LifecycleResumeEffect(model) {
@@ -471,9 +474,9 @@ private fun Overlay(over: Over?, task: ClientTask, model: TaskModel, close: () -
         is Over.Form -> TaskForm(TaskFormMode.Edit(over.task), close) { if (it.id == task.id) model.keep(it) else model.keepSubtask(it) }
         Over.Block -> WordsForm(
             if (task.isBlocked) "Edit request" else "Mark blocked", "Save", "What do we need from ${task.client.name}?", task.blockedReason.orEmpty(), 2_000,
-            "The client sees this in their wiki, under Requests, and can reply there.", close,
-        ) { model.block(it); null }
-        Over.Flag -> WordsForm("Flag for follow-up", "Flag", "Note", "", 500, "The whole team sees the flag and your note.", close, isOptional = true) { model.flag(it); null }
+            "The client sees this in their wiki, under Requests, and can reply there.", close, onSave = model::block,
+        )
+        Over.Flag -> WordsForm("Flag for follow-up", "Flag", "Note", "", 500, "The whole team sees the flag and your note.", close, isOptional = true, onSave = model::flag)
         Over.Reply -> WordsForm("Write to client", "Send", "Message", "", 4_000, "${task.client.name} sees this on their board.", close, onSave = model::replyToClient)
         Over.Delete -> ConfirmDialog(
             "Delete this task?", "Its subtasks, comments and pictures go too, for everyone. This can\u2019t be undone; archiving can.", "Delete", onDismiss = close,

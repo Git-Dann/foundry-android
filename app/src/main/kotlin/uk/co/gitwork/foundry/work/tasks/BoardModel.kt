@@ -156,7 +156,16 @@ class BoardModel(private val app: AppModel, private val slug: String) : ViewMode
     fun laneId(task: ClientTask): String = TaskBoard.laneId(task, columns)
 
     fun archive(task: ClientTask) = change(task, task.copy(archivedAt = Instant.now().toString()), TaskPatch(archived = true))
-    fun restore(task: ClientTask) = change(task, task.copy(archivedAt = null), TaskPatch(archived = false))
+
+    /** Null once it's back on the board, else what went wrong: the archive covers the board, and says it there. */
+    suspend fun restore(task: ClientTask): String? = viewModelScope.async {
+        try {
+            changed(api.send(TasksApi.update(task.id, TaskPatch(archived = false))).keepingDetails(task))
+            null
+        } catch (error: ApiError) {
+            error.message
+        }
+    }.await()
 
     /** Puts someone on a task, or takes them off. */
     fun toggle(person: TaskUserRef, task: ClientTask) {
