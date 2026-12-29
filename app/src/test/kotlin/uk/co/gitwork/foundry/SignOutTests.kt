@@ -68,6 +68,26 @@ class SignOutTests {
         assertTrue(run { app.prefs.useWallpaper.first() })
     }
 
+    @Test fun `a sign-in that ran out while the app was closed leaves nothing for the next person`() {
+        val phone = ApplicationProvider.getApplicationContext<FoundryApp>()
+        val before = AppModel(phone)
+        run {
+            Samples.signIn!!(before)
+            before.clientBook.refresh()
+            before.prefs.set(Prefs.RECENT_SEARCHES, "invoice")
+        }
+        val file = File(phone.cacheDir, "shared/a/Receipt.jpg").apply { parentFile!!.mkdirs(); writeText("x") }
+        // The token goes and the person stays, as when it passes its date.
+        before.api.credentials.clear()
+
+        val app = AppModel(phone)
+        until { app.phase == AppModel.Phase.SignedOut }
+
+        assertNull(run { app.api.cached(ClientsApi.list()) })
+        assertNull(run { app.prefs.get(Prefs.RECENT_SEARCHES) })
+        assertFalse(file.exists())
+    }
+
     @Test fun `a recording that hasn't reached Foundry waits for its owner, out of anyone else's sight`() {
         val phone = ApplicationProvider.getApplicationContext<FoundryApp>()
         val app = AppModel(phone)

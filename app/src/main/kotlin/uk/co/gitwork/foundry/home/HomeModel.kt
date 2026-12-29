@@ -9,8 +9,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.core.api.ApiError
 import uk.co.gitwork.foundry.core.api.Endpoint
@@ -179,9 +182,28 @@ class HomeModel(private val app: AppModel) : ViewModel() {
 
     // Needs you
 
-    fun run(action: NeedsYouAction, item: NeedsYouItem, update: NeedsYouUpdate? = null) {
-        val endpoint = NeedsYouApi.run(action, update) ?: return
-        change(needsYouState, endpoint) { inbox -> inbox.copy(items = inbox.items.filter { it.id != item.id }) }
+    fun run(action: NeedsYouAction, item: NeedsYouItem) {
+        val endpoint = NeedsYouApi.run(action, null) ?: return
+        change(needsYouState, endpoint) { it.without(item) }
+    }
+
+    private fun NeedsYou.without(item: NeedsYouItem) = copy(items = items.filter { it.id != item.id })
+
+    /**
+     * Posts what someone wrote about an incident. The item goes only once Foundry has it, and why it
+     * couldn't is handed back, to show beside the words that weren't sent. If they've closed the sheet
+     * by then, Home says so instead.
+     */
+    suspend fun post(action: NeedsYouAction, item: NeedsYouItem, update: NeedsYouUpdate): ApiError? {
+        val endpoint = NeedsYouApi.run(action, update) ?: return null
+        val asking = currentCoroutineContext().job
+        val answer = CompletableDeferred<ApiError?>()
+        changing {
+            val failure = try { api.send(endpoint); null } catch (failure: ApiError) { failure }
+            if (failure == null) needsYouState.value.valueOrNull?.let { needsYouState.value = Loadable.Ready(it.without(item)) }
+            if (asking.isActive) answer.complete(failure) else error = failure
+        }
+        return answer.await()
     }
 
     fun hold(item: NeedsYouItem, hold: NeedsYouHold) = change(needsYouState, NeedsYouApi.hold(hold, item)) { inbox ->

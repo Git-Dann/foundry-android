@@ -74,19 +74,21 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     val name: String get() = me?.displayName ?: user?.displayName.orEmpty()
     val brandSeed: Int get() = BrandColours.parse(me?.workspace?.accentHex) ?: BrandColours.GITWORK_BLUE
 
-    init {
-        viewModelScope.launch {
-            // Signed in needs a valid token and the person it was minted for. Either alone is signed out.
-            val user = withContext(Dispatchers.IO) {
-                app.secrets.takeIf { api.credentials.current() != null }?.get(USER_KEY)
-                    ?.let { runCatching { FoundryJson.decodeFromString<SignedInUser>(it) }.getOrNull() }
-            }
-            val known = if (user == null) null else api.cachedMe() ?: Me.provisional(user)
-            // Someone who signed in while this was reading is not signed out by it.
-            if (phase != Phase.Opening) return@launch
-            me = known
-            phase = if (user == null) Phase.SignedOut else Phase.SignedIn(user)
+    /** Works out who was signed in. Signing in waits for it, so it never clears up after someone new. */
+    private val opening = viewModelScope.launch {
+        // Signed in needs a valid token and the person it was minted for. Either alone is signed out.
+        val kept = withContext(Dispatchers.IO) { app.secrets.get(USER_KEY) }
+        val user = withContext(Dispatchers.IO) {
+            kept?.takeIf { api.credentials.current() != null }
+                ?.let { runCatching { FoundryJson.decodeFromString<SignedInUser>(it) }.getOrNull() }
         }
+        // Their sign-in ran out while the app was closed, so nothing was here to clear up after them.
+        if (user == null && kept != null) eraseTraces()
+        me = if (user == null) null else api.cachedMe() ?: Me.provisional(user)
+        phase = if (user == null) Phase.SignedOut else Phase.SignedIn(user)
+    }
+
+    init {
         // A credential refused deep inside any request returns the whole app to sign-in at once.
         viewModelScope.launch { api.credentials.invalidated.collect { endSession(byPerson = false) } }
     }
@@ -107,7 +109,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     /** The browser's sign-in hands back the same 30-day token the iPhone and Mac apps use. */
     suspend fun signIn(token: String) {
-        withContext(Dispatchers.IO) { store(token) }
+        store(token)
         try {
             val me = api.me()
             finish(SignedInUser(me.id, me.email, me.name, me.role, me.permissions), me)
@@ -118,14 +120,15 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun complete(response: SignInResponse) {
-        withContext(Dispatchers.IO) { store(response.token) }
+        store(response.token)
         finish(response.user, null)
         refresh()
     }
 
-    private fun store(token: String) {
+    private suspend fun store(token: String) {
+        opening.join()
         try {
-            api.credentials.store(token)
+            withContext(Dispatchers.IO) { api.credentials.store(token) }
         } catch (_: CredentialStore.Refused) {
             throw ApiError.Rejected("Foundry sent a sign-in this app can\u2019t use. Update the app and try again.")
         }
@@ -145,7 +148,6 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     fun signOut() { viewModelScope.launch { endSession(byPerson = true) } }
 
-    /** Nothing fetched for this person outlives their session on this phone. */
     private suspend fun endSession(byPerson: Boolean) {
         // Their sign-in running out mustn't cut a meeting short: that recording goes on until it's stopped.
         recordings.stop(alsoRecording = byPerson)
@@ -159,6 +161,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         bell.clear()
         session.viewModelStore.clear()
         dispatch.clear()
+        eraseTraces()
+    }
+
+    /** Nothing kept for this person outlives their session on this phone. */
+    private suspend fun eraseTraces() {
         withContext(Dispatchers.IO) {
             File(app.cacheDir, "shared").deleteRecursively()
             File(app.cacheDir, "captures").deleteRecursively()
