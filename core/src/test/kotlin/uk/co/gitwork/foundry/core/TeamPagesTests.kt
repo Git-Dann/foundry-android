@@ -106,6 +106,31 @@ class TeamPagesTests {
         assertEquals(listOf("Acme", "Northwind"), day.clients(StandupPhase.EVENING).map { it.name })
     }
 
+    /** The server posts subtasks and leaves them out of the day's own lists. */
+    @Test fun `the preview is what will be posted, subtasks and all`() {
+        val day = read<MyDay>(
+            """
+            {"update":{},"isMonday":false,"doing":[],"done":[],
+             "posting":{"doing":[{"id":"s","title":"A subtask","status":"DOING","client":{"id":"n","name":"Northwind","slug":"northwind"}}],"done":[]}}
+            """,
+        )
+        assertEquals(listOf("A subtask"), day.groups(StandupPhase.MORNING).flatMap { it.tasks }.map { it.title })
+        assertEquals(listOf("Northwind"), day.clients(StandupPhase.MORNING).map { it.name })
+        assertTrue(day.canSend(StandupPhase.MORNING, emptySet(), null))
+    }
+
+    /** Foundry reads an empty list of clients as every client, so it's never sent. */
+    @Test fun `an update with every client left out can't be sent, plan or no plan`() {
+        val north = HomeTask.ClientRef("n", "Northwind", "northwind")
+        val acme = HomeTask.ClientRef("a", "Acme", "acme")
+        val day = MyDay(MyDay.Update(), isMonday = true, doing = listOf(HomeTask("1", "A", "DOING", client = north), HomeTask("2", "B", "DOING", client = acme)))
+        assertFalse(day.canSend(StandupPhase.MORNING, setOf("n", "a"), "The plan"))
+        assertTrue(day.canSend(StandupPhase.MORNING, setOf("n"), null))
+        val quiet = MyDay(MyDay.Update(), isMonday = true)
+        assertTrue(quiet.canSend(StandupPhase.MORNING, emptySet(), "The plan"))
+        assertFalse(quiet.canSend(StandupPhase.MORNING, emptySet(), " "))
+    }
+
     @Test fun `posting nowhere isn't called sent`() {
         val nowhere = read<StandupResult>("""{"id":"x","workDate":"2026-12-23T00:00:00.000Z","amPushedAt":"2026-12-23T09:00:00.000Z","pmPushedAt":null,"weekPlan":null,"note":null,"posted":0}""")
         assertFalse(nowhere.isClean)

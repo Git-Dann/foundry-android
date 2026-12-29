@@ -79,7 +79,15 @@ data class MyDay(
     val upcoming: List<HomeTask> = emptyList(),
     /** Planned, unassigned work on the person's clients: what to pick up before starting new work. */
     val fromPlanTotal: Int = 0,
+    /**
+     * What the update will carry. The lists above leave subtasks out and the post doesn't, so the
+     * preview reads this. Null from an older server.
+     */
+    val posting: Posting? = null,
 ) {
+    @Serializable
+    data class Posting(val doing: List<HomeTask> = emptyList(), val done: List<HomeTask> = emptyList())
+
     @Serializable
     data class Update(
         val amPushedAt: Timestamp? = null,
@@ -98,6 +106,8 @@ data class MyDay(
      * morning is in progress then in review; the evening leads with what was done today.
      */
     fun groups(phase: StandupPhase): List<Group> {
+        val doing = posting?.doing ?: doing
+        val done = posting?.done ?: done
         val (review, active) = doing.partition { it.status == "IN_REVIEW" || it.status == "UI_DONE" }
         val all = when (phase) {
             StandupPhase.MORNING -> listOf(Group("In progress", active), Group("In review", review))
@@ -109,6 +119,15 @@ data class MyDay(
     /** The clients the update mentions, by name. */
     fun clients(phase: StandupPhase): List<HomeTask.ClientRef> =
         groups(phase).flatMap { it.tasks }.map { it.client }.distinctBy { it.id }.sortedWith(compareBy(TextRules.byName) { it.name })
+
+    /**
+     * Whether there's anything to send once the clients switched off are [left] out. Every client left
+     * out is never sent: Foundry reads "no clients" as all of them, and would post to each one.
+     */
+    fun canSend(phase: StandupPhase, left: Set<String>, weekPlan: String?): Boolean {
+        val clients = clients(phase)
+        return if (clients.isEmpty()) !weekPlan.isNullOrBlank() else clients.any { it.id !in left }
+    }
 }
 
 @OptIn(ExperimentalSerializationApi::class)

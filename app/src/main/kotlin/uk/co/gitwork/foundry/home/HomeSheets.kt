@@ -82,6 +82,9 @@ private fun NeedsYouSheet(item: NeedsYouItem, model: HomeModel, onDismiss: () ->
     var snoozing by remember { mutableStateOf(false) }
     // Taking an incident on comes first; the words for an update are asked for only when you choose to post one.
     var posting by remember { mutableStateOf(post != null && quick.isEmpty()) }
+    var sending by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     Column(Modifier.padding(horizontal = PageMargin + 8.dp).padding(bottom = 16.dp)) {
         val quiet = MaterialTheme.colorScheme.onSurfaceVariant
@@ -94,7 +97,16 @@ private fun NeedsYouSheet(item: NeedsYouItem, model: HomeModel, onDismiss: () ->
         ChoiceRow("Status", status, statuses, { it.replaceFirstChar(Char::uppercase) }, RowPosition(0, 2)) { status = it }
         SwitchRow("Show on the status page", isPublic, RowPosition(1, 2)) { isPublic = it }
         TextFieldRow("What\u2019s happening", message, { message = it }, singleLine = false, minLines = 2)
-        SheetButtons("Post update", { model.run(post, item, NeedsYouUpdate(status, message.trim(), isPublic)); close() }, enabled = message.isNotBlank())
+        failure?.let { GroupNote(it) }
+        SheetButtons("Post update", {
+            sending = true
+            // Closes once it's posted. Until then the words stay, so a failure loses nothing.
+            scope.launch {
+                failure = model.post(post, item, NeedsYouUpdate(status, message.trim(), isPublic))?.message
+                sending = false
+                if (failure == null) close()
+            }
+        }, enabled = message.isNotBlank() && !sending)
     } else if (quick.isNotEmpty()) {
         val other = quick.getOrNull(1) ?: post
         SheetButtons(quick[0].title, { model.run(quick[0], item); close() }, other?.title, secondaryIsDestructive = other?.isDismissal == true) {

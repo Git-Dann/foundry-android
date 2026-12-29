@@ -58,7 +58,7 @@ fun StandupForm(opened: MyDay, model: HomeModel, onDismiss: () -> Unit) {
     FormScreen(
         "Stand-up", if (sent == null) "Send" else "Send again", onDismiss,
         edited = note != firstNote || weekPlan != firstPlan,
-        canSave = chosen.isNotEmpty() || (showsWeek && weekPlan.isNotBlank()),
+        canSave = day.canSend(phase, left, weekPlan.takeIf { showsWeek }),
         question = FormQuestion(
             "Send your ${phase.title.lowercase()} update?",
             if (chosen.isEmpty()) "Your plan for the week is saved." else "It posts to Slack for ${chosen.joinToString(", ") { it.name }}.",
@@ -96,11 +96,13 @@ fun StandupForm(opened: MyDay, model: HomeModel, onDismiss: () -> Unit) {
         SectionHeader("Your words")
         if (showsWeek) TextFieldRow("The plan this week", weekPlan, { weekPlan = it }, supporting = "Started from the tasks due this week.", singleLine = false, minLines = 3)
         TextFieldRow("Anything to flag?", note, { note = it }, singleLine = false, minLines = 2)
-        if (clients.size > 1) {
+        // One client left out of the other update still needs its switch, to be put back.
+        if (clients.size > 1 || chosen.size < clients.size) {
             SectionHeader("Post to")
             clients.forEachIndexed { index, client ->
                 SwitchRow(client.name, client.id !in left, RowPosition(index, clients.size)) { on -> left = if (on) left - client.id else left + client.id }
             }
+            if (chosen.isEmpty()) GroupNote("Choose at least one client to send this to.")
         }
     }
     if (retracting) {

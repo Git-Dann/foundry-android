@@ -1,17 +1,26 @@
 package uk.co.gitwork.foundry
 
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import uk.co.gitwork.foundry.core.api.ApiError
+import uk.co.gitwork.foundry.core.model.NeedsYouAction
+import uk.co.gitwork.foundry.core.model.NeedsYouApi
 import uk.co.gitwork.foundry.core.model.NeedsYouHold
+import uk.co.gitwork.foundry.core.model.NeedsYouUpdate
 import uk.co.gitwork.foundry.home.HomeModel
 import uk.co.gitwork.foundry.samples.Samples
 import uk.co.gitwork.foundry.session.AppModel
@@ -68,6 +77,24 @@ class HomeRefreshTests {
         ShadowLooper.idleMainLooper()
         gate.countDown()
         until("a second read") { reads.get() == 2 && !model.isRefreshing }
+    }
+
+    @Test fun `an incident update that didn't send leaves the incident, and says why`() {
+        val model = home(holdsReads = false)
+        val item = model.needsYou.valueOrNull!!.open.first { item -> item.actions.any { it is NeedsYouAction.PostUpdate } }
+        val action = item.actions.first { it is NeedsYouAction.PostUpdate }
+        val update = NeedsYouUpdate("investigating", "Looking now", false)
+        fun post(): ApiError? {
+            val sent = CoroutineScope(Dispatchers.Main).async { model.post(action, item, update) }
+            until("the update") { sent.isCompleted }
+            return runBlocking { sent.await() }
+        }
+        Samples.failing = setOf(NeedsYouApi.run(action, update)!!.path)
+        assertNotNull(post())
+        assertTrue(model.needsYou.valueOrNull!!.items.any { it.id == item.id })
+        Samples.failing = emptySet()
+        assertNull(post())
+        assertTrue(model.needsYou.valueOrNull!!.items.none { it.id == item.id })
     }
 
     /** An alarm from an old copy isn't news: it may have cleared long ago. */

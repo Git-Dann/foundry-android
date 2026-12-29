@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.core.api.ApiError
 import uk.co.gitwork.foundry.core.model.FoundryNotification
@@ -71,7 +72,7 @@ fun NotificationsScreen() {
         "Notifications", navigator::back,
         actions = {
             if (app.bell.unread(shown) > 0) {
-                IconButton({ scope.launch { error = app.bell.markAllRead(shown) } }) { Icon(Icons.Rounded.DoneAll, "Mark all as read") }
+                IconButton({ app.viewModelScope.launch { error = app.bell.markAllRead(shown) } }) { Icon(Icons.Rounded.DoneAll, "Mark all as read") }
             }
         },
     ) { padding ->
@@ -121,7 +122,8 @@ private fun NotificationList(tab: NotificationTab, padding: PaddingValues, onErr
                 days.forEach { (day, rows) ->
                     header(Dates.day(day), key = "day:$day")
                     group(rows, { it.id }) { item, position ->
-                        val read: () -> Unit = { scope.launch { onError(app.bell.markRead(item, tab)) } }
+                        // Not this page's to cancel: tapping one leaves the page before Foundry has heard.
+                        val read: () -> Unit = { app.viewModelScope.launch { onError(app.bell.markRead(item, tab)) } }
                         SwipeRow(position, end = if (item.read) null else SwipeAction("Mark as read", Icons.Rounded.DoneAll, run = read), modifier = Modifier.animateItem()) {
                             NotificationRow(item, position) {
                                 read()
