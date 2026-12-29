@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.backstage
 
+import uk.co.gitwork.foundry.ui.EitherButtons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,9 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -130,11 +128,7 @@ fun TeamCalendarScreen() {
         Refreshable({ team.load(month) }) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
                 item("scope") {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = PageMargin).padding(bottom = 12.dp)) {
-                        listOf("Everyone" to false, "Just you" to true).forEachIndexed { index, (label, justMe) ->
-                            SegmentedButton(team.choices.justMe == justMe, { team.choose { copy(justMe = justMe) } }, SegmentedButtonDefaults.itemShape(index, 2)) { Text(label) }
-                        }
-                    }
+                    Box(Modifier.padding(bottom = 12.dp)) { EitherButtons("Everyone", "Just you", team.choices.justMe) { team.choose { copy(justMe = it) } } }
                 }
                 item("month") {
                     Card(Modifier.padding(horizontal = PageMargin).fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = FoundryTheme.card)) {

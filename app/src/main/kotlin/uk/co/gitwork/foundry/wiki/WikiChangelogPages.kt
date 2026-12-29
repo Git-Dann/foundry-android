@@ -179,7 +179,7 @@ private fun ChangeRow(entry: ChangelogEntry, position: RowPosition, modifier: Mo
         SwipeRow(position, edit, approve) {
             GroupRow(
                 position = position, onLongClick = if (actions == null) null else ({ menu = true }), onLongClickLabel = "More actions",
-                onClick = if (actions == null) null else ({ menu = true }),
+                onClick = if (actions == null) null else actions.edit ?: { menu = true },
             ) {
                 Column {
                     Text(entry.title, style = MaterialTheme.typography.titleMedium)

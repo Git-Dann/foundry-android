@@ -1,5 +1,13 @@
 package uk.co.gitwork.foundry.work.todos
 
+import java.time.temporal.ChronoUnit
+import java.time.YearMonth
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -65,18 +73,22 @@ import java.util.Locale
 @Composable
 fun WorkCalendar(state: MyWorkState, day: String, onDay: (String) -> Unit, bottom: Dp, row: @Composable (MyWorkRow, RowPosition, Modifier) -> Unit) {
     var month by rememberSaveable { mutableStateOf(day.take(7) + "-01") }
-    val weeks = remember(month) { CalendarDay.monthGrid(month) }
+    val weeks = remember(month) { sixWeeks(month) }
     val rows = MyWorkRules.calendarRows(state.items, state.tasks, weeks.first().first(), weeks.last().last())
     val busy = rows.filter { it !is MyWorkRow.Item || !it.item.isDone }.mapNotNull { it.day }.toSet()
     val dayRows = rows.filter { it.day == day }
-    val turn = { by: Long -> month = CalendarDay.parse(month)!!.plusMonths(by).toString() }
+    val pager = rememberPagerState(pageOf(month)) { MONTHS }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(pager.settledPage) { month = monthAt(pager.settledPage) }
+    // A day chosen from another month, or Today.
+    LaunchedEffect(month) { if (pageOf(month) != pager.settledPage) pager.animateScrollToPage(pageOf(month)) }
 
     fun LazyListScope.chosenDay() {
         header(CalendarDay.parse(day)?.let(Dates::full).orEmpty(), key = "header:day")
         if (dayRows.isEmpty()) item(key = "nothing") { GroupNote("Nothing on this day") }
         group(dayRows, key = { it.id }) { item, position -> row(item, position, Modifier.animateItem()) }
     }
-    val grid = @Composable { MonthGrid(month, weeks, day, busy, turn, onToday = { CalendarDay.today().let { month = it.take(7) + "-01"; onDay(it) } }, onDay = {
+    val grid = @Composable { MonthGrid(month, pager, day, busy, { scope.launch { pager.animateScrollToPage(pager.currentPage + it.toInt()) } }, onToday = { CalendarDay.today().let { month = it.take(7) + "-01"; onDay(it) } }, onDay = {
         onDay(it)
         month = it.take(7) + "-01"
     }) }
@@ -95,9 +107,18 @@ fun WorkCalendar(state: MyWorkState, day: String, onDay: (String) -> Unit, botto
     }
 }
 
+// Fifty years either way.
+private const val MONTHS = 1200
+private fun monthAt(page: Int): String = YearMonth.now().plusMonths((page - MONTHS / 2).toLong()).atDay(1).toString()
+private fun sixWeeks(month: String): List<List<String>> {
+    val first = CalendarDay.parse(CalendarDay.monthGrid(month).first().first()) ?: return emptyList()
+    return List(6) { week -> List(7) { first.plusDays((week * 7 + it).toLong()).toString() } }
+}
+private fun pageOf(month: String): Int = MONTHS / 2 + ChronoUnit.MONTHS.between(YearMonth.now(), YearMonth.parse(month.take(7))).toInt()
+
 /** Google's date picker can't mark the busy days, so this is a month grid in its measurements. */
 @Composable
-private fun MonthGrid(month: String, weeks: List<List<String>>, day: String, busy: Set<String>, onTurn: (Long) -> Unit, onToday: () -> Unit, onDay: (String) -> Unit) {
+private fun MonthGrid(month: String, pager: PagerState, day: String, busy: Set<String>, onTurn: (Long) -> Unit, onToday: () -> Unit, onDay: (String) -> Unit) {
     val first = CalendarDay.parse(month) ?: return
     val today = CalendarDay.today()
     Column(Modifier.padding(horizontal = PageMargin)) {
@@ -118,10 +139,16 @@ private fun MonthGrid(month: String, weeks: List<List<String>>, day: String, bus
                 )
             }
         }
-        weeks.forEach { week ->
-            Row(Modifier.fillMaxWidth()) {
-                week.forEach { date ->
-                    DayCell(date, text, isIn = date.startsWith(month.take(7)), isToday = date == today, isChosen = date == day, isBusy = date in busy, Modifier.weight(1f)) { onDay(date) }
+        // Always six weeks, so the list under it stays put as you swipe.
+        HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, beyondViewportPageCount = 1) { page ->
+            val shown = monthAt(page)
+            Column {
+                sixWeeks(shown).forEach { week ->
+                    Row(Modifier.fillMaxWidth()) {
+                        week.forEach { date ->
+                            DayCell(date, text, isIn = date.startsWith(shown.take(7)), isToday = date == today, isChosen = date == day, isBusy = date in busy, Modifier.weight(1f)) { onDay(date) }
+                        }
+                    }
                 }
             }
         }

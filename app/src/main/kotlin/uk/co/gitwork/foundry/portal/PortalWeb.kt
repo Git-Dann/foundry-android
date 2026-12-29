@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.portal
 
+import androidx.activity.compose.BackHandler
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
@@ -54,6 +55,10 @@ fun PortalWebPage(model: WikiModel, wiki: ClientWiki, section: WikiSectionId) {
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
+    // Back goes through the pages they opened here first, then leaves.
+    var web by remember { mutableStateOf<WebView?>(null) }
+    var goesBack by remember { mutableStateOf(false) }
+    BackHandler(goesBack) { web?.goBack() }
     val address = remember(section) { model.webUrl(section.webId(wiki)) }
     Scaffold(
         topBar = {
@@ -78,6 +83,7 @@ fun PortalWebPage(model: WikiModel, wiki: ClientWiki, section: WikiSectionId) {
                                     if (request.hasGesture()) openWeb(context, link)
                                     return true
                                 }
+                                override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) { goesBack = view.canGoBack() }
                                 override fun onPageFinished(view: WebView, url: String) { loading = false }
                                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) { if (request.isForMainFrame) failed = true }
                                 // The site's own error page is no use here.
@@ -88,9 +94,10 @@ fun PortalWebPage(model: WikiModel, wiki: ClientWiki, section: WikiSectionId) {
                             jar.setAcceptThirdPartyCookies(this, false)
                             session.webCookies.forEach { cookie -> jar.setCookie(model.api.baseUrl.toString(), cookie) }
                             loadUrl(address)
+                            web = this
                         }
                     },
-                    modifier = Modifier.fillMaxSize(), onRelease = WebView::destroy,
+                    modifier = Modifier.fillMaxSize(), onRelease = { web = null; goesBack = false; it.destroy() },
                 )
             }
             if (loading && !failed) LoadingState()

@@ -151,7 +151,7 @@ private fun Overview(model: AtlasModel, directory: AtlasDirectory, source: Atlas
             when {
                 source != null -> source.covers
                 model.failure != null -> model.failure?.message.orEmpty()
-                !directory.online -> "It\u2019s back when the Work Mac is awake."
+                !directory.online -> "Asleep until the Work Mac wakes up."
                 directory.clients.isEmpty() -> "Reading your business\u2019s records."
                 else -> "The bigger a client, the more it has open."
             },

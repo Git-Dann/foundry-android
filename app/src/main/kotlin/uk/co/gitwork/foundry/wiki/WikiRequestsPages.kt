@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.wiki
 
+import androidx.compose.runtime.snapshotFlow
 import uk.co.gitwork.foundry.ui.offersUndo
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.TextButton
@@ -392,7 +393,9 @@ private fun Attached(path: String, modifier: Modifier, open: (String) -> Unit) =
 @Composable
 internal fun ReplyBar(model: WikiModel, id: String, onSent: () -> Unit) {
     val haptics = LocalHapticFeedback.current
-    val text = rememberTextFieldState()
+    val drafts = LocalApp.current.drafts
+    val text = rememberTextFieldState(drafts["request:$id"].orEmpty())
+    LaunchedEffect(id) { snapshotFlow { text.text.toString() }.collect { if (it.isBlank()) drafts -= "request:$id" else drafts["request:$id"] = it } }
     var picked by rememberSaveable(stateSaver = savedForm()) { mutableStateOf<List<WikiMentionable>>(emptyList()) }
     var picture by rememberPicture(model)
     val sending = id in model.sendingTo

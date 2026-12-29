@@ -1,5 +1,10 @@
 package uk.co.gitwork.foundry.home
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.MutableState
+import uk.co.gitwork.foundry.core.model.BackstageApi
+import uk.co.gitwork.foundry.backstage.ReceiptImage
+import uk.co.gitwork.foundry.ui.SectionHeader
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -71,18 +76,24 @@ private val statuses = listOf("investigating", "identified", "monitoring", "reso
 
 /** The item in full: why it's here, what you can do about it and the way to it. */
 @Composable
-private fun NeedsYouSheet(item: NeedsYouItem, model: HomeModel, onDismiss: () -> Unit) = FoundrySheet(onDismiss, item.title) { close ->
+private fun NeedsYouSheet(item: NeedsYouItem, model: HomeModel, onDismiss: () -> Unit) {
+    val message = rememberSaveable { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    FoundrySheet(onDismiss, item.title, edited = message.value.isNotBlank(), sending = sending) { close -> NeedsYouDetails(item, model, message, sending, { sending = it }, close) }
+}
+
+@Composable
+private fun NeedsYouDetails(item: NeedsYouItem, model: HomeModel, words: MutableState<String>, sending: Boolean, onSending: (Boolean) -> Unit, close: () -> Unit) {
+    var message by words
     val context = LocalContext.current
     val navigator = LocalNavigator.current
     val post = item.actions.firstOrNull { it is NeedsYouAction.PostUpdate }
     val quick = item.actions.filter { it.runsInOneTap }
     var status by remember { mutableStateOf(statuses.first()) }
-    var message by remember { mutableStateOf("") }
     var isPublic by remember { mutableStateOf(false) }
     var snoozing by remember { mutableStateOf(false) }
     // Taking an incident on comes first; the words for an update are asked for only when you choose to post one.
     var posting by remember { mutableStateOf(post != null && quick.isEmpty()) }
-    var sending by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -99,11 +110,11 @@ private fun NeedsYouSheet(item: NeedsYouItem, model: HomeModel, onDismiss: () ->
         TextFieldRow("What\u2019s happening", message, { message = it }, singleLine = false, minLines = 2)
         failure?.let { GroupNote(it) }
         SheetButtons("Post update", {
-            sending = true
+            onSending(true)
             // Closes once it's posted. Until then the words stay, so a failure loses nothing.
             scope.launch {
                 failure = model.post(post, item, NeedsYouUpdate(status, message.trim(), isPublic))?.message
-                sending = false
+                onSending(false)
                 if (failure == null) close()
             }
         }, enabled = message.isNotBlank() && !sending)
@@ -121,7 +132,7 @@ private fun NeedsYouSheet(item: NeedsYouItem, model: HomeModel, onDismiss: () ->
         else add(Way("${item.action} on the web", Icons.AutoMirrored.Rounded.OpenInNew) { openWeb(context, item.href) })
         if (item.canHold && item.isOpen) add(Way("Snooze", Icons.Rounded.Snooze) { snoozing = true })
         if (item.canHold && !item.isOpen) add(Way("Bring back", Icons.AutoMirrored.Rounded.Undo) { model.hold(item, NeedsYouHold.Clear); close() })
-        if (item.canDismiss && item.isOpen) add(Way("Dismiss", Icons.Rounded.Close) { model.hold(item, NeedsYouHold.Dismiss); close() })
+        if (item.canDismiss && item.isOpen) add(Way("Dismiss", Icons.Rounded.Close) { model.dismiss(item); close() })
     }
     Column(Modifier.padding(top = 20.dp)) {
         ways.forEachIndexed { index, way ->
@@ -175,8 +186,10 @@ private fun LeaveSheet(request: LeaveRequest, model: HomeModel, onDismiss: () ->
 private fun ExpenseSheet(claim: ExpenseClaim, model: HomeModel, onDismiss: () -> Unit) = FoundrySheet(onDismiss, claim.title) { close ->
     Facts(
         "Amount" to money(claim.amount, claim.currency), "Claimed by" to claim.user.name, "Date" to Dates.short(claim.occurredOn.localDay()),
-        "Category" to claim.category.lowercase().replaceFirstChar(Char::uppercase), "Receipt" to if (claim.hasReceipt) "Attached" else "None", "Notes" to claim.notes,
+        "Category" to claim.category.lowercase().replaceFirstChar(Char::uppercase), "Receipt" to "None".takeIf { !claim.hasReceipt }, "Notes" to claim.notes,
     )
+    // Nobody should say yes to money without seeing what it was for.
+    if (claim.hasReceipt) { SectionHeader("Receipt"); ReceiptImage(BackstageApi.receiptPath(claim.id)) }
     var asking by remember { mutableStateOf(false) }
     SheetButtons("Approve", { model.review(claim, true); close() }, "Reject", secondaryIsDestructive = true) { asking = true }
     if (asking) ConfirmDialog("Reject this expense?", confirm = "Reject", onDismiss = { asking = false }) { asking = false; model.review(claim, false); close() }

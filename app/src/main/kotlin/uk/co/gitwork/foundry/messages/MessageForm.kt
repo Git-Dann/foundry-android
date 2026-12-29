@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry.messages
 
+import uk.co.gitwork.foundry.work.kept
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
@@ -38,9 +40,9 @@ fun MessageForm(model: MessagesModel, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbar.current
     var team by remember { mutableStateOf<Loadable<List<TeamAccounts.Account>>>(Loadable.Loading) }
-    var to by remember { mutableStateOf(emptySet<String>()) }
-    var subject by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
+    var to by rememberSaveable(stateSaver = kept<Set<String>>()) { mutableStateOf(emptySet()) }
+    var subject by rememberSaveable { mutableStateOf("") }
+    var body by rememberSaveable { mutableStateOf("") }
     var filter by remember { mutableStateOf("") }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(attempt) {

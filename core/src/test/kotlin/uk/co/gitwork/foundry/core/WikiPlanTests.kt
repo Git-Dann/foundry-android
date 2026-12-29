@@ -35,7 +35,6 @@ class WikiPlanTests {
         assertEquals(listOf("b", "a"), plan.stages[0].cards.map { it.id })
         assertEquals(listOf(60, 0, 1), plan.stages.map { it.total })
         assertEquals(listOf(58, 0, 1), plan.stages.map { it.done })
-        assertEquals(TaskStatus.DONE, plan.withStatus(TaskStatus.DONE, "a").lanes[0].groups[0].cards[0].status)
     }
 
     @Test fun `a release's date is sent, cleared or left alone`() {

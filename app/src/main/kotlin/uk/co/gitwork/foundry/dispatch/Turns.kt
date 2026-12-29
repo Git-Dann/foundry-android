@@ -89,7 +89,7 @@ internal fun Question(text: String) {
     var menu by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().padding(start = 56.dp, end = PageMargin), Alignment.CenterEnd) {
         Surface(
-            Modifier.clip(MaterialTheme.shapes.extraLarge).combinedClickable(onLongClickLabel = "More", onLongClick = { menu = true }, onClick = {}),
+            Modifier.clip(MaterialTheme.shapes.extraLarge).combinedClickable(null, null, onLongClickLabel = "More", onLongClick = { menu = true }, onClick = {}),
             MaterialTheme.shapes.extraLarge, MaterialTheme.colorScheme.secondaryContainer,
         ) { Text(text, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyLarge) }
         ActionMenu(menu, { menu = false }, listOf(MenuAction("Copy", Icons.Rounded.ContentCopy) { scope.launch { clipboard.put(text) } }))

@@ -107,7 +107,7 @@ class MyWorkStoreTests {
         answers["POST /api/my-work/items"] = """{"item":${item("real")}}"""
         answers["PATCH /api/my-work/items/real"] = """{"item":${item("real", "DONE")}}"""
         val store = MyWorkStore(api, this)
-        val adding = launch { store.quickAdd("Call tomorrow", MyWorkPlace.Unsorted) }
+        val adding = launch { store.add(MyWorkDraft("Call")) }
         val local = store.state.first { it.items.isNotEmpty() }.items.single()
         assertTrue(local.id.startsWith("local-"))
         assertEquals("Call", local.title)

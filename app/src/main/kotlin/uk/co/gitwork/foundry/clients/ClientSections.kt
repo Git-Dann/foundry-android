@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry.clients
 
+import android.content.ActivityNotFoundException
+import android.widget.Toast
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.border
@@ -305,10 +307,10 @@ private fun LazyListScope.details(record: ClientDetail.Record, actions: SectionA
     }
 }
 
-/** Opens the phone or the mail app. Nothing happens on a phone with neither. */
+/** Opens the phone or the mail app, or says there isn't one. */
 internal fun Context.contact(link: String) {
     val action = if (link.startsWith("tel:")) Intent.ACTION_DIAL else Intent.ACTION_SENDTO
-    val _ = runCatching { startActivity(Intent(action, link.toUri())) }
+    try { startActivity(Intent(action, link.toUri())) } catch (_: ActivityNotFoundException) { Toast.makeText(this, "No app here can open this", Toast.LENGTH_SHORT).show() }
 }
 
 /** The people on something, by face. */

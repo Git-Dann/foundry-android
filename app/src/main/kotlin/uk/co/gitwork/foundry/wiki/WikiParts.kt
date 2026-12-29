@@ -1,5 +1,8 @@
 package uk.co.gitwork.foundry.wiki
 
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.RowScope
 import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
@@ -195,7 +198,8 @@ fun WikiList(
 ) = Refreshable(refresh) {
     if (empty != null) EmptyState(empty.first, empty.second, Modifier.padding(padding))
     else LazyColumn(
-        Modifier.fillMaxSize(), state,
+        // Clear of a camera or the navigation bar at the side, too.
+        Modifier.fillMaxSize().padding(start = padding.calculateStartPadding(LocalLayoutDirection.current), end = padding.calculateEndPadding(LocalLayoutDirection.current)), state,
         PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + if (button) 96.dp else 24.dp), content = content,
     )
 }

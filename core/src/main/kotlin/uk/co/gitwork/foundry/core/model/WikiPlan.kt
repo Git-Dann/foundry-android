@@ -156,15 +156,6 @@ data class WikiPlan(
         return if (loose.isEmpty()) inRelease else inRelease + Stage(null, loose)
     }
 
-    /** The Plan with one card's status changed where it stands; the same Plan when it isn't here. */
-    fun withStatus(status: TaskStatus, cardId: String): WikiPlan = copy(
-        lanes = lanes.map { lane ->
-            lane.copy(groups = lane.groups.map { group ->
-                Group(group.cards.map { if (it.id == cardId) it.copy(status = status) else it })
-            })
-        },
-    )
-
     /** Every card, column by column. */
     val cards: List<Card> get() = lanes.flatMap { it.cards }
     fun card(id: String): Card? = cards.firstOrNull { it.id == id }

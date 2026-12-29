@@ -200,7 +200,7 @@ data class BackstageExpense(
     val createdAt: String,
 ) {
     /** The receipt image, behind the person's token (`GET …/receipt`). */
-    val receiptPath: String get() = "/api/backstage/expenses/${pathSegment(id)}/receipt"
+    val receiptPath: String get() = BackstageApi.receiptPath(id)
 }
 
 @Serializable
@@ -544,6 +544,8 @@ val Double.daysText: String
 // Endpoints
 
 object BackstageApi {
+    fun receiptPath(expenseId: String): String = "/api/backstage/expenses/${pathSegment(expenseId)}/receipt"
+
     /** [scope] is me, or team for an approver (`backstage.approve`); team is refused to anyone else. */
     fun leaveRequests(scope: String = "me", status: LeaveStatus? = null, limit: Int = 100): Endpoint<List<BackstageLeave>> =
         get("api/backstage/leave", "scope" to scope, "limit" to "$limit", "status" to status?.name)

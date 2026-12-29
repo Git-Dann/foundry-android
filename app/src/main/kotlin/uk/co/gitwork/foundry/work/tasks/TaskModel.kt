@@ -28,7 +28,7 @@ import uk.co.gitwork.foundry.session.AppModel
 import java.time.Instant
 
 /** One client task, with everything said and attached to it. Changes show at once and go back if Foundry refuses. */
-class TaskModel(private val app: AppModel, private val id: String) : ViewModel() {
+class TaskModel(private val app: AppModel, val id: String) : ViewModel() {
     private val api = app.api
 
     var detail by mutableStateOf<TaskDetail?>(null)
@@ -235,7 +235,9 @@ class TaskModel(private val app: AppModel, private val id: String) : ViewModel()
     // Pictures
 
     fun pictureUrl(picture: TaskAttachment, small: Boolean): String? =
-        api.absoluteUrl("/api/tasks/$id/attachments/${picture.id}" + if (small) "?thumb=1" else "")
+        api.absoluteUrl(picturePath(picture) + if (small) "?thumb=1" else "")
+
+    fun picturePath(picture: TaskAttachment): String = "/api/tasks/$id/attachments/${picture.id}"
 
     fun attach(uri: Uri) {
         isUploading = true

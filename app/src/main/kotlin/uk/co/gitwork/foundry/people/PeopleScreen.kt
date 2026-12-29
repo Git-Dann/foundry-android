@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry.people
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import android.content.ClipData
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Mail
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -83,7 +84,7 @@ fun PeopleScreen() {
         "People", navigator::back,
         actions = {
             Box {
-                IconButton({ choosing = true }) { Icon(Icons.Rounded.FilterList, "Group by ${model.grouping.title.lowercase()}") }
+                IconButton({ choosing = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Group by ${model.grouping.title.lowercase()}") }
                 ChoiceMenu(choosing, { choosing = false }, model.grouping, PeopleGrouping.entries, { "By ${it.title.lowercase()}" }) { model.grouping = it }
             }
         },
@@ -136,22 +137,20 @@ fun PersonScreen(id: String) {
     val model = peopleModel()
     // Their clients' logos come from the client list.
     LaunchedEffect(Unit) { if (app.clientBook.clients == null) app.clientBook.refresh() }
-    DetailPage("", navigator::back) { padding ->
+    val known = model.person(id)
+    DetailPage(
+        known?.let { it.preferredName?.takeIf(String::isNotBlank) ?: it.name }.orEmpty(), navigator::back,
+        subtitle = known?.let { listOfNotNull(it.jobTitle, it.pronouns).filter(String::isNotBlank).joinToString(" \u00B7 ") }?.ifEmpty { null },
+    ) { padding ->
         LoadableContent(model.state, { scope.launch { model.refresh() } }, Modifier.padding(padding)) {
             val person = model.person(id) ?: return@LoadableContent EmptyState("They aren\u2019t in the team list", "Their record may have been archived.", Modifier.padding(padding))
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(bottom = 24.dp)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = PageMargin), horizontalAlignment = Alignment.CenterHorizontally) {
                     Avatar(person.name, app.api.absoluteUrl(person.avatarUrl), size = 144.dp)
-                    Text(
-                        person.preferredName?.takeIf { it.isNotBlank() } ?: person.name, Modifier.padding(top = 16.dp),
-                        style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center,
-                    )
-                    val line = listOfNotNull(person.jobTitle, person.pronouns).filter { it.isNotBlank() }.joinToString(" \u00B7 ")
-                    if (line.isNotEmpty()) Text(line, Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     person.email?.let { email ->
                         FilledTonalButton({ openOutside(context, "mailto:$email") }, Modifier.padding(top = 16.dp)) {
                             Icon(Icons.Rounded.Mail, null, Modifier.padding(end = 8.dp))
-                            Text("Email")
+                            Text(email, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -166,7 +165,7 @@ fun PersonScreen(id: String) {
                 }
                 SectionHeader("About")
                 val facts = listOf(
-                    "Email" to person.email, "Department" to person.department, "Reports to" to person.managerName, "Works in" to person.primaryStack,
+                    "Department" to person.department, "Reports to" to person.managerName, "Works in" to person.primaryStack,
                     "Type" to person.employmentLabel, "Started" to person.startDate?.atOffset(ZoneOffset.UTC)?.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK)),
                 ).filter { !it.second.isNullOrBlank() }
                 facts.forEachIndexed { index, (label, value) -> GroupRow(value.orEmpty(), position = RowPosition(index, facts.size), overline = label) }

@@ -1,5 +1,9 @@
 package uk.co.gitwork.foundry.agenda
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,6 +66,7 @@ fun AgendaScreen() {
         val reading = scope.launch { model.refresh() }
         onPauseOrDispose { reading.cancel() }
     }
+    var stuck by remember { mutableStateOf(false) }
     DetailPage(
         "Calendar", navigator::back, subtitle = Dates.month(model.start),
         actions = {
@@ -73,8 +78,8 @@ fun AgendaScreen() {
             val days = model.days
             when {
                 !agenda.connected -> EmptyState("Calendar isn\u2019t connected", agenda.reason ?: "Connect Google in Foundry on the web.", Modifier.padding(padding), Icons.Rounded.Event)
-                days.isEmpty() -> EmptyState("Nothing on", "There\u2019s nothing in your calendar for these two weeks.", Modifier.padding(padding), Icons.Rounded.Event)
                 else -> Refreshable({ model.refresh() }) {
+                    if (days.isEmpty() && !model.hasMore) return@Refreshable EmptyState("Nothing on", "There\u2019s nothing in your calendar for the next eight weeks.", Modifier.padding(padding), Icons.Rounded.Event)
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
                         items(days, key = { it.first.toString() }) { (day, events) ->
                             Row(Modifier.padding(bottom = 16.dp).animateItem()) {
@@ -83,6 +88,12 @@ fun AgendaScreen() {
                                     events.forEachIndexed { index, event -> AgendaRow(event, now, RowPosition(index, events.size)) { opened = event } }
                                 }
                             }
+                        }
+                        if (model.hasMore) item("more") {
+                            // Keyed by what's there, so the next lot is asked for once these are in.
+                            LaunchedEffect(agenda, stuck) { if (!stuck) stuck = model.loadMore() != null }
+                            if (stuck) TextButton({ stuck = false }, Modifier.fillMaxWidth().padding(16.dp)) { Text("Couldn\u2019t load more. Try again") }
+                            else Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { LoadingIndicator() }
                         }
                     }
                 }

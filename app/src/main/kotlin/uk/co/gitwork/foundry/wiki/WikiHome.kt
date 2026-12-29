@@ -231,7 +231,7 @@ private fun LazyListScope.results(hits: List<WikiHit>, words: String, open: (Wik
     if (hits.isEmpty()) item("none") { EmptyState("Nothing found", "Nothing in this wiki matches \u201C$words\u201D.", Modifier.fillParentMaxHeight(0.6f)) }
     hits.groupBy { it.group }.forEach { (title, found) ->
         header(title)
-        group(found, { "$title:${it.section}:${it.item}" }) { hit, position ->
+        group(found.distinct(), { "$title:${it.section}:${it.item}:${it.title}:${it.snippet}" }) { hit, position ->
             GroupRow(hit.title, Modifier.animateItem(), position, supporting = hit.snippet) { open(hit) }
         }
     }

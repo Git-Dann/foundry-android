@@ -172,22 +172,6 @@ class MyWorkStore(
 
     // Changing items
 
-    /**
-     * Adds what was typed in a place's quick add. The line is parsed on the device; the place fills
-     * in what the line didn't say (a list's items go in that list, Today's are for today).
-     */
-    suspend fun quickAdd(text: String, place: MyWorkPlace): MyWorkItem? {
-        if (text.isBlank()) return null
-        val parsed = QuickAdd.parse(text.trim(), today, current.value.lists)
-        val dueDate = parsed.dueDate ?: when (place) {
-            MyWorkPlace.Today -> today
-            MyWorkPlace.Upcoming -> CalendarDay.adding(1, today)
-            else -> null
-        }
-        val listId = parsed.listId ?: (place as? MyWorkPlace.InList)?.id
-        return add(MyWorkDraft(parsed.title, listId = listId, dueDate = dueDate, dueTime = parsed.dueTime))
-    }
-
     /** The saved item, or null when the server refused it and [MyWorkState.failure] says why. */
     suspend fun add(draft: MyWorkDraft): MyWorkItem? = made(draft).getOrElse { refused(it); null }
 

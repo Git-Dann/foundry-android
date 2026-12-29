@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry.ui
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.rounded.Delete
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.pm.PackageManager
@@ -117,11 +119,11 @@ fun PictureMenu(source: PictureSource) = ActionMenu(source.asking, { source.aski
 ))
 
 /**
- * A picture full screen: pinch or double-tap to zoom, tap to hide the bar, and Share. [picture] is
+ * A picture full screen: pinch or double-tap to zoom, tap to hide the bar, Share, and Delete where it's theirs to do. [picture] is
  * what the image loader takes, [path] where Foundry serves the file.
  */
 @Composable
-fun PictureViewer(picture: Any, title: String, path: String, onDismiss: () -> Unit) = FullScreenDialog(onDismiss) {
+fun PictureViewer(picture: Any, title: String, path: String, onDelete: (() -> Unit)? = null, onDismiss: () -> Unit) = FullScreenDialog(onDismiss) {
     val files = rememberFileOpener()
     var barShown by remember { mutableStateOf(true) }
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -150,12 +152,13 @@ fun PictureViewer(picture: Any, title: String, path: String, onDismiss: () -> Un
         )
         AnimatedVisibility(barShown, enter = fadeIn(), exit = fadeOut()) {
             TopAppBar(
-                { Text(title) }, colors = pageBarColours(),
+                { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, colors = pageBarColours(),
                 navigationIcon = { IconButton(onDismiss) { Icon(Icons.Rounded.Close, "Close") } },
                 actions = {
                     IconButton({ files.share(path, "$title.jpg") }) {
                         if (files.busy != null) LoadingIndicator(Modifier.size(24.dp)) else Icon(Icons.Rounded.Share, "Share")
                     }
+                    if (onDelete != null) IconButton(onDelete) { Icon(Icons.Rounded.Delete, "Delete picture") }
                 },
             )
         }

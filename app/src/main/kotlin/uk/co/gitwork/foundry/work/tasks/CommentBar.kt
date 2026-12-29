@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.work.tasks
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,10 +51,12 @@ import uk.co.gitwork.foundry.work.kept
 
 /** Where the team talks about a task. "@" offers the people who can be mentioned. */
 @Composable
-fun CommentBar(model: TaskModel) {
-    val api = LocalApp.current.api
+fun CommentBar(model: TaskModel, onSent: () -> Unit = {}) {
+    val app = LocalApp.current
+    val api = app.api
     val scope = rememberCoroutineScope()
-    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(app.drafts["task:${model.id}"].orEmpty().let { TextFieldValue(it, TextRange(it.length)) }) }
+    LaunchedEffect(text.text) { if (text.text.isBlank()) app.drafts -= "task:${model.id}" else app.drafts["task:${model.id}"] = text.text }
     var mentioned by rememberSaveable(stateSaver = kept<List<TaskUserRef>>()) { mutableStateOf(emptyList()) }
     var sending by remember { mutableStateOf(false) }
     val offered = model.mentionable(text.text)
@@ -87,7 +90,7 @@ fun CommentBar(model: TaskModel) {
                         {
                             sending = true
                             scope.launch {
-                                if (model.comment(text.text, mentioned)) { text = TextFieldValue(); mentioned = emptyList() }
+                                if (model.comment(text.text, mentioned)) { text = TextFieldValue(); mentioned = emptyList(); onSent() }
                                 sending = false
                             }
                         },

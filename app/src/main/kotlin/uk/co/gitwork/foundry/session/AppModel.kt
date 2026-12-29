@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.session
 
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.material3.SnackbarHostState
 import android.app.Application
 import android.app.NotificationManager
@@ -70,6 +71,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     val clientBook = ClientBook(api)
     val bell = Bell(api)
     val dispatch = DispatchDesk(api, prefs, viewModelScope)
+
+    /** Comments and replies begun and not sent, by what they're about, so leaving the page doesn't lose them. */
+    val drafts = mutableStateMapOf<String, String>()
 
     /** Asked for from a notification or a shortcut, and not yet opened. */
     var pending by mutableStateOf<AppRequest?>(null)
@@ -200,6 +204,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         bell.clear()
         session.viewModelStore.clear()
         dispatch.clear()
+        drafts.clear()
         eraseTraces()
     }
 

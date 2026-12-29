@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.home
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SegmentedButton
@@ -41,11 +42,11 @@ fun StandupForm(opened: MyDay, model: HomeModel, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbar.current
     val day = model.myDay.valueOrNull ?: opened
-    var phase by remember { mutableStateOf(if (opened.update.amPushedAt == null && LocalTime.now().hour < 13) StandupPhase.MORNING else StandupPhase.EVENING) }
-    val firstNote = remember { opened.update.note.orEmpty() }
-    val firstPlan = remember { opened.update.weekPlan ?: opened.suggestedWeekPlan.orEmpty() }
-    var note by remember { mutableStateOf(firstNote) }
-    var weekPlan by remember { mutableStateOf(firstPlan) }
+    var phase by rememberSaveable { mutableStateOf(if (opened.update.amPushedAt == null && LocalTime.now().hour < 13) StandupPhase.MORNING else StandupPhase.EVENING) }
+    val firstNote = rememberSaveable { opened.update.note.orEmpty() }
+    val firstPlan = rememberSaveable { opened.update.weekPlan ?: opened.suggestedWeekPlan.orEmpty() }
+    var note by rememberSaveable { mutableStateOf(firstNote) }
+    var weekPlan by rememberSaveable { mutableStateOf(firstPlan) }
     var left by remember { mutableStateOf(emptySet<String>()) }
     var retracting by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }

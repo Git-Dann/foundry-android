@@ -243,7 +243,7 @@ fun FormScreen(
     if (asking && question != null) {
         ConfirmDialog(question.title, question.text, question.confirm, destructive = false, onDismiss = { asking = false }) { asking = false; save() }
     }
-    failure?.let { MessageDialog("Couldn\u2019t save", it) { failure = null } }
+    failure?.let { MessageDialog("Couldn\u2019t ${saveLabel.replaceFirstChar(Char::lowercase)}", it) { failure = null } }
 }
 
 @Composable

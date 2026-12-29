@@ -115,15 +115,18 @@ object Receipts {
 
 /** The receipt an expense already has, fetched with the person's token. Tapping it shows it full size. */
 @Composable
-fun ReceiptImage(expense: BackstageExpense, version: Int) {
+fun ReceiptImage(expense: BackstageExpense, version: Int) = ReceiptImage(expense.receiptPath, version)
+
+@Composable
+fun ReceiptImage(path: String, version: Int = 0) {
     val app = LocalApp.current
-    val url = app.api.absoluteUrl(expense.receiptPath) ?: return
+    val url = app.api.absoluteUrl(path) ?: return
     // The address stays the same when the receipt is replaced, so nothing is kept under it.
     val context = LocalContext.current
     val picture = remember(url, version) {
         ImageRequest.Builder(context).data(url).memoryCacheKey("$url#$version").diskCachePolicy(CachePolicy.DISABLED).build()
     }
-    ReceiptPicture(picture) { dismiss -> PictureViewer(picture, "Receipt", expense.receiptPath, dismiss) }
+    ReceiptPicture(picture) { dismiss -> PictureViewer(picture, "Receipt", path, onDismiss = dismiss) }
 }
 
 /** One just scanned or chosen, not sent yet. */

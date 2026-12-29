@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.work.tasks
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.TopAppBarDefaults
@@ -172,6 +173,7 @@ private fun TaskContent(route: TaskRoute, model: TaskModel) {
     val pictures = rememberPictureSource(model::attach)
 
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
+    val list = rememberLazyListState()
     Scaffold(
         Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
@@ -185,7 +187,7 @@ private fun TaskContent(route: TaskRoute, model: TaskModel) {
                 },
             )
         },
-        bottomBar = { if (task != null) CommentBar(model) },
+        bottomBar = { if (task != null) CommentBar(model) { scope.launch { list.animateScrollToItem(Int.MAX_VALUE / 2) } } },
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = FoundryTheme.page,
     ) { padding ->
@@ -193,7 +195,7 @@ private fun TaskContent(route: TaskRoute, model: TaskModel) {
         val error = model.loadFailure
         when {
             detail != null -> Refreshable(model::load, Modifier.padding(top = padding.calculateTopPadding())) {
-                LazyColumn(contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 16.dp)) { task(detail, model, pictures) { over = it } }
+                LazyColumn(state = list, contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 16.dp)) { task(detail, model, pictures) { over = it } }
             }
             error != null -> EmptyState("Couldn\u2019t load this task", error.message, Modifier.padding(padding), action = "Try again") { scope.launch { model.load() } }
             else -> LoadingState(Modifier.padding(padding))
@@ -499,7 +501,7 @@ private fun Overlay(over: Over?, task: ClientTask, model: TaskModel, close: () -
             "Delete this task?", "Its subtasks, comments and pictures go too, for everyone. This can\u2019t be undone; archiving can.", "Delete", onDismiss = close,
         ) { close(); model.delete() }
         is Over.DeleteSubtask -> ConfirmDialog("Delete this subtask?", over.task.title, "Delete", onDismiss = close) { close(); model.deleteSubtask(over.task) }
-        is Over.Picture -> PictureViewer(over.picture, model, close)
+        is Over.Picture -> TaskPictureViewer(over.picture, model, close)
     }
 }
 

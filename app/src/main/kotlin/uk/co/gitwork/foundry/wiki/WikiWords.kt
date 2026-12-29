@@ -65,7 +65,7 @@ fun ClientWiki.stateOf(section: WikiSectionId, invoices: WikiInvoices?): Section
         WikiSectionId.CHANGELOG -> changelog.maxByOrNull { it.date ?: Instant.MIN }?.let { SectionState(it.version, it.date?.let(Dates::ago)) } ?: none
         WikiSectionId.PAGES -> naming(textPages.pages.size, "page", textPages.pages.maxByOrNull { it.updatedAt ?: Instant.MIN }?.title)
         WikiSectionId.DOCS -> naming(visibleDocPages.size, "document", visibleDocPages.take(3).joinToString(", ") { it.displayTitle })
-        WikiSectionId.DOCUMENTS -> count(documents.documents.size, "files and links")
+        WikiSectionId.DOCUMENTS -> documents.documents.size.let { count(it, if (it == 1) "file or link" else "files and links") }
         WikiSectionId.PLATFORMS -> naming(platforms.platforms.size, "platform", platforms.platforms.take(3).joinToString(", ") { it.name })
         WikiSectionId.TEAM -> (team.size + productTeam.size).let { count(it, if (it == 1) "person" else "people") }
         WikiSectionId.MEETINGS -> naming(meetings.meetings.size, "meeting", meetings.meetings.firstOrNull()?.startedAt?.let { "Latest ${day(it)}" })
@@ -171,15 +171,19 @@ fun WikiUpdates.rows(): List<UpdatesRow> {
 
 data class WikiHit(val group: String, val title: String, val snippet: String?, val section: WikiSectionId, val item: String? = null)
 
-/** Sections by name, pages and docs by their words, requests and changelog entries by title and text. */
+/** Sections by name, and everything in them by its title and words. */
 fun ClientWiki.search(words: String, shown: List<WikiSectionId>): List<WikiHit> = buildList {
-    fun look(group: String, title: String, body: String?, section: WikiSectionId, item: String) {
+    fun look(group: String, title: String, body: String?, section: WikiSectionId, item: String?) {
         snippet(words, title, body.orEmpty())?.let { add(WikiHit(group, title.ifBlank { "Untitled" }, it.ifEmpty { null }, section, item)) }
     }
     shown.filter { it.isNative && it.title.looselyContains(words) }.forEach { add(WikiHit("Sections", it.title, null, it)) }
     textPages.pages.forEach { look("Pages", it.title, it.content, WikiSectionId.PAGES, it.id) }
     visibleDocPages.forEach { look("Docs", it.displayTitle, it.markdown ?: it.apiDocs?.description, WikiSectionId.DOCS, it.id) }
     requests.forEach { look("Requests", it.title, it.description, WikiSectionId.INTAKE, it.id) }
+    documents.documents.forEach { if (WikiSectionId.DOCUMENTS in shown) look("Files and links", it.title, listOfNotNull(it.fileName, it.host).joinToString(" "), WikiSectionId.DOCUMENTS, null) }
+    platforms.platforms.forEach { if (WikiSectionId.PLATFORMS in shown) look("Platforms", it.name, it.platformType, WikiSectionId.PLATFORMS, null) }
+    meetings.meetings.forEach { if (WikiSectionId.MEETINGS in shown) look("Meetings", it.title, it.summary, WikiSectionId.MEETINGS, null) }
+    (team + productTeam).forEach { if (WikiSectionId.TEAM in shown) look("Team", it.name, it.bio, WikiSectionId.TEAM, null) }
     changelog.forEach { look("Changelog", it.title, listOfNotNull(it.version, it.body).joinToString(" "), WikiSectionId.CHANGELOG, it.id) }
 }
 

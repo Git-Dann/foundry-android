@@ -1,5 +1,8 @@
 package uk.co.gitwork.foundry.messages
 
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -85,7 +88,8 @@ fun MessagesScreen() {
             if (admin) AddButton("Write message", Icons.Rounded.Edit) { writing = true }
         },
     ) { padding ->
-        Column(Modifier.padding(top = padding.calculateTopPadding())) {
+        val sides = LocalLayoutDirection.current
+        Column(Modifier.padding(top = padding.calculateTopPadding(), start = padding.calculateStartPadding(sides), end = padding.calculateEndPadding(sides))) {
             if (admin) {
                 PrimaryTabRow(tab, containerColor = Color.Transparent) {
                     listOf("Inbox", "Sent").forEachIndexed { index, title ->

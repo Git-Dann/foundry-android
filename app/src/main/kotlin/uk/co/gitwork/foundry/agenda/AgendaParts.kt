@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.agenda
 
+import android.widget.Toast
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -90,5 +91,5 @@ private fun AgendaEvent.whenItIs(): String {
 fun openOutside(context: Context, address: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, address.toUri()))
-    } catch (_: ActivityNotFoundException) { }
+    } catch (_: ActivityNotFoundException) { Toast.makeText(context, "No app here can open this", Toast.LENGTH_SHORT).show() }
 }

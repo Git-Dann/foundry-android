@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.dispatch
 
+import androidx.compose.material3.ripple
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,7 +73,7 @@ internal fun ActionCard(turn: Turn.Action, chat: DispatchChat) {
         Surface(
             Modifier.fillMaxWidth().alpha(if ((state as? ActionState.Decided)?.status == "cancelled") 0.6f else 1f)
                 .clip(MaterialTheme.shapes.extraLarge)
-                .combinedClickable(onLongClickLabel = "More", onLongClick = { menu = true }) {
+                .combinedClickable(null, if (preview.isEditable && state == ActionState.Pending) ripple() else null, onLongClickLabel = "More", onLongClick = { menu = true }) {
                     if (preview.isEditable && state == ActionState.Pending) reviewing = true
                 },
             MaterialTheme.shapes.extraLarge, FoundryTheme.card,

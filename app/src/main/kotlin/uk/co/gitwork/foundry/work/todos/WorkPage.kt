@@ -1,5 +1,8 @@
 package uk.co.gitwork.foundry.work.todos
 
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -158,7 +161,8 @@ fun WorkPage() {
         // The search bar scrolls away; the tabs stop under the clock.
         val top = maxOf(padding.calculateTopPadding(), WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
         val bottom = padding.calculateBottomPadding() + 88.dp
-        Column(Modifier.fillMaxSize().padding(top = top)) {
+        val sides = LocalLayoutDirection.current
+        Column(Modifier.fillMaxSize().padding(top = top, start = padding.calculateStartPadding(sides), end = padding.calculateEndPadding(sides))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Tabs(tabs, tab, state, app.isInternal, Modifier.weight(1f), onNewList = { namingList = true }) { chosen = it.id }
                 if (tab is WorkTab.Place) IconButton({ scope.launch { app.prefs.set(Prefs.WORK_AS_BOARD, !asBoard) } }) {

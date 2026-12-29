@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry.wiki
 
+import uk.co.gitwork.foundry.ui.FoundryTheme
+import uk.co.gitwork.foundry.shell.PortalWebRoute
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
@@ -92,6 +94,7 @@ private fun WikiLaunchpad.isSettled(field: WikiLaunchpad.Field): Boolean = when 
 /** What Gitwork needs from the client: each part of the kit, with what's settled put away. */
 @Composable
 fun LaunchpadPage(model: WikiModel, wiki: ClientWiki) {
+    val context = LocalContext.current
     val navigator = LocalNavigator.current
     val haptics = LocalHapticFeedback.current
     val kit = wiki.launchpad?.takeIf { it.assigned }
@@ -155,7 +158,9 @@ fun LaunchpadPage(model: WikiModel, wiki: ClientWiki) {
                     } else if (doc != null) GroupRow(
                         doc.title, row, position, trailing = { RowValue(if (doc.isApproved) "Approved" else if (doc.status == "EDITED") "Edited" else "Draft") },
                     ) { navigator.open(WikiPageRoute(model.slug, WikiSectionId.LAUNCHPAD, doc.docKey)) }
-                    else GroupRow(field.label, row, position, trailing = { RowValue("On the web") })
+                    else GroupRow(field.label, row, position, supporting = "Filled in on the web", trailing = { WebArrow() }) {
+                        if (model.isClient) navigator.open(PortalWebRoute(WikiSectionId.LAUNCHPAD)) else openWeb(context, model.webUrl(WikiSectionId.LAUNCHPAD.id))
+                    }
                 }
             }
         }
@@ -175,7 +180,10 @@ fun LaunchpadDocPage(model: WikiModel, wiki: ClientWiki, key: String) {
     ReaderPage(doc.title, doc.body.orEmpty(), note, if (model.isClient) null else model.webUrl(WikiSectionId.LAUNCHPAD.id)) {
         if (!model.rights.answers) return@ReaderPage
         IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Edit") }
-        if (doc.isApproved) TextButton({ model.now { approveDoc(key, false) } }) { Text("Approved") }
+        if (doc.isApproved) {
+            Text("Approved", Modifier.padding(horizontal = 8.dp), FoundryTheme.severity.success, style = MaterialTheme.typography.labelLarge)
+            OverflowMenu(listOf(MenuAction("Take approval back") { model.now { approveDoc(key, false) } }))
+        }
         else Button({ model.now { approveDoc(key, true) } }, Modifier.padding(end = 12.dp)) { Text("Approve") }
     }
 }

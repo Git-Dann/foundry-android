@@ -1,5 +1,8 @@
 package uk.co.gitwork.foundry.clients
 
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
 import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -149,7 +152,7 @@ private fun Page(model: ClientModel, client: ClientSummary, logo: String?, onBac
                     OverflowMenu(buildList {
                         val address = app.api.baseUrl.portalUrl(client.slug).toString()
                         if (app.canUseAtlas) add(MenuAction("Ask Atlas") { navigator.open(AtlasClientRoute(client.slug, client.name)) })
-                        add(MenuAction("Open in Portal") { openWeb(context, address) })
+                        add(MenuAction("Open on the web") { openWeb(context, address) })
                         add(MenuAction("Copy link") { copy(address) })
                         if (!canManage || model.detail == null) return@buildList
                         add(MenuAction("New project", group = 1) { model.open = Open.AddProject })
@@ -170,8 +173,9 @@ private fun Page(model: ClientModel, client: ClientSummary, logo: String?, onBac
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = FoundryTheme.page,
     ) { padding ->
+        val sides = LocalLayoutDirection.current
         // With nothing to show, the page itself says why.
-        Refreshable({ model.refresh(); if (model.detail != null) run { model.failure?.message } }, Modifier.padding(top = padding.calculateTopPadding())) {
+        Refreshable({ model.refresh(); if (model.detail != null) run { model.failure?.message } }, Modifier.padding(top = padding.calculateTopPadding(), start = padding.calculateStartPadding(sides), end = padding.calculateEndPadding(sides))) {
             LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = padding.calculateBottomPadding() + 32.dp)) {
                 if (isKnown) item("hero") {
                     Hero(client, logo, model.detail?.client?.city, model.detail?.client?.createdAt?.localDay()?.year, onNameEnds = { nameEnds = it }) {
