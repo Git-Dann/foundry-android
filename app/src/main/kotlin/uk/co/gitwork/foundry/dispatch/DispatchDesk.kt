@@ -77,6 +77,15 @@ class DispatchDesk(private val api: ApiClient, private val prefs: Prefs, private
         try { history = api.send(DispatchApi.conversations()) } catch (_: ApiError) { }
     }
 
+    /** Gone at once, and back if Foundry refuses. The one on screen starts again. */
+    suspend fun delete(id: String): ApiError? {
+        val before = history
+        history = before?.copy(conversations = before.conversations.filter { it.id != id })
+        try { api.send(DispatchApi.deleteConversation(id)) } catch (failure: ApiError) { history = before; return failure }
+        chat?.takeIf { it.conversationId == id }?.let { chat = made(it.clientSlug, it.clientName) }
+        return null
+    }
+
     /** Signing out: the chat goes with the person. */
     fun clear() {
         opening?.cancel()

@@ -1,5 +1,8 @@
 package uk.co.gitwork.foundry.work.tasks
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.TopAppBarDefaults
 import uk.co.gitwork.foundry.core.model.TasksApi
 import uk.co.gitwork.foundry.core.model.TaskPatch
 import uk.co.gitwork.foundry.core.api.ApiError
@@ -168,10 +171,12 @@ private fun TaskContent(route: TaskRoute, model: TaskModel) {
 
     val pictures = rememberPictureSource(model::attach)
 
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
+        Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             TopAppBar(
-                title = { ClientLine(route, model) }, navigationIcon = { BackButton(navigator::back) }, colors = pageBarColours(),
+                title = { ClientLine(route, model) }, navigationIcon = { BackButton(navigator::back) }, colors = pageBarColours(), scrollBehavior = scroll,
                 actions = {
                     if (task != null) {
                         IconButton({ over = Over.Form(task) }) { Icon(Icons.Rounded.Edit, "Edit task") }
@@ -411,7 +416,7 @@ private fun SubtaskRow(subtask: ClientTask, position: RowPosition, model: TaskMo
     val isDone = subtask.status == TaskStatus.DONE
     Box {
         GroupRow(
-            position = position, leading = { Checkbox(isDone, { model.tick(subtask) }) },
+            position = position, leading = { Checkbox(isDone, { model.tick(subtask) }, Modifier.semantics { contentDescription = "Done: ${subtask.title}" }) },
             onLongClick = { menu = true }, onLongClickLabel = "More options", onClick = { open(Over.Form(subtask)) },
         ) {
             Text(

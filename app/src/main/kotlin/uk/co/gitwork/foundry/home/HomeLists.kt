@@ -52,8 +52,10 @@ private fun <T> HomeList(title: String, state: (HomeModel) -> Loadable<T>, isEmp
     ErrorSnackbar(model.error) { model.error = null }
     DetailPage(title, navigator::back) { padding ->
         LoadableContent(state(model), model::reload, Modifier.padding(padding)) { value ->
-            if (isEmpty(value)) EmptyState(empty, modifier = Modifier.padding(padding))
-            else Refreshable({ model.refresh() }) { LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) { rows(model, value) } }
+            Refreshable({ model.refresh() }) {
+                if (isEmpty(value)) EmptyState(empty, modifier = Modifier.padding(padding))
+                else LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) { rows(model, value) }
+            }
         }
     }
 }

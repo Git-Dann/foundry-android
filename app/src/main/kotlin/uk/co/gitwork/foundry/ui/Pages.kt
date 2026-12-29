@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,8 +91,9 @@ fun DetailPage(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val label = remember { AddLabel() }
     Scaffold(
-        modifier.nestedScroll(scroll.nestedScrollConnection),
+        modifier.nestedScroll(scroll.nestedScrollConnection).nestedScroll(label),
         topBar = {
             MediumFlexibleTopAppBar(
                 title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -103,7 +105,7 @@ fun DetailPage(
             )
         },
         bottomBar = bottomBar,
-        floatingActionButton = floatingActionButton,
+        floatingActionButton = { CompositionLocalProvider(LocalAddLabel provides label, floatingActionButton) },
         snackbarHost = { PageSnackbar() },
         containerColor = FoundryTheme.page,
     ) { content(it) }
@@ -210,11 +212,13 @@ fun FormScreen(
     val close = { if (edited && !saving) discarding = true else if (!saving) onDismiss() }
 
     FullScreenDialog(close) {
+        val scroll = TopAppBarDefaults.pinnedScrollBehavior()
         Scaffold(
+            Modifier.nestedScroll(scroll.nestedScrollConnection),
             topBar = {
                 TopAppBar(
                     title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    colors = pageBarColours(),
+                    colors = pageBarColours(), scrollBehavior = scroll,
                     navigationIcon = { IconButton(close) { Icon(Icons.Rounded.Close, "Close") } },
                     actions = {
                         actions()

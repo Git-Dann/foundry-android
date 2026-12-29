@@ -1,5 +1,9 @@
 package uk.co.gitwork.foundry.shell
 
+import androidx.compose.runtime.remember
+import uk.co.gitwork.foundry.ui.LocalAddLabel
+import uk.co.gitwork.foundry.ui.AddLabel
+import androidx.compose.runtime.CompositionLocalProvider
 import uk.co.gitwork.foundry.ui.PageSnackbar
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.input.clearText
@@ -96,8 +100,9 @@ fun TabPage(
         )
     }
 
+    val label = remember { AddLabel() }
     Scaffold(
-        modifier.nestedScroll(scroll.nestedScrollConnection),
+        modifier.nestedScroll(scroll.nestedScrollConnection).nestedScroll(label),
         topBar = {
             AppBarWithSearch(
                 bar, field, scrollBehavior = scroll,
@@ -112,7 +117,7 @@ fun TabPage(
                 SearchResultsList(model, onClient = { leave { navigator.open(ClientRoute(it.slug, it.name)) } }, onHit = ::open)
             }
         },
-        floatingActionButton = floatingActionButton,
+        floatingActionButton = { CompositionLocalProvider(LocalAddLabel provides label, floatingActionButton) },
         containerColor = FoundryTheme.page,
         snackbarHost = { PageSnackbar() },
     ) { content(it) }

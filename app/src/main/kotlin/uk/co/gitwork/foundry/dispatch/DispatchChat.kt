@@ -86,7 +86,8 @@ class DispatchChat(
     var focusRequests by mutableIntStateOf(0)
         private set
 
-    private var conversationId: String? = null
+    var conversationId: String? = null
+        private set
     private var answering: Job? = null
     private var made = 0
     private fun newId() = "turn-${made++}"

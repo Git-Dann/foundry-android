@@ -108,14 +108,14 @@ private fun MessageList(model: MessagesModel, sent: Boolean, padding: PaddingVal
         onPauseOrDispose { reading.cancel() }
     }
     LoadableContent(model.box(sent), { scope.launch { model.load(sent) } }) { page ->
-        if (page.messages.isEmpty()) {
-            return@LoadableContent EmptyState(
-                if (sent) "Nothing sent yet" else "No messages",
-                if (sent) "Messages you send to the team show here, with who has read them." else "Messages from your team show here.",
-                icon = Icons.Rounded.MailOutline,
-            )
-        }
         Refreshable({ model.load(sent) }, Modifier.fillMaxSize()) {
+            if (page.messages.isEmpty()) {
+                return@Refreshable EmptyState(
+                    if (sent) "Nothing sent yet" else "No messages",
+                    if (sent) "Messages you send to the team show here, with who has read them." else "Messages from your team show here.",
+                    icon = Icons.Rounded.MailOutline,
+                )
+            }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
                 group(page.messages, { it.id }) { message, position -> MessageRow(message, sent, model, position, Modifier.animateItem()) }
                 if (page.nextCursor != null) item("more") {

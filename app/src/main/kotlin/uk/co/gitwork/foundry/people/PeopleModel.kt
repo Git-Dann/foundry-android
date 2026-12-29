@@ -21,13 +21,15 @@ class PeopleModel(private val api: ApiClient) : ViewModel() {
     var search by mutableStateOf("")
     var grouping by mutableStateOf(PeopleGrouping.NAME)
 
-    suspend fun refresh() {
+    suspend fun refresh(): ApiError? {
         val request = StaffDirectoryApi.staff()
         if (state.valueOrNull == null) api.cached(request)?.let { state = Loadable.Ready(it) }
         try {
             state = Loadable.Ready(api.send(request))
+            return null
         } catch (error: ApiError) {
             if (state.valueOrNull == null) state = Loadable.Failed(error)
+            return error
         }
     }
 

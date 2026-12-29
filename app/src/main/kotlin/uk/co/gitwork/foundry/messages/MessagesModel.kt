@@ -31,14 +31,16 @@ class MessagesModel(private val api: ApiClient) : ViewModel() {
     /** The message if a list already has it, so its page opens with something on it. */
     fun known(id: String): TeamMessage? = boxes.values.firstNotNullOfOrNull { box -> box.valueOrNull?.messages?.firstOrNull { it.id == id } }
 
-    suspend fun load(sent: Boolean) {
+    suspend fun load(sent: Boolean): ApiError? {
         val request = TeamMessagesApi.list(sent)
         if (boxes[sent]?.valueOrNull == null) api.cached(request)?.let { boxes[sent] = Loadable.Ready(it) }
         try {
             val fresh = api.send(request)
             boxes[sent] = Loadable.Ready(fresh.copy(messages = fresh.messages.filter { it.id !in leaving }))
+            return null
         } catch (failure: ApiError) {
             if (boxes[sent]?.valueOrNull == null) boxes[sent] = Loadable.Failed(failure)
+            return failure
         }
     }
 

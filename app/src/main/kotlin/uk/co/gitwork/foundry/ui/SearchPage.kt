@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.Icons
@@ -36,8 +38,9 @@ fun SearchPage(
 ) {
     val scroll = SearchBarDefaults.enterAlwaysSearchBarScrollBehavior()
     val focus = LocalFocusManager.current
+    val label = remember { AddLabel() }
     Scaffold(
-        Modifier.nestedScroll(scroll.nestedScrollConnection),
+        Modifier.nestedScroll(scroll.nestedScrollConnection).nestedScroll(label),
         topBar = {
             AppBarWithSearch(
                 rememberSearchBarState(),
@@ -60,7 +63,7 @@ fun SearchPage(
                 scrollBehavior = scroll,
             )
         },
-        floatingActionButton = floatingActionButton,
+        floatingActionButton = { CompositionLocalProvider(LocalAddLabel provides label, floatingActionButton) },
         snackbarHost = { PageSnackbar() },
         containerColor = FoundryTheme.page,
     ) { content(it) }

@@ -1,5 +1,10 @@
 package uk.co.gitwork.foundry.work.tasks
 
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
@@ -310,7 +315,7 @@ fun PeoplePicker(people: List<TaskUserRef>, chosen: List<TaskUserRef>, onDismiss
     shown.forEachIndexed { index, person ->
         val isOn = chosen.any { it.id == person.id }
         GroupRow(
-            person.name, position = RowPosition(index, shown.size), leading = { Avatar(person.name, api.absoluteUrl(person.avatarUrl)) },
+            person.name, Modifier.semantics { toggleableState = ToggleableState(isOn); role = Role.Checkbox }, RowPosition(index, shown.size), leading = { Avatar(person.name, api.absoluteUrl(person.avatarUrl)) },
             trailing = { Checkbox(isOn, null) },
         ) { onChange(if (isOn) chosen.filter { it.id != person.id } else chosen + person) }
     }

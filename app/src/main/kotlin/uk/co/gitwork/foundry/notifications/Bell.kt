@@ -26,14 +26,17 @@ class Bell(private val api: ApiClient) {
         try { counts = api.send(NotificationsApi.unreadCounts()) } catch (_: ApiError) { }
     }
 
-    suspend fun load(tab: NotificationTab) {
+    suspend fun load(tab: NotificationTab): ApiError? {
         if (lists[tab]?.valueOrNull == null) api.cached(NotificationsApi.list(tab))?.let { lists[tab] = Loadable.Ready(it) }
-        try {
+        val failure = try {
             lists[tab] = Loadable.Ready(api.send(NotificationsApi.list(tab)))
+            null
         } catch (error: ApiError) {
             if (lists[tab]?.valueOrNull == null) lists[tab] = Loadable.Failed(error)
+            error
         }
         refreshCounts()
+        return failure
     }
 
     /** Read at once; put back, with the reason returned, if Foundry refuses. */

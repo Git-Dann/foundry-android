@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry.work.tasks
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.text.KeyboardOptions
@@ -107,7 +109,9 @@ private fun Board(route: BoardRoute, model: BoardModel) {
     // Back leaves the search first, then the board.
     val endSearch = { searching = false; model.narrow(model.filter.copy(text = "")) }
     BackHandler(searching, endSearch)
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
+        Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             TopAppBar(
                 title = {
@@ -122,7 +126,7 @@ private fun Board(route: BoardRoute, model: BoardModel) {
                         MenuAction("Open on the web") { openWeb(context, "/app/portal/${route.slug}/tasks") },
                     ))
                 },
-                colors = pageBarColours(),
+                colors = pageBarColours(), scrollBehavior = scroll,
             )
         },
         floatingActionButton = {

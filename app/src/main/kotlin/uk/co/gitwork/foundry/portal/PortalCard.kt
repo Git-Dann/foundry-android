@@ -192,6 +192,7 @@ fun PortalCardPage(model: WikiModel, id: String) {
                     Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = PageMargin), Arrangement.spacedBy(8.dp)) {
                         card.images.forEachIndexed { index, image ->
                             Box {
+                                var removing by remember { mutableStateOf<String?>(null) }
                                 val path = WikiCardsApi.image(model.door, id, image)
                                 AsyncImage(
                                     app.api.absoluteUrl(path), "Picture ${index + 1} of ${card.images.size}",
@@ -199,7 +200,8 @@ fun PortalCardPage(model: WikiModel, id: String) {
                                         .combinedClickable(onLongClickLabel = "Picture options", onLongClick = { pictureFor = image }, onClickLabel = "Open full screen") { viewing = path },
                                     contentScale = ContentScale.Crop,
                                 )
-                                ActionMenu(pictureFor == image, { pictureFor = null }, listOf(MenuAction("Remove picture", Icons.Rounded.Delete, destructive = true) { model.now { deleteCardPicture(id, image) } }))
+                                ActionMenu(pictureFor == image, { pictureFor = null }, listOf(MenuAction("Remove picture", Icons.Rounded.Delete, destructive = true) { removing = image }))
+                                if (removing == image) ConfirmDialog("Remove this picture?", "It goes for everyone.", "Remove", onDismiss = { removing = null }) { removing = null; model.now { deleteCardPicture(id, image) } }
                             }
                         }
                     }

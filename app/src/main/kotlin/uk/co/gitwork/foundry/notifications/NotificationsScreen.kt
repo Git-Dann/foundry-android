@@ -52,7 +52,7 @@ import uk.co.gitwork.foundry.ui.LoadableContent
 import uk.co.gitwork.foundry.ui.Refreshable
 import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.SwipeAction
-import uk.co.gitwork.foundry.ui.SwipeRow
+import uk.co.gitwork.foundry.ui.ActionRow
 import uk.co.gitwork.foundry.ui.group
 import uk.co.gitwork.foundry.ui.header
 import java.time.ZoneId
@@ -115,17 +115,17 @@ private fun NotificationList(tab: NotificationTab, padding: PaddingValues, onErr
         onPauseOrDispose { reading.cancel() }
     }
     LoadableContent(app.bell.list(tab), { scope.launch { app.bell.load(tab) } }) { items ->
-        if (items.isEmpty()) return@LoadableContent EmptyState("Nothing yet", tab.empty, icon = Icons.Rounded.NotificationsNone)
         val days = items.groupBy { it.updatedAt.atZone(ZoneId.systemDefault()).toLocalDate() }
         Refreshable({ app.bell.load(tab) }, Modifier.fillMaxSize()) {
+            if (items.isEmpty()) return@Refreshable EmptyState("Nothing yet", tab.empty, icon = Icons.Rounded.NotificationsNone)
             LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
                 days.forEach { (day, rows) ->
                     header(Dates.day(day), key = "day:$day")
                     group(rows, { it.id }) { item, position ->
                         // Not this page's to cancel: tapping one leaves the page before Foundry has heard.
                         val read: () -> Unit = { app.viewModelScope.launch { onError(app.bell.markRead(item, tab)) } }
-                        SwipeRow(position, end = if (item.read) null else SwipeAction("Mark as read", Icons.Rounded.DoneAll, run = read), modifier = Modifier.animateItem()) {
-                            NotificationRow(item, position) {
+                        ActionRow(position, Modifier.animateItem(), start = if (item.read) null else SwipeAction("Mark as read", Icons.Rounded.DoneAll, run = read)) { menu ->
+                            NotificationRow(item, position, menu) {
                                 read()
                                 val route = item.route
                                 if (route != null && route.isNative) navigator.open(route, context) else if (item.actionUrl != null) openWeb(context, item.actionUrl)
@@ -140,13 +140,13 @@ private fun NotificationList(tab: NotificationTab, padding: PaddingValues, onErr
 
 /** Unread is bold with a dot, as Gmail marks a message. */
 @Composable
-private fun NotificationRow(item: FoundryNotification, position: RowPosition, onOpen: () -> Unit) {
+private fun NotificationRow(item: FoundryNotification, position: RowPosition, onMenu: (() -> Unit)?, onOpen: () -> Unit) {
     GroupRow(
         Modifier.semantics { stateDescription = if (item.read) "Read" else "Unread" }, position,
         supporting = item.body?.takeIf { it.isNotBlank() }?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
         overline = { Text(Dates.time(item.updatedAt) + if (item.count > 1) " \u00B7 ${item.count} times" else "") },
         trailing = if (item.read) null else { { Box { Badge(containerColor = MaterialTheme.colorScheme.primary) } } },
-        onClick = onOpen,
+        onLongClick = onMenu, onLongClickLabel = "More actions", onClick = onOpen,
     ) { Text(item.title, fontWeight = if (item.read) null else FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis) }
 }
 

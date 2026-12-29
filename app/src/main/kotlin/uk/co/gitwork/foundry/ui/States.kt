@@ -82,15 +82,25 @@ fun EmptyState(
     }
 }
 
-/** Pull down to read it again, with the Expressive indicator. [refresh] returns when it's done. */
+/**
+ * Pull down to read it again, with the Expressive indicator. [refresh] returns when it's done; an
+ * [ApiError] it returns is said at the foot of the page, as what's showing is still the old answer.
+ */
 @Composable
-fun Refreshable(refresh: suspend () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun Refreshable(refresh: suspend () -> Any?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val state = rememberPullToRefreshState()
+    val snackbar = LocalSnackbar.current
     PullToRefreshBox(
         refreshing,
-        onRefresh = { refreshing = true; scope.launch { try { refresh() } finally { refreshing = false } } },
+        onRefresh = {
+            refreshing = true
+            scope.launch {
+                val failure = try { refresh() as? ApiError } finally { refreshing = false }
+                if (failure != null) snackbar.showSnackbar(failure.message)
+            }
+        },
         modifier = modifier,
         state = state,
         indicator = { PullToRefreshDefaults.LoadingIndicator(state, refreshing, Modifier.align(Alignment.TopCenter)) },

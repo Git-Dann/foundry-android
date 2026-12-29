@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry.clients
 
+import uk.co.gitwork.foundry.ui.SwipeAction
+import uk.co.gitwork.foundry.ui.SwipeRow
 import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -18,10 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,20 +79,8 @@ internal fun FactsPage(route: ClientFactsRoute, onBack: () -> Unit) {
                     }
                     if (shown.isEmpty()) item("none") { EmptyState("Nothing found", if (words.isBlank()) null else "Try a different word, or fewer of them.", Modifier.fillParentMaxHeight(0.5f)) }
                     group(shown, { it.id }) { fact, position ->
-                        val state = rememberSwipeToDismissBoxState()
                         val wrong: (ClientFact) -> Unit = { scope.launch { model.markWrong(it, snackbar) } }
-                        SwipeToDismissBox(
-                            state, enableDismissFromStartToEnd = false, modifier = Modifier.animateItem(),
-                            // Back in its place first: the list remembers a row's swipe, so one that Undo or a refusal
-                            // puts back would otherwise go straight off again.
-                            onDismiss = { scope.launch { state.snapTo(SwipeToDismissBoxValue.Settled); model.markWrong(fact, snackbar) } },
-                            backgroundContent = {
-                                if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) Box(
-                                    Modifier.fillMaxSize().padding(horizontal = PageMargin).background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.large).padding(horizontal = 24.dp),
-                                    Alignment.CenterEnd,
-                                ) { Icon(Icons.Rounded.Close, "Mark as wrong", tint = MaterialTheme.colorScheme.onErrorContainer) }
-                            },
-                        ) {
+                        SwipeRow(position, end = SwipeAction("Mark as wrong", Icons.Rounded.Close, destructive = true) { wrong(fact) }, modifier = Modifier.animateItem()) {
                             FactRow(fact, position, { text -> scope.launch { clipboard.setClipEntry(ClipData.newPlainText(client.name, text).toClipEntry()) } }, wrong)
                         }
                     }

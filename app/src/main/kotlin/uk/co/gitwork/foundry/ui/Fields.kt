@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry.ui
 
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -85,7 +87,10 @@ fun TextFieldRow(
 
 @Composable
 fun SwitchRow(title: String, checked: Boolean, position: RowPosition = RowPosition.Only, supporting: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    GroupRow(title, position = position, supporting = supporting, enabled = enabled, trailing = { Switch(checked, null, enabled = enabled) }) { onChange(!checked) }
+    GroupRow(
+        title, Modifier.semantics { toggleableState = ToggleableState(checked); role = Role.Switch }, position, supporting, enabled = enabled,
+        trailing = { Switch(checked, null, enabled = enabled) },
+    ) { onChange(!checked) }
 }
 
 /** A choice from a short list: the row shows what's chosen and opens a menu. */

@@ -1,5 +1,9 @@
 package uk.co.gitwork.foundry.ui
 
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -32,10 +36,22 @@ import androidx.compose.ui.unit.dp
 /** The page's one way to add something. */
 @Composable
 fun AddButton(label: String, icon: ImageVector = Icons.Rounded.Add, onClick: () -> Unit) =
-    SmallExtendedFloatingActionButton(onClick, containerColor = MaterialTheme.colorScheme.primary) {
-        Icon(icon, null)
-        Text(label, Modifier.padding(start = 8.dp))
+    SmallExtendedFloatingActionButton(
+        { Text(label) }, { Icon(icon, label) }, onClick, expanded = LocalAddLabel.current?.shown ?: true, containerColor = MaterialTheme.colorScheme.primary,
+    )
+
+/** An add button's words, put away while you're reading down the page and back as you turn round. */
+class AddLabel : NestedScrollConnection {
+    var shown by mutableStateOf(true)
+        private set
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (available.y < -1f) shown = false else if (available.y > 1f) shown = true
+        return Offset.Zero
     }
+}
+
+val LocalAddLabel = staticCompositionLocalOf<AddLabel?> { null }
 
 class AddChoice(val label: String, val icon: ImageVector, val run: () -> Unit)
 

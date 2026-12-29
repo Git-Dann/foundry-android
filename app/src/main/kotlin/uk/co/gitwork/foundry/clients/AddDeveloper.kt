@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry.clients
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -68,12 +70,14 @@ internal fun AddDeveloper(model: ClientModel, onDismiss: () -> Unit) {
 
     val close = { if (adding == null) onDismiss() }
     FullScreenDialog(close) {
+        val scroll = TopAppBarDefaults.pinnedScrollBehavior()
         Scaffold(
+            Modifier.nestedScroll(scroll.nestedScrollConnection),
             topBar = {
                 TopAppBar(
                     title = { Text("Add a developer", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = { IconButton(close) { Icon(Icons.Rounded.Close, "Close") } },
-                    colors = pageBarColours(),
+                    colors = pageBarColours(), scrollBehavior = scroll,
                 )
             },
             containerColor = FoundryTheme.page,
