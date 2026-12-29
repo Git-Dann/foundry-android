@@ -16,12 +16,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.People
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Mic
@@ -163,7 +163,7 @@ private val Tab.icon: ImageVector get() = when (this) {
     Tab.WORK -> Icons.Outlined.CheckCircle
     Tab.CLIENTS -> Icons.Outlined.People
     Tab.NOTES -> Icons.Outlined.Mic
-    Tab.DISPATCH -> Icons.Outlined.AutoAwesome
+    Tab.DISPATCH -> Icons.Outlined.Forum
 }
 
 private val Tab.selectedIcon: ImageVector get() = when (this) {
@@ -171,7 +171,7 @@ private val Tab.selectedIcon: ImageVector get() = when (this) {
     Tab.WORK -> Icons.Rounded.CheckCircle
     Tab.CLIENTS -> Icons.Rounded.People
     Tab.NOTES -> Icons.Rounded.Mic
-    Tab.DISPATCH -> Icons.Rounded.AutoAwesome
+    Tab.DISPATCH -> Icons.Rounded.Forum
 }
 
 /** Two panes where they fit. Material gives a new pane the focus, which in a list opens its search: right for a keyboard, wrong for a finger. */

@@ -19,7 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -175,7 +175,7 @@ private fun NoteContent(model: NoteModel) {
         floatingActionButton = {
             if (note != null && note.transcriptData.isNotEmpty() && app.me?.canUseDispatch == true) {
                 SmallExtendedFloatingActionButton({ navigator.open(AskNoteRoute(note.id, note.title)) }) {
-                    Icon(Icons.Rounded.AutoAwesome, null)
+                    Icon(Icons.Rounded.Forum, null)
                     Text("Ask", Modifier.padding(start = 8.dp))
                 }
             }

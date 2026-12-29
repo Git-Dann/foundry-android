@@ -16,7 +16,6 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.Icon
@@ -35,12 +34,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import uk.co.gitwork.foundry.core.api.ApiError
 import uk.co.gitwork.foundry.core.model.AtlasApi
 import uk.co.gitwork.foundry.core.model.AtlasEvidence
 import uk.co.gitwork.foundry.core.model.AtlasFolder
 import uk.co.gitwork.foundry.core.model.AtlasReply
+import uk.co.gitwork.foundry.core.model.AtlasSource
 import uk.co.gitwork.foundry.core.model.atlas
 import uk.co.gitwork.foundry.core.text.Dates
 import uk.co.gitwork.foundry.dispatch.AboveKeyboard
@@ -66,7 +67,7 @@ import java.time.ZoneId
 
 /**
  * Ask Atlas about one client. The answer is the passages themselves, with where and when each was
- * said, never a paraphrase.
+ * said. On a phone with Gemini Nano, a short reading of them sits above.
  */
 @Composable
 fun AtlasClientScreen(slug: String, name: String) {
@@ -75,6 +76,9 @@ fun AtlasClientScreen(slug: String, name: String) {
     val atlas = sessionModel { AtlasModel(it.api) }
     val model = viewModel(key = "atlas:$slug") { AtlasAskModel(app.api, slug) }
     LaunchedEffect(slug) { atlas.loadDirectory() }
+    val reading = remember(slug) { AtlasReading() }
+    val found = model.answer?.valueOrNull
+    LaunchedEffect(found) { reading.write(model.asked, name, found) }
     val directory = atlas.directory.valueOrNull
     val client = directory?.clients?.firstOrNull { it.slug == slug }
 
@@ -97,12 +101,12 @@ fun AtlasClientScreen(slug: String, name: String) {
                 when (val answer = model.answer) {
                     null -> if (model.isAsking) {
                         header(model.asked, key = "asked")
-                        item("working") { Thinking("Atlas is checking its sources\u2026") }
+                        item("working") { Thinking("Checking its sources\u2026", "Atlas") { AtlasMark(size = 28.dp, isLive = true) } }
                     } else item("empty") {
                         EmptyState(
                             "Ask about ${name.ifEmpty { "this client" }}",
                             if (directory?.online == false) AtlasApi.AWAY else "Atlas finds what was said and agreed in calls, Slack, the wiki, documents and tasks, and shows you where.",
-                            Modifier.fillParentMaxHeight(0.5f), Icons.Rounded.Psychology,
+                            Modifier.fillParentMaxHeight(0.5f), mark = { AtlasMark(size = 64.dp) },
                         )
                     }
                     is Loadable.Failed -> {
@@ -111,9 +115,16 @@ fun AtlasClientScreen(slug: String, name: String) {
                     }
                     is Loadable.Ready -> {
                         header(model.asked, key = "asked")
+                        if (reading.isShown) {
+                            item("answer") { ShortAnswer(reading, Modifier.animateItem()) }
+                            header("Sources")
+                        }
                         if (answer.value.isEmpty()) item("nothing") { GroupNote("Nothing found. Try a project\u2019s name or a more exact phrase.") }
                         group(answer.value) { passage, position ->
-                            GroupRow(Modifier.animateItem(), position, supporting = { Text(passage.source) }) { SelectionContainer { Text(passage.text) } }
+                            GroupRow(
+                                Modifier.animateItem(), position, supporting = { Text(passage.source) },
+                                leading = AtlasSource.of(passage.type)?.let { source -> { SourceMark(source, size = 32.dp) } },
+                            ) { SelectionContainer { Text(passage.text) } }
                         }
                     }
                     Loadable.Loading -> {}

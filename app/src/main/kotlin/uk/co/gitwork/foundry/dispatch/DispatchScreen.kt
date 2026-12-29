@@ -216,11 +216,11 @@ private fun Working(chat: DispatchChat) {
 }
 
 @Composable
-internal fun Thinking(text: String) = Row(
-    Modifier.padding(horizontal = PageMargin).semantics(mergeDescendants = true) { contentDescription = "Dispatch is working: $text"; liveRegion = LiveRegionMode.Polite },
+internal fun Thinking(text: String, who: String = "Dispatch", mark: @Composable () -> Unit = { LoadingIndicator(Modifier.size(28.dp)) }) = Row(
+    Modifier.padding(horizontal = PageMargin).semantics(mergeDescendants = true) { contentDescription = "$who is working: $text"; liveRegion = LiveRegionMode.Polite },
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
-    LoadingIndicator(Modifier.size(28.dp))
+    mark()
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

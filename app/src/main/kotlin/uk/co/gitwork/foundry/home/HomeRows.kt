@@ -7,7 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Snooze
@@ -150,7 +150,7 @@ fun TaskRow(task: HomeTask, model: HomeModel, position: RowPosition, modifier: M
         }
         ActionMenu(menu, { menu = false }, listOfNotNull(
             MenuAction(if (done) "Mark as not done" else "Mark as done", if (done) Icons.AutoMirrored.Rounded.Undo else Icons.Rounded.Check, run = toggle),
-            MenuAction("Ask Dispatch", Icons.Rounded.AutoAwesome) { app.askDispatch(navigator, task.client.slug, task.client.name, task.id) }
+            MenuAction("Ask Dispatch", Icons.Rounded.Forum) { app.askDispatch(navigator, task.client.slug, task.client.name, task.id) }
                 .takeIf { app.me?.canUseDispatch == true },
             MenuAction("Open on the web", Icons.AutoMirrored.Rounded.OpenInNew) { openWeb(context, task.webPath) },
         ))

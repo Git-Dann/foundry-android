@@ -65,11 +65,13 @@ fun EmptyState(
     icon: ImageVector? = null,
     action: String? = null,
     onAction: () -> Unit = {},
+    mark: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
+        if (mark != null) Box(Modifier.padding(bottom = 8.dp)) { mark() }
         if (icon != null) Icon(icon, null, Modifier.padding(bottom = 8.dp).size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         if (detail != null) {

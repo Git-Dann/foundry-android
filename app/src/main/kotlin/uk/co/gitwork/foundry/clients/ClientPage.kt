@@ -22,7 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ViewKanban
 import androidx.compose.material3.Button
@@ -242,7 +242,7 @@ private fun Hero(client: ClientSummary, logo: String?, city: String?, since: Int
             if (app.me?.canUseDispatch == true) FilledIconButton(
                 onAsk, IconButtonDefaults.shapes(), Modifier.size(IconButtonDefaults.mediumContainerSize()),
                 colors = IconButtonDefaults.filledIconButtonColors(scheme.surfaceBright, scheme.onSurface),
-            ) { Icon(Icons.Rounded.AutoAwesome, "Ask Dispatch about ${client.name}", Modifier.size(IconButtonDefaults.mediumIconSize)) }
+            ) { Icon(Icons.Rounded.Forum, "Ask Dispatch about ${client.name}", Modifier.size(IconButtonDefaults.mediumIconSize)) }
         }
     }
 }

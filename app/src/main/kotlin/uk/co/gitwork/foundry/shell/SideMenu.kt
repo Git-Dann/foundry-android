@@ -19,7 +19,6 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.DrawerState
@@ -41,6 +40,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import uk.co.gitwork.foundry.atlas.AtlasMark
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.ui.Avatar
 import uk.co.gitwork.foundry.ui.ClientMark
@@ -73,7 +73,7 @@ fun SideMenu(state: DrawerState, close: () -> Unit) {
                 Item("Notifications", Icons.Rounded.Notifications, NotificationsRoute, count = app.bell.unread, go = ::go)
                 Item("Messages", Icons.AutoMirrored.Rounded.Message, MessagesRoute, go = ::go)
                 Item("Calendar", Icons.Rounded.CalendarMonth, CalendarRoute, go = ::go)
-                if (app.canUseAtlas) Item("Atlas", Icons.Rounded.Psychology, AtlasRoute, go = ::go)
+                if (app.canUseAtlas) Item("Atlas", { AtlasMark() }, AtlasRoute, go = ::go)
                 if (app.sees("codeclear")) Item("People", Icons.Rounded.Groups, PeopleRoute, go = ::go)
                 if (app.canUseBackstage) Item("Backstage", Icons.Rounded.BeachAccess, BackstageRoute(), go = ::go)
                 if (app.sees("proposals")) Item("Documents", Icons.Rounded.Description, DocumentsRoute, go = ::go)
@@ -107,11 +107,14 @@ fun SideMenu(state: DrawerState, close: () -> Unit) {
 }
 
 @Composable
-private fun Item(title: String, icon: ImageVector, route: Route, count: Int = 0, go: (Route, Tab) -> Unit) = NavigationDrawerItem(
+private fun Item(title: String, icon: ImageVector, route: Route, count: Int = 0, go: (Route, Tab) -> Unit) = Item(title, { Icon(icon, null) }, route, count, go)
+
+@Composable
+private fun Item(title: String, icon: @Composable () -> Unit, route: Route, count: Int = 0, go: (Route, Tab) -> Unit) = NavigationDrawerItem(
     label = { Text(title) },
     selected = LocalNavigator.current.current::class == route::class,
     onClick = { go(route, Tab.HOME) },
-    icon = { Icon(icon, null) },
+    icon = icon,
     badge = if (count == 0) null else { { Text("$count", Modifier.semantics { contentDescription = "$count unread" }) } },
 )
 

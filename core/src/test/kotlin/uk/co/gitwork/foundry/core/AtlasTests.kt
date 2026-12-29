@@ -19,16 +19,19 @@ import uk.co.gitwork.foundry.core.credential.InMemorySecretStore
 import uk.co.gitwork.foundry.core.model.AtlasApi
 import uk.co.gitwork.foundry.core.model.AtlasDirectory
 import uk.co.gitwork.foundry.core.model.AtlasEvidence
-import uk.co.gitwork.foundry.core.model.AtlasMap
+import uk.co.gitwork.foundry.core.model.AtlasGlobe
+import uk.co.gitwork.foundry.core.model.AtlasPrompt
 import uk.co.gitwork.foundry.core.model.AtlasReply
 import uk.co.gitwork.foundry.core.model.AtlasSource
+import uk.co.gitwork.foundry.core.model.AtlasSpin
 import uk.co.gitwork.foundry.core.model.HomeBrief
 import uk.co.gitwork.foundry.core.model.MonitorBoard
 import uk.co.gitwork.foundry.core.model.NeedsYou
 import uk.co.gitwork.foundry.core.model.atlas
 import java.time.Instant
 import java.time.ZoneOffset
-import kotlin.math.hypot
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 
 class AtlasTests {
@@ -41,7 +44,7 @@ class AtlasTests {
         )
         val directory = (reply as AtlasReply.Directory).directory
         assertEquals("falling behind first", listOf("b", "a"), directory.byPressure.map { it.slug })
-        assertEquals("a page is part of the wiki; an unknown source is left off", listOf(AtlasSource.MEETING, AtlasSource.WIKI), AtlasSource.read(directory.sources))
+        assertEquals("wikis and pages are Foundry; an unknown source is left off", listOf(AtlasSource.FOUNDRY, AtlasSource.MEET), AtlasSource.read(directory.sources))
     }
 
     @Test fun `tells the states apart`() {
@@ -94,31 +97,66 @@ class AtlasTests {
     private fun client(server: MockWebServer) =
         ApiClient(server.url("/"), CredentialStore(InMemorySecretStore()).also { it.store(testToken()) }, ResponseCache(folder.newFolder()))
 
-    @Test fun `the map keeps everything apart and on the page`() {
-        val clients = List(40) { AtlasDirectory.Client("c$it", "Client $it", created = it, done = 40 - it, open = it * 3) }
-        val directory = AtlasDirectory(online = true, clients = clients, sources = AtlasSource.entries.map { it.key })
-        for ((size, gaps) in listOf((402.0 to 640.0) to (72.0 to 42.0), (330.0 to 220.0) to (50.0 to 24.0), (740.0 to 900.0) to (72.0 to 42.0))) {
-            val (width, height) = size
-            val map = AtlasMap.of(directory, width, height, gaps.first, gaps.second)
-            assertEquals("anyone left off is counted", 1 + 6 + 40, map.nodes.size + map.left)
-            map.nodes.forEachIndexed { index, a ->
-                val r = a.diameter / 2
-                assertTrue("${a.id} is off the page", a.x - r >= 0 && a.x + r <= width && a.y - r >= 0 && a.y + r <= height)
-                map.nodes.drop(index + 1).forEach { b -> assertTrue("${a.id} covers ${b.id} at $size", hypot(a.x - b.x, a.y - b.y) >= r + b.diameter / 2) }
-            }
+    private fun client(slug: String, open: Int = 1, linked: Boolean = false) = AtlasDirectory.Client(slug, slug.uppercase(), 1, 1, open, linked)
+    private fun globe(count: Int) = AtlasGlobe(AtlasDirectory(online = true, clients = List(count) { client("c$it") }))
+
+    @Test fun `everyone has a height of their own, clear of Atlas`() {
+        for (count in listOf(2, 5, 12, 40)) {
+            val heights = globe(count).clients.map { it.latitude }
+            assertEquals(count, heights.toSet().size)
+            assertTrue("none in the band where Atlas is", heights.none { it in -0.7..0.0 })
+            if (count > 5) heights.zipWithNext().forEach { (a, b) -> assertTrue("neighbours pass over and under", abs(a - b) > 0.1) }
         }
     }
 
-    @Test fun `a map of nothing is just Atlas`() =
-        assertEquals(listOf("atlas"), AtlasMap.of(AtlasDirectory(online = false, clients = emptyList()), 300.0, 300.0).nodes.map { it.id })
+    @Test fun `a bigger picture means more open work`() {
+        assertEquals("by area", listOf(0.5, 1.0, 0.0), AtlasGlobe(AtlasDirectory(online = true, clients = listOf(client("a", 25), client("b", 100), client("c", 0)))).clients.map { it.size })
+        assertTrue(AtlasGlobe(AtlasDirectory(online = false, clients = emptyList())).clients.isEmpty())
+    }
+
+    @Test fun `choosing a client brings it to the front the short way`() {
+        val globe = globe(12)
+        val spin = AtlasSpin().apply { settle() }
+        for (client in globe.clients + globe.clients.reversed()) {
+            val before = spin.yaw
+            spin.turnTo(client)
+            repeat(240) { spin.step(1.0 / 60) }
+            assertTrue(spin.isSettled)
+            assertTrue(abs(spin.yaw - before) <= PI + 0.01)
+            val at = spin.turned(client.at)
+            assertTrue("in front, and below Atlas", abs(at.x) < 0.02 && at.z > 0.7 && at.y > 0.5)
+        }
+    }
+
+    @Test fun `a flick coasts then drifts, and a held globe stays put`() {
+        val spin = AtlasSpin().apply { settle() }
+        spin.drag(0.4, 0.0)
+        val held = spin.yaw
+        spin.step(1.0 / 60)
+        assertEquals(held, spin.yaw, 0.0)
+        spin.release(5.0, 0.0)
+        repeat(600) { spin.step(1.0 / 60) }
+        assertTrue(spin.yaw > held + 1 && spin.isSettled)
+        val before = spin.yaw
+        spin.step(1.0 / 60)
+        assertTrue("it never quite stops", spin.yaw > before)
+        spin.step(3600.0)
+        assertTrue("an hour in the background isn't an hour of turning", spin.yaw < before + 0.1)
+    }
+
+    @Test fun `the phone's model is given the best passages, whole, up to its limit`() {
+        val passages = List(9) { AtlasEvidence("slack", Instant.parse("2026-12-10T09:00:00Z"), "general", "$it ".repeat(900)) }
+        val prompt = AtlasPrompt.write("What was agreed?", "Acme", passages)
+        assertTrue(prompt.length <= 8_000 && "[Slack, 2026-12-10] general\n0 0" in prompt && "\n8 8" !in prompt)
+        assertEquals("nothing while it might be saying it can't", listOf("", "", "", "Tuesday."), listOf("", "NOT AN", "NOT ANSWERED.", " Tuesday. ").map(AtlasPrompt::shown))
+    }
 
     @Test fun `only a client with a folder is joined to Drive`() {
-        fun client(slug: String, linked: Boolean) = AtlasDirectory.Client(slug, slug, 1, 1, 1, linked)
-        val map = AtlasMap.of(AtlasDirectory(online = true, clients = listOf(client("a", true), client("b", false)), sources = listOf("slack", "drive")), 400.0, 600.0)
-        fun lit(selected: String) = map.nodes.filter { map.isJoined(it, selected) }.map { it.id }
-        assertEquals(listOf("atlas", "source:drive", "client:a"), lit("source:drive"))
-        assertEquals(listOf("atlas", "source:slack", "client:b"), lit("client:b"))
-        assertEquals(5, lit("atlas").size)
+        val globe = AtlasGlobe(AtlasDirectory(online = true, clients = listOf(client("a", linked = true), client("b")), sources = listOf("slack", "drive")))
+        fun lit(selected: String?) = (globe.sources + globe.clients).filter { globe.isLit(it, selected) }.map { it.id }
+        assertEquals(listOf("source:drive", "client:a"), lit("source:drive"))
+        assertEquals(listOf("source:slack", "client:b"), lit("client:b"))
+        assertEquals(4, lit(null).size)
     }
 }
 

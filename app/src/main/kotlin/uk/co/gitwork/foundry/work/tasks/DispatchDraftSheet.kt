@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -43,7 +43,7 @@ import uk.co.gitwork.foundry.ui.MarkdownText
 fun DispatchDraftButton(written: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     if (written.trim().length >= 240) return
     TextButton(onClick, modifier, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
-        Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(ButtonDefaults.IconSize))
+        Icon(Icons.Rounded.Forum, null, Modifier.size(ButtonDefaults.IconSize))
         Text(if (written.isBlank()) "Draft with Dispatch" else "Improve with Dispatch", Modifier.padding(start = ButtonDefaults.IconSpacing))
     }
 }

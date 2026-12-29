@@ -130,6 +130,8 @@ dependencies {
     // Receipts: Google's own scanner, and its text recognition, which runs on the phone.
     implementation(libs.google.document.scanner)
     implementation(libs.google.text.recognition)
+    // Gemini Nano, on the phones that have it: Atlas's short answers.
+    implementation(libs.google.genai.prompt)
     implementation(libs.kotlinx.coroutines.play.services)
     // Playing a recording back, from the phone's own files or from Foundry.
     implementation(libs.androidx.media3.exoplayer)
