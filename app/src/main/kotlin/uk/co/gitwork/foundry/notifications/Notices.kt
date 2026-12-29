@@ -159,7 +159,9 @@ object Notices {
         val manager = NotificationManagerCompat.from(context)
         val others = active(context).filter { it.id == ID && it.notification.group == group && it.tag != without && it.tag != with?.first }
         val members = listOfNotNull(with?.second) + others.map { it.notification }
-        if (members.size < 2) return manager.cancel(group, SUMMARY)
+        if (members.isEmpty()) return manager.cancel(group, SUMMARY)
+        // Taking the summary away takes what's under it too, so the last one keeps it: Android shows it on its own.
+        if (members.size == 1 && manager.activeNotifications.none { it.tag == group && it.id == SUMMARY }) return
         val lines = NotificationCompat.InboxStyle()
         members.take(5).forEach { lines.addLine(it.extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE) ?: it.extras.getCharSequence(Notification.EXTRA_TITLE)) }
         manager.notify(group, SUMMARY, NotificationCompat.Builder(context, members.first().channelId)

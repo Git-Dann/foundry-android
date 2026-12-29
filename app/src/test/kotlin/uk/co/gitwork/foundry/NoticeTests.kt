@@ -76,11 +76,17 @@ class NoticeTests {
         assertTrue(ShortcutManagerCompat.getDynamicShortcuts(phone).any { it.id == notification.shortcutId })
     }
 
-    @Test fun `several fold into one, and unfold as they go`() {
-        onMain { Notices.show(phone, push("LEAVE", "leave", "l1")); Notices.show(phone, push("LEAVE", "leave", "l2")) }
-        assertEquals(1, manager.activeNotifications.count { it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 })
+    @Test fun `several fold into one, which goes only with the last of them`() {
+        val summaries = { manager.activeNotifications.count { it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 } }
+        onMain { Notices.show(phone, push("LEAVE", "leave", "l1")) }
+        assertEquals(0, summaries())
+        onMain { Notices.show(phone, push("LEAVE", "leave", "l2")) }
+        assertEquals(1, summaries())
+        // A phone cancels everything under a summary with it, which this test's Android doesn't do.
         Notices.cancel(phone, "row-l1")
-        assertEquals(0, manager.activeNotifications.count { it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 })
+        assertEquals(1, summaries())
+        Notices.cancel(phone, "row-l2")
+        assertEquals(0, summaries())
     }
 
     @Test fun `a button is sent as the person signed in, and says why when it's refused`() {

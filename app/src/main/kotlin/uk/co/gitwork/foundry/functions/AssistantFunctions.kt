@@ -283,9 +283,9 @@ abstract class BaseFoundryFunctionService : AppFunctionService() {
     }
 
     /**
-     * Opens Foundry ready to record a meeting or a voice note, which it writes up afterwards.
+     * Records a meeting or a voice note in Foundry, which writes it up afterwards.
      *
-     * @return The recording screen, to open. Recording starts when the user presses record.
+     * @return Foundry's recording screen, to open. Recording starts as it opens, and the user stops it there.
      */
     @AppFunctionDeclaration(isEnabled = false, isDescribedByKDoc = true)
     suspend fun startRecording(): PendingIntent = answer {
