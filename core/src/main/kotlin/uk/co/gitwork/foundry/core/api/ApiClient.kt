@@ -73,6 +73,15 @@ class ApiClient(
         }
     }
 
+    /**
+     * [endpoint], put together now with the credential as it is now, to send once that has been cleared:
+     * the last word of a sign-out. Whatever comes back changes nothing here. Null when nobody is signed in.
+     */
+    fun prepared(endpoint: Endpoint<*>): (suspend () -> Unit)? {
+        val request = try { makeRequest(endpoint) } catch (_: ApiError) { return null }
+        return { try { perform(http, request) { } } catch (_: ApiError) { } }
+    }
+
     /** What proves who's asking, as the header it goes in. */
     private fun credential(): Pair<String, String>? =
         if (portal != null) portal.current()?.let { "Cookie" to it.header }

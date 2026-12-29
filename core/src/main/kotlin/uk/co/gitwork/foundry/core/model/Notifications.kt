@@ -32,13 +32,11 @@ data class FoundryNotification(
     val read: Boolean,
     val actionUrl: String? = null,
     val updatedAt: Timestamp,
+    /** What can be done about it from here; null when this person can do nothing, or this version doesn't know how. */
+    @Serializable(with = NoticeActionReader::class) val action: NoticeAction? = null,
 ) {
     /** The title without the coloured circle some alerts start with: that's for Slack, and here the words already say it. */
-    val words: String get() {
-        val first = title.codePointAt(0.takeIf { title.isNotEmpty() } ?: return title)
-        if (Character.getType(first) != Character.OTHER_SYMBOL.toInt()) return title
-        return title.drop(Character.charCount(first)).trimStart('\uFE0F').trim()
-    }
+    val words: String get() = News.words(title)
 
     val route: NotificationRoute? get() = actionUrl?.let { NotificationRoute.of(it) }
 }
