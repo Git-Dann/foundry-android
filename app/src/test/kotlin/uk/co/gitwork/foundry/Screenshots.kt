@@ -16,7 +16,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import coil3.PlatformContext
 import coil3.request.crossfade
-import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.junit.rules.ExternalResource
@@ -72,7 +71,7 @@ abstract class ScreenshotTest(private val look: Look) {
 
     /** Opens the whole app signed in as the sample person, on [route]. [then] can tap or scroll first. */
     fun shot(name: String, route: Route, tab: Tab = Tab.HOME, then: () -> Unit = {}) {
-        runBlocking {
+        onMain {
             app.prefs.set(Prefs.WELCOMED, true)
             // The phone's settings outlive a test, and another may have turned this on.
             app.prefs.set(Prefs.WALLPAPER, false)

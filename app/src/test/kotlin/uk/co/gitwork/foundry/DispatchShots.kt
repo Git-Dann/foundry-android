@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Test
-import kotlinx.coroutines.runBlocking
 import uk.co.gitwork.foundry.core.model.Dispatch
 import uk.co.gitwork.foundry.core.model.DispatchActionCard
 import uk.co.gitwork.foundry.core.model.DispatchEvent
@@ -85,7 +84,7 @@ class DispatchShots(look: Look) : ScreenshotTest(look) {
     @Test fun noBrief() = dispatch("dispatch-no-brief") { app.dispatch.start("closed-down", "Closed down") }
 
     @Test fun firstTime() {
-        runBlocking { Samples.signIn!!(app); app.clientBook.refresh() }
+        onMain { Samples.signIn!!(app); app.clientBook.refresh() }
         shot("dispatch-first-time") {
             Column {
                 Greeting("Who do you want to ask about?")

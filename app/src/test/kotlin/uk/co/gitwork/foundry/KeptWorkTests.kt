@@ -64,7 +64,7 @@ class KeptWorkTests {
     private val app by lazy { AppModel(ApplicationProvider.getApplicationContext()) }
     private val gate = CountDownLatch(1)
 
-    @Before fun signIn() = runBlocking {
+    @Before fun signIn() = onMain {
         app.prefs.set(Prefs.WELCOMED, true)
         Samples.signIn!!(app)
     }

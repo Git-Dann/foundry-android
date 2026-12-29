@@ -53,7 +53,7 @@ class KeptTests {
 
     @After fun usual() { Samples.failing = emptySet(); Samples.onRequest = {} }
 
-    private fun signIn() = runBlocking {
+    private fun signIn() = onMain {
         app.prefs.set(Prefs.WELCOMED, true)
         Samples.signIn!!(app)
     }

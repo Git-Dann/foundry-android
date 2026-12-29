@@ -16,7 +16,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -73,7 +72,7 @@ class WorkFormTests {
     }
 
     private fun open(route: Route) {
-        runBlocking {
+        onMain {
             app.prefs.set(Prefs.WELCOMED, true)
             app.prefs.set(Prefs.WORK_AS_BOARD, false)
             Samples.signIn!!(app)
