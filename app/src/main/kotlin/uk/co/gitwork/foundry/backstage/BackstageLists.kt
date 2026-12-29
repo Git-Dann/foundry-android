@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
@@ -71,10 +72,10 @@ private fun <S : Any> BackstageListPage(
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<Loadable<Unit>>(if (isEmpty(model)) Loadable.Loading else Loadable.Ready(Unit)) }
-    var status by remember { mutableStateOf<S?>(null) }
-    var search by remember { mutableStateOf("") }
+    var status by rememberSaveable { mutableStateOf<S?>(null) }
+    var search by rememberSaveable { mutableStateOf("") }
     var filtering by remember { mutableStateOf(false) }
-    var sheet by remember { mutableStateOf<BackstageSheet?>(null) }
+    var sheet by rememberSheet()
     suspend fun read() {
         try { load(model); state = Loadable.Ready(Unit) } catch (failure: ApiError) { if (state is Loadable.Ready) model.error = failure else state = Loadable.Failed(failure) }
     }

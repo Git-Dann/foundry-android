@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -85,6 +86,7 @@ import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.LoadingState
 import uk.co.gitwork.foundry.ui.LocalSnackbar
 import uk.co.gitwork.foundry.ui.MenuAction
+import uk.co.gitwork.foundry.ui.MessageDialog
 import uk.co.gitwork.foundry.ui.OverflowMenu
 import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.Refreshable
@@ -126,6 +128,8 @@ private fun Page(model: ClientModel, client: ClientSummary, logo: String?, onBac
     val band = if (isKnown) MaterialTheme.colorScheme.secondaryContainer else FoundryTheme.page
     val onBand = MaterialTheme.colorScheme.onSecondaryContainer
 
+    LaunchedEffect(model) { model.refreshFacts() }
+
     fun run(work: suspend () -> String?) { scope.launch { work()?.let { snackbar.showSnackbar(it) } } }
     fun copy(text: String) { scope.launch { clipboard.setClipEntry(ClipData.newPlainText(client.name, text).toClipEntry()) } }
     fun wrong(fact: ClientFact) = scope.launch { model.markWrong(fact, snackbar) }
@@ -166,7 +170,8 @@ private fun Page(model: ClientModel, client: ClientSummary, logo: String?, onBac
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = FoundryTheme.page,
     ) { padding ->
-        Refreshable(model::refresh, Modifier.padding(top = padding.calculateTopPadding())) {
+        // With nothing to show, the page itself says why.
+        Refreshable({ model.refresh(); if (model.detail != null) run { model.failure?.message } }, Modifier.padding(top = padding.calculateTopPadding())) {
             LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = padding.calculateBottomPadding() + 32.dp)) {
                 if (isKnown) item("hero") {
                     Hero(client, logo, model.detail?.client?.city, model.detail?.client?.createdAt?.localDay()?.year, onNameEnds = { nameEnds = it }) {
@@ -177,21 +182,26 @@ private fun Page(model: ClientModel, client: ClientSummary, logo: String?, onBac
                     isMissing ->
                         item("failed") { EmptyState("Couldn\u2019t load this client", model.failure?.message, Modifier.fillParentMaxHeight(0.8f), action = "Try again") { scope.launch { model.refresh() } } }
                     !model.hasLoaded -> item("loading") { LoadingState(Modifier.fillParentMaxHeight(0.4f)) }
-                    else -> clientSections(
-                        model, client, app, canManage, canPlace,
-                        actions = SectionActions(
-                            person = { model.open = Open.Person(it) },
-                            addDeveloper = { model.open = Open.AddDeveloper },
-                            project = { model.open = Open.EditProject(it) },
-                            task = { task -> navigator.open(TaskRoute(task.id, client.slug, task.title)) },
-                            follow = { href, title -> app.follow(href, title, client, navigator, context) },
-                            allFacts = { navigator.open(ClientFactsRoute(client.slug, client.name)) },
-                            wrong = { wrong(it) },
-                            copy = ::copy,
-                            web = { openWeb(context, it) },
-                            contact = { context.contact(it) },
-                        ),
-                    )
+                    else -> {
+                        if (model.detail == null) model.failure?.let { why ->
+                            item("failed") { EmptyState("Couldn\u2019t load this client", why.message, Modifier.fillParentMaxHeight(0.4f), action = "Try again") { scope.launch { model.refresh() } } }
+                        }
+                        clientSections(
+                            model, client, app, canManage, canPlace,
+                            actions = SectionActions(
+                                person = { model.open = Open.Person(it) },
+                                addDeveloper = { model.open = Open.AddDeveloper },
+                                project = { model.open = Open.EditProject(it) },
+                                task = { task -> navigator.open(TaskRoute(task.id, client.slug, task.title)) },
+                                follow = { href, title -> app.follow(href, title, client, navigator, context) },
+                                allFacts = { navigator.open(ClientFactsRoute(client.slug, client.name)) },
+                                wrong = { wrong(it) },
+                                copy = ::copy,
+                                web = { openWeb(context, it) },
+                                contact = { context.contact(it) },
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -205,7 +215,7 @@ private fun Page(model: ClientModel, client: ClientSummary, logo: String?, onBac
                 model.save(draft, before).also { if (it == null && model.slug != client.slug) navigator.renamed(client.slug, ClientRoute(model.slug, draft.name)) }
             }
         }
-        Open.Pause -> PauseSheet(client.name, close) { note -> run { model.pause(note) } }
+        Open.Pause -> PauseSheet(client.name, close, model::pause)
         Open.Delete -> ConfirmDialog(
             "Delete ${client.name}?",
             "It comes off every list and its team comes off it. Everything on it is kept, and you can bring it back from Recently deleted.",
@@ -261,14 +271,27 @@ private fun HeroButton(label: String, icon: ImageVector, modifier: Modifier, col
     }
 }
 
-/** Says what pausing does, with room to say why. */
+/** Says what pausing does, with room to say why. It stays open, with what was typed, if Foundry refuses. */
 @Composable
-private fun PauseSheet(name: String, onDismiss: () -> Unit, onPause: (String) -> Unit) = FoundrySheet(onDismiss, "Pause $name?") { close ->
+private fun PauseSheet(name: String, onDismiss: () -> Unit, pause: suspend (String) -> String?) {
+    val scope = rememberCoroutineScope()
     var note by rememberSaveable { mutableStateOf("") }
-    Text(
-        "Everyone working on it comes off the client. Making it active again doesn\u2019t put them back.",
-        Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    TextFieldRow("Why (optional)", note, { note = it })
-    Button({ close(); onPause(note) }, Modifier.align(Alignment.End).padding(horizontal = PageMargin, vertical = 8.dp)) { Text("Pause") }
+    var sending by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    FoundrySheet(onDismiss, "Pause $name?", edited = note.isNotBlank(), sending = sending) { close ->
+        Text(
+            "Everyone working on it comes off the client. Making it active again doesn\u2019t put them back.",
+            Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextFieldRow("Why (optional)", note, { note = it })
+        Button({
+            sending = true
+            scope.launch {
+                problem = pause(note)
+                sending = false
+                if (problem == null) close()
+            }
+        }, Modifier.align(Alignment.End).padding(horizontal = PageMargin, vertical = 8.dp), enabled = !sending) { Text("Pause") }
+        problem?.let { MessageDialog("Couldn\u2019t pause it", it) { problem = null } }
+    }
 }

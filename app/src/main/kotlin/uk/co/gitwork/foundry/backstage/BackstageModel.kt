@@ -86,6 +86,11 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
     /** Bumped when a receipt is replaced, so a picture already shown loads again. */
     private val receiptVersions = mutableStateMapOf<String, Int>()
     fun receiptVersion(id: String): Int = receiptVersions[id] ?: 0
+    /**
+     * Counts every change made here to leave, expenses and absences. A list asked for before one doesn't have it,
+     * so that answer is thrown away and the list read again.
+     */
+    private var changes = 0
 
     var error by mutableStateOf<ApiError?>(null)
 
@@ -149,34 +154,42 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
 
     fun reload() { viewModelScope.launch { refresh() } }
 
-    suspend fun refresh() {
+    /** Again if something changed on the way; what's on screen is right meanwhile, so it needn't go on for ever. */
+    suspend fun refresh() { repeat(3) { if (read()) return } }
+
+    /** Whether everything it read could be shown. */
+    private suspend fun read(): Boolean {
         if (state !is Loadable.Ready) openOnCache()
+        val asked = changes
         val problems = mutableListOf<Pair<String, ApiError>>()
         val mine = userId
         coroutineScope {
             fun <T> read(part: String, endpoint: Endpoint<T>, use: (T) -> Unit) = launch {
                 try { use(api.send(endpoint)) } catch (failure: ApiError) { problems += part to failure }
             }
+            /** A list that a change here may have overtaken. */
+            fun <T> readList(part: String, endpoint: Endpoint<T>, use: (T) -> Unit) = read(part, endpoint) { if (changes == asked) use(it) }
             launch {
                 try {
-                    leaveById.take(api.send(BackstageApi.leaveRequests()), { it.id }) { it.user.id == mine }
+                    val list = api.send(BackstageApi.leaveRequests())
+                    if (changes == asked) leaveById.take(list, { it.id }) { it.user.id == mine }
                     state = Loadable.Ready(Unit)
                 } catch (failure: ApiError) {
                     if (state !is Loadable.Ready) state = Loadable.Failed(failure) else problems += "your leave" to failure
                 }
             }
             read("the team", BackstageApi.team()) { list -> team = list.filter { !it.isExternal }.sortedBy { it.name } }
-            read("your allowance", BackstageApi.leaveAllowance()) { balances[mine] = it }
-            read("who\u2019s out today", BackstageApi.todayAbsences()) { list -> absencesById.take(list, { it.id }) { today in it.start..it.end } }
-            if (canApproveLeave) read("leave to approve", BackstageApi.leaveRequests("team", LeaveStatus.PENDING)) { list ->
+            readList("your allowance", BackstageApi.leaveAllowance()) { balances[mine] = it }
+            readList("who\u2019s out today", BackstageApi.todayAbsences()) { list -> absencesById.take(list, { it.id }) { today in it.start..it.end } }
+            if (canApproveLeave) readList("leave to approve", BackstageApi.leaveRequests("team", LeaveStatus.PENDING)) { list ->
                 leaveById.take(list, { it.id }) { it.user.id != mine && it.status == LeaveStatus.PENDING }
             }
             if (canClaimExpenses) {
-                read("your expenses", BackstageApi.expenses(limit = 200)) { list -> expensesById.take(list, { it.id }) { it.user.id == mine } }
-                read("expenses to review", BackstageApi.expenses("all", ExpenseStatus.SUBMITTED, 200)) { list ->
+                readList("your expenses", BackstageApi.expenses(limit = 200)) { list -> expensesById.take(list, { it.id }) { it.user.id == mine } }
+                readList("expenses to review", BackstageApi.expenses("all", ExpenseStatus.SUBMITTED, 200)) { list ->
                     expensesById.take(list, { it.id }) { it.user.id != mine && it.status == ExpenseStatus.SUBMITTED }
                 }
-                read("expenses to pay back", BackstageApi.expenses("all", ExpenseStatus.APPROVED, 200)) { list ->
+                readList("expenses to pay back", BackstageApi.expenses("all", ExpenseStatus.APPROVED, 200)) { list ->
                     expensesById.take(list, { it.id }) { it.user.id != mine && it.status == ExpenseStatus.APPROVED }
                 }
             }
@@ -184,6 +197,16 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
         }
         missing = problems.map { it.first }
         missingReason = problems.firstOrNull()?.second?.message
+        return changes == asked
+    }
+
+    /** One list, read again if something changed here on the way. */
+    private suspend fun <T> latest(endpoint: Endpoint<T>, use: (T) -> Unit) {
+        repeat(3) {
+            val asked = changes
+            val list = api.send(endpoint)
+            if (changes == asked) return use(list)
+        }
     }
 
     /** Last time's answers, so the page opens full and then refreshes. */
@@ -194,14 +217,12 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
     }
 
     /** Everyone's leave, for an approver. */
-    suspend fun loadTeamLeave() {
-        val list = api.send(BackstageApi.leaveRequests("team", limit = 200))
+    suspend fun loadTeamLeave() = latest(BackstageApi.leaveRequests("team", limit = 200)) { list ->
         // Pending ones and the person's own have reads of their own, which go further back.
         leaveById.take(list, { it.id }) { it.user.id != userId && it.status != LeaveStatus.PENDING }
     }
 
-    suspend fun loadAllExpenses() {
-        val list = api.send(BackstageApi.expenses("all", limit = 200))
+    suspend fun loadAllExpenses() = latest(BackstageApi.expenses("all", limit = 200)) { list ->
         expensesById.take(list, { it.id }) { it.user.id != userId && it.status != ExpenseStatus.SUBMITTED && it.status != ExpenseStatus.APPROVED }
     }
 
@@ -253,6 +274,7 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
 
     suspend fun request(draft: LeaveDraft): String? = attempt {
         val made = api.send(BackstageApi.requestLeave(draft))
+        changes += 1
         leaveById[made.id] = made
         leaveChanged(made.user.id)
     }
@@ -295,6 +317,7 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
     /** Returns what to say about a message that didn't post, though the person is marked off. */
     suspend fun mark(draft: AbsenceDraft): String? {
         val marked = api.send(BackstageApi.markAbsence(draft))
+        changes += 1
         // Marking the same first day again replaces it.
         absencesById.values.filter { it.userId == marked.userId && it.date == marked.date }.forEach { absencesById.remove(it.id) }
         absencesById[marked.id] = marked
@@ -321,6 +344,7 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
     /** The expense, and what went wrong with its receipt. One that failed leaves the expense in place, so nothing is claimed twice. */
     suspend fun add(draft: ExpenseDraft, receipt: ByteArray?): String? {
         val made = api.send(BackstageApi.addExpense(draft))
+        changes += 1
         expensesById[made.id] = made
         val refused = receipt?.let { attach(it, made.id) } ?: return null
         return "The expense was added, but its receipt didn\u2019t upload. $refused Open the expense to add it again."
@@ -336,6 +360,7 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
 
     suspend fun attach(receipt: ByteArray, expenseId: String): String? = attempt {
         expensesById[expenseId] = api.send(BackstageApi.uploadReceipt(expenseId, receipt))
+        changes += 1
         receiptVersions[expenseId] = receiptVersion(expenseId) + 1
     }
 
@@ -380,19 +405,31 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
     private suspend fun <T> change(into: SnapshotStateMap<String, T>, id: String, local: T, endpoint: Endpoint<T>, then: () -> Unit = {}): String? {
         val before = into[id]
         into[id] = local
+        changes += 1
         return try {
             into[id] = api.send(endpoint)
+            changes += 1
             then()
             null
         } catch (failure: ApiError) {
             if (before == null) into.remove(id) else into[id] = before
+            changes += 1
             failure.message
         }
     }
 
     private suspend fun <T> drop(from: SnapshotStateMap<String, T>, id: String, endpoint: Endpoint<*>): String? {
         val before = from.remove(id)
-        return try { api.send(endpoint); null } catch (failure: ApiError) { if (before != null) from[id] = before; failure.message }
+        changes += 1
+        return try {
+            api.send(endpoint)
+            // A list read before it had gone may have put it back.
+            from.remove(id)
+            null
+        } catch (failure: ApiError) {
+            if (before != null) from[id] = before
+            failure.message
+        } finally { changes += 1 }
     }
 
     private suspend fun attempt(work: suspend () -> Unit): String? = try { work(); null } catch (failure: ApiError) { failure.message }

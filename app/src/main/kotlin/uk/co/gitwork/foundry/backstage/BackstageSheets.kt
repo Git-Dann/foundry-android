@@ -5,10 +5,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -16,6 +19,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import uk.co.gitwork.foundry.core.model.BackstageAbsence
 import uk.co.gitwork.foundry.core.model.BackstageDecider
 import uk.co.gitwork.foundry.core.model.BackstageExpense
@@ -41,19 +46,28 @@ import uk.co.gitwork.foundry.ui.TextFieldRow
 import java.time.LocalDate
 
 /** What a row opens. Each holds an id, so an open sheet shows a change made from it. */
+@Serializable
 sealed interface BackstageSheet {
-    data object RequestLeave : BackstageSheet
-    data object AddExpense : BackstageSheet
-    data object MarkOff : BackstageSheet
-    data class Leave(val id: String) : BackstageSheet
-    data class EditLeave(val id: String) : BackstageSheet
-    data class Decline(val id: String) : BackstageSheet
-    data class Expense(val id: String) : BackstageSheet
-    data class EditExpense(val id: String) : BackstageSheet
-    data class Reject(val id: String) : BackstageSheet
-    data class Absence(val id: String) : BackstageSheet
-    data class Balance(val member: BackstageMember) : BackstageSheet
+    @Serializable data object RequestLeave : BackstageSheet
+    @Serializable data object AddExpense : BackstageSheet
+    @Serializable data object MarkOff : BackstageSheet
+    @Serializable data class Leave(val id: String) : BackstageSheet
+    @Serializable data class EditLeave(val id: String) : BackstageSheet
+    @Serializable data class Decline(val id: String) : BackstageSheet
+    @Serializable data class Expense(val id: String) : BackstageSheet
+    @Serializable data class EditExpense(val id: String) : BackstageSheet
+    @Serializable data class Reject(val id: String) : BackstageSheet
+    @Serializable data class Absence(val id: String) : BackstageSheet
+    @Serializable data class Balance(val member: BackstageMember) : BackstageSheet
 }
+
+/** Keeps something of Foundry's own when the phone is turned, as text. */
+internal inline fun <reified T> jsonSaver(): Saver<T, String> =
+    Saver(save = { value -> if (value == null) null else Json.encodeToString(value) }, restore = { Json.decodeFromString<T>(it) })
+
+/** The sheet a page has open, still open after the phone is turned. */
+@Composable
+internal fun rememberSheet(): MutableState<BackstageSheet?> = rememberSaveable(stateSaver = jsonSaver<BackstageSheet?>()) { mutableStateOf(null) }
 
 @Composable
 fun BackstageSheets(sheet: BackstageSheet?, model: BackstageModel, show: (BackstageSheet?) -> Unit) {
@@ -172,25 +186,27 @@ private fun ExpenseSheet(expense: BackstageExpense, model: BackstageModel, show:
 
 /** Turning something down, with room to say why: the reason is what the person reads. */
 @Composable
-private fun ReasonSheet(title: String, what: String, confirm: String, run: suspend (String?) -> String?, onDismiss: () -> Unit) = FoundrySheet(onDismiss, title) { close ->
+private fun ReasonSheet(title: String, what: String, confirm: String, run: suspend (String?) -> String?, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var reason by remember { mutableStateOf("") }
+    var reason by rememberSaveable { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    Text(what, Modifier.padding(horizontal = PageMargin + 8.dp).padding(bottom = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    TextFieldRow(
-        "Reason", reason, { reason = it }, singleLine = false, minLines = 3, isError = reason.length > 1000,
-        supporting = if (reason.length > 1000) "That\u2019s ${reason.length - 1000} characters too long." else "Optional. They see it with your decision.",
-    )
-    SheetButtons(confirm, {
-        sending = true
-        scope.launch {
-            problem = run(reason.trim().ifEmpty { null })
-            sending = false
-            if (problem == null) close()
-        }
-    }, "Cancel", enabled = !sending && reason.length <= 1000, onSecondary = close)
-    problem?.let { MessageDialog("That didn\u2019t go through", it) { problem = null } }
+    FoundrySheet(onDismiss, title, edited = reason.isNotBlank(), sending = sending) { close ->
+        Text(what, Modifier.padding(horizontal = PageMargin + 8.dp).padding(bottom = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextFieldRow(
+            "Reason", reason, { reason = it }, singleLine = false, minLines = 3, isError = reason.length > 1000,
+            supporting = if (reason.length > 1000) "That\u2019s ${reason.length - 1000} characters too long." else "Optional. They see it with your decision.",
+        )
+        SheetButtons(confirm, {
+            sending = true
+            scope.launch {
+                problem = run(reason.trim().ifEmpty { null })
+                sending = false
+                if (problem == null) close()
+            }
+        }, "Cancel", enabled = !sending && reason.length <= 1000, onSecondary = close)
+        problem?.let { MessageDialog("That didn\u2019t go through", it) { problem = null } }
+    }
 }
 
 @Composable
@@ -225,12 +241,12 @@ private fun BalanceSheet(member: BackstageMember, model: BackstageModel, onDismi
     val scope = rememberCoroutineScope()
     val allowance = model.balances[member.id]
     val wasStandard = allowance?.isDefaultAllowance ?: true
-    var standard by remember { mutableStateOf(wasStandard) }
-    var typed by remember { mutableStateOf(allowance?.allocated?.toInt()?.toString().orEmpty()) }
+    var standard by rememberSaveable { mutableStateOf(wasStandard) }
+    var typed by rememberSaveable { mutableStateOf(allowance?.allocated?.toInt()?.toString().orEmpty()) }
     var saving by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     var approving by remember { mutableStateOf<Boolean?>(null) }
-    var approverSet by remember { mutableStateOf<Boolean?>(null) }
+    var approverSet by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val whole = typed.trim().toIntOrNull()?.takeIf { it in 0..366 }
 
     if (allowance != null) {

@@ -10,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,6 +31,7 @@ import uk.co.gitwork.foundry.ui.ConfirmDialog
 import uk.co.gitwork.foundry.ui.DateRow
 import uk.co.gitwork.foundry.ui.FormScreen
 import uk.co.gitwork.foundry.ui.GroupRow
+import uk.co.gitwork.foundry.ui.Loadable
 import uk.co.gitwork.foundry.ui.MessageDialog
 import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.RowPosition
@@ -60,9 +62,16 @@ internal fun ProjectForm(model: ClientModel, editing: Project?, onDismiss: () ->
     var budgetText by rememberSaveable { mutableStateOf(textBefore) }
     var currency by rememberSaveable { mutableStateOf(typedBefore?.currency ?: "GBP") }
     var budgets by remember { mutableStateOf<ClientProjects?>(null) }
+    var budgetsProblem by remember { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
     var archiving by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { budgets = model.projectBudgets() }
+    LaunchedEffect(attempt) {
+        budgetsProblem = null
+        val answer = model.projectBudgets()
+        budgets = answer.valueOrNull
+        budgetsProblem = (answer as? Loadable.Failed)?.error?.message
+    }
 
     // The person's own right to see prices, and the business's switch that shows them at all.
     val seesMoney = budgets?.canSeeMoney == true && app.showMoney
@@ -108,7 +117,11 @@ internal fun ProjectForm(model: ClientModel, editing: Project?, onDismiss: () ->
             "It has to end on or after the day it starts.", Modifier.padding(horizontal = PageMargin + 4.dp, vertical = 8.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
         )
-        if (documents.isNotEmpty() || seesMoney) {
+        val problem = budgetsProblem
+        if (problem != null) {
+            SectionHeader("Budget")
+            GroupRow("The budget choices didn\u2019t load", supporting = "$problem Tap to try again.", titleLines = 4) { attempt += 1 }
+        } else if (documents.isNotEmpty() || seesMoney) {
             SectionHeader("Budget")
             if (documents.isNotEmpty()) {
                 val document = budgets?.documents?.firstOrNull { it.id == documentId }

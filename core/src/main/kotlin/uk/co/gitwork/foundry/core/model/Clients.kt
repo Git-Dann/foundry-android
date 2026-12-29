@@ -146,7 +146,10 @@ data class DeletedClient(
 data class DeletedClientList(val clients: List<DeletedClient>)
 
 object ClientsApi {
-    /** Active clients the person can open (the server scopes it to their assignments). */
+    /**
+     * Active clients the person can open (the server scopes it to their assignments). [status] asks for others:
+     * `INACTIVE` is paused ones, and `LEAD` comes back empty for anyone but a Super Admin.
+     */
     fun list(search: String? = null, status: String? = null): Endpoint<ClientList> =
         get("api/clients", "search" to search?.takeIf { it.isNotEmpty() }, "status" to status)
 
