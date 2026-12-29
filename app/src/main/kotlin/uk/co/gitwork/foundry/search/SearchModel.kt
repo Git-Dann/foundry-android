@@ -64,6 +64,10 @@ class SearchModel(private val app: AppModel) : ViewModel() {
 
     val isEmpty: Boolean get() = clients.isEmpty() && groups.all { results?.visible(it).isNullOrEmpty() }
 
+    /** What couldn't be looked in just now, in words. Null when all of it was. */
+    val missed: String? get() = results?.failed.orEmpty().filter { it != SearchHit.Group.CARE }.ifEmpty { null }
+        ?.let { failed -> "${failed.joinToString(" and ") { it.title }} couldn\u2019t be searched just now." }
+
     fun remember() {
         val query = query ?: return
         store((listOf(query) + recents.filterNot { it.equals(query, ignoreCase = true) }).take(6))

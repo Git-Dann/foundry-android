@@ -51,6 +51,8 @@ data class DispatchActionPreview(
         val dueDate: LocalDate? = null,
         /** The due date written for people. */
         val due: String? = null,
+        /** How long it should take, as the server wrote it: "2.5h". */
+        val estimate: String? = null,
     ) {
         /** Who it's for, in words: "You, Sam suggested". */
         val owner: String? get() {
@@ -73,7 +75,10 @@ data class DispatchActionPreview(
         val key: String = "",
         /** The value as the server sent it, e.g. `IN_REVIEW` or `2026-12-23`. */
         val raw: String = "",
-    )
+    ) {
+        /** The server sends only the start of anything long. */
+        val isCut: Boolean get() = raw.length >= 120
+    }
 
     val isDestructive: Boolean get() = Warning.IRREVERSIBLE in warnings
 
@@ -125,7 +130,7 @@ data class DispatchActionPreview(
                     val many = lines.size != 1
                     made(Style.CREATE, if (many) "New subtasks" else "New subtask", if (many) "Add ${lines.size} subtasks" else "Add subtask", items = lines.map(::item))
                 }
-                "update_task" -> made(Style.UPDATE, "Change", "Save changes", fields = lines.map(::field))
+                "update_task" -> made(Style.UPDATE, "Change", "Save changes", fields = lines.map { field(withKey(it)) })
                 "comment" -> made(Style.COMMENT, "Internal comment", "Post comment", message = lines.joinToString("\n"))
                 "flag" -> {
                     val clearing = card.title.startsWith("Clear")
@@ -145,23 +150,37 @@ data class DispatchActionPreview(
             else -> null
         }
 
-        /** "Title · you (suggested: Sam) · due 2026-12-23" */
+        /** "Title · you (suggested: Sam) · due 2026-12-23 · 2.5h", read from the end, as a title can have a separator of its own. */
         private fun item(line: String): Item {
-            val parts = line.split(" \u00B7 ")
-            var item = Item(parts.first())
-            for (part in parts.drop(1)) {
-                item = when {
-                    part.startsWith("due ") -> part.removePrefix("due ").let { item.copy(dueDate = parseDate(it), due = formatDate(it, today, locale)) }
-                    part.startsWith("you") || part.startsWith("unassigned") -> item.copy(
-                        assignee = if (part.startsWith("you")) Assignee.YOU else Assignee.UNASSIGNED,
-                        suggested = part.substringAfter("(suggested: ", "").takeIf { ')' in it }?.substringBefore(')') ?: item.suggested,
-                    )
-                    // Something the server added that isn't read here: keep it on the title, not lost.
-                    else -> return Item(line)
-                }
-            }
-            return item
+            val parts = line.split(" \u00B7 ").toMutableList()
+            val estimate = parts.last().takeIf { parts.size > 2 && Regex("\\d+(\\.\\d+)?h").matches(it) }?.also { parts.removeAt(parts.lastIndex) }
+            val due = parts.last().takeIf { parts.size > 2 && it.startsWith("due ") }?.removePrefix("due ")?.also { parts.removeAt(parts.lastIndex) }
+            // Something the server added that isn't read here: keep it on the title, not lost.
+            val who = Regex("(you|unassigned)(?: \\(suggested: (.+)\\))?").matchEntire(parts.last())?.takeIf { parts.size > 1 } ?: return Item(line)
+            return Item(
+                parts.dropLast(1).joinToString(" \u00B7 "), if (who.groupValues[1] == "you") Assignee.YOU else Assignee.UNASSIGNED,
+                who.groupValues[2].ifEmpty { null }, due?.let(::parseDate), due?.let { formatDate(it, today, locale) }, estimate,
+            )
         }
+
+        /**
+         * The server names a change in words now ("Due", "In Review"). It used to send `dueDate` and
+         * `IN_REVIEW`, and chats from then still open, so both read the same from here on.
+         */
+        private fun withKey(line: String): String {
+            val label = line.substringBefore(": ", "")
+            val key = names[label] ?: label.takeIf { it == "status" } ?: return line
+            val value = line.substringAfter(": ")
+            return "$key: ${if (key == "status") status(value) else value}"
+        }
+
+        /** "In Review" as "IN_REVIEW". One this app doesn't know is left as it came. */
+        private fun status(words: String): String {
+            fun plain(text: String) = text.lowercase().filter { it.isLetter() }
+            return (TaskStatus.entries.map { it.name } + "UI_DONE").firstOrNull { plain(it) == plain(words) } ?: words
+        }
+
+        private val names = mapOf("Status" to "status", "Due" to "dueDate", "Title" to "title", "Description" to "description", "Acceptance criteria" to "acceptanceCriteria")
 
         /** "dueDate: 2026-12-23" is ("Due date", "Tue 23 Dec"); "Assign it to you" is ("Assignee", "You"). */
         private fun field(line: String): Field {

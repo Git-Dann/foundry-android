@@ -50,10 +50,11 @@ class NoteModel(private val app: AppModel, private val list: NotesModel, private
         }
     }
 
-    val title: String get() = note?.title ?: local?.title ?: list.state.valueOrNull?.recordings?.firstOrNull { it.id == id }?.title ?: "Note"
+    /** What was picked here last comes first: Foundry may not have heard it yet. */
+    val title: String get() = local?.takeIf { it.renamed }?.title ?: note?.title ?: local?.title ?: list.state.valueOrNull?.recordings?.firstOrNull { it.id == id }?.title ?: "Note"
     val at: Instant? get() = note?.startedAt ?: local?.let { Instant.ofEpochMilli(it.startedAt) }
     val lengthMs: Long get() = note?.durationMs ?: local?.durationMs ?: 0
-    val client: TaskClientRef? get() = local?.client?.let { TaskClientRef(it.id, it.name, slug(it.id)) } ?: note?.client
+    val client: TaskClientRef? get() = local?.shownClient?.let { TaskClientRef(it.id, it.name, slug(it.id)) } ?: note?.client?.takeUnless { local?.takeBack == true }
     /** Still being made here, so the phone knows more about where it's got to than Foundry does. */
     val pending: LocalRecording? get() = local?.takeIf { !it.finished }
     /** Whatever the phone has to say about where it's got to. */
@@ -101,12 +102,16 @@ class NoteModel(private val app: AppModel, private val list: NotesModel, private
     fun rename(title: String) {
         val clean = title.trim()
         if (clean.isEmpty() || clean == this.title) return
-        if (pending != null) viewModelScope.launch { recordings.change(local!!.id) { it.renamedTo(clean) } }
+        pending?.let { r -> show { it.copy(title = clean) }; viewModelScope.launch { recordings.rename(r.id, clean) }; return }
         change({ it.copy(title = clean) }) { NotesApi.change(it, title = clean) }
     }
 
     fun file(client: TaskClientRef?) {
-        if (pending != null) viewModelScope.launch { recordings.change(local!!.id) { r -> r.copy(client = client?.let { LocalRecording.Filing(it.id, it.name) }) } }
+        pending?.let { r ->
+            show { it.copy(client = client) }
+            viewModelScope.launch { recordings.file(r.id, client?.let { LocalRecording.Filing(it.id, it.name) }) }
+            return
+        }
         change({ it.copy(client = client) }) { NotesApi.change(it, client = FieldChange(client?.id)) }
     }
 
@@ -116,6 +121,9 @@ class NoteModel(private val app: AppModel, private val list: NotesModel, private
     }) { NotesApi.change(it, names = mapOf(voice to name)) }
 
     fun setDone(action: NoteAction, done: Boolean) = change({ n -> n.copy(actionItems = n.actionItems.map { if (it.id == action.id) it.copy(done = done) else it }) }) { NotesApi.setDone(action.id, done) }
+
+    /** While it's still on its way, the phone sends the change with the rest: one way in, so two can't cross. */
+    private fun show(change: (Note) -> Note) { note = note?.let(change)?.also(::tell) }
 
     /** Shown at once, and put back with the reason if Foundry says no. */
     private fun change(shown: (Note) -> Note, endpoint: (String) -> uk.co.gitwork.foundry.core.api.Endpoint<*>) {

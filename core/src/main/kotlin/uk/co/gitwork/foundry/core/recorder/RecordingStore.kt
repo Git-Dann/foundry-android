@@ -12,6 +12,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The recordings on this phone: a folder each, with the sound and one small file saying what has
@@ -21,6 +22,11 @@ class RecordingStore(private val root: File, private val format: RecordingFormat
     private val lock = Mutex()
     private var loaded = false
     private val state = MutableStateFlow<List<LocalRecording>>(emptyList())
+
+    private val notes = ConcurrentHashMap<String, String>()
+
+    /** The note a recording became, if the phone has let go of it since the app was opened. */
+    fun noteOf(id: String): String? = notes[id]
 
     /** Newest first. Empty until [load]. */
     val recordings: StateFlow<List<LocalRecording>> = state
@@ -57,19 +63,33 @@ class RecordingStore(private val root: File, private val format: RecordingFormat
         }
     }
 
-    /** Foundry has everything, so it all goes. Bookmarks it wouldn't take are kept, without the sound. */
-    suspend fun finish(id: String) {
-        val r = get(id) ?: return
-        if (r.bookmarks.isEmpty() || r.upload.bookmarksSent) return remove(id)
-        update(id) { it.copy(finished = true, transcript = it.transcript.copy(lines = emptyList())) }
-        locked { r.parts.forEach { file(id, it.index).delete() } }
+    /**
+     * Foundry has everything, so it all goes. Bookmarks it wouldn't take are kept, without the sound.
+     * False if there's still something to tell it: renamed, filed or deleted a moment ago. Looked at and
+     * let go of in one step, so nothing can be picked in between and lost.
+     */
+    suspend fun finish(id: String): Boolean = locked {
+        val r = state.value.firstOrNull { it.id == id } ?: return@locked true
+        if (r.owesChange || r.deleting) return@locked false
+        r.upload.noteId?.let { notes[id] = it }
+        if (r.bookmarks.isEmpty() || r.upload.bookmarksSent) {
+            state.value = state.value.filterNot { it.id == id }
+            folder(id).deleteRecursively()
+        } else {
+            val kept = r.copy(finished = true, transcript = r.transcript.copy(lines = emptyList()))
+            write(kept)
+            state.value = state.value.map { if (it.id == id) kept else it }
+            r.parts.forEach { file(id, it.index).delete() }
+        }
+        true
     }
 
     /** Deleted for the person at once. What Foundry holds is deleted when it can be reached. */
     suspend fun delete(id: String) {
         val r = get(id) ?: return
         if (r.upload.uploadId == null) return remove(id)
-        update(id) { it.copy(deleting = true) }
+        // Whatever stopped it being sent doesn't stop it being deleted.
+        update(id) { it.copy(deleting = true, upload = it.upload.copy(stuck = false, nextAt = 0, attempts = 0, problem = null)) }
         locked { r.parts.forEach { file(id, it.index).delete() } }
     }
 

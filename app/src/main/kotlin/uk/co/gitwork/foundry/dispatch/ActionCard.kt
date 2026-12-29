@@ -204,7 +204,7 @@ internal val DispatchActionPreview.changes: String? get() {
 
 internal val DispatchActionPreview.summary: String get() = buildList {
     add(title)
-    items.forEach { add(listOfNotNull(it.title, it.owner, it.due).joinToString(" \u00B7 ")) }
+    items.forEach { add(listOfNotNull(it.title, it.owner, it.due, it.estimate).joinToString(" \u00B7 ")) }
     fields.forEach { add(if (it.label.isEmpty()) it.value else "${it.label}: ${it.value}") }
     message?.let(::add)
 }.joinToString("\n")

@@ -50,8 +50,32 @@ class DispatchActionPreviewTests {
 
     @Test fun `a title that itself has a separator in it isn't cut short`() {
         val preview = preview("create_tasks", "t", "Checkout · Apple Pay · you")
-        assertEquals(listOf("Checkout · Apple Pay · you"), preview.items.map { it.title })
-        assertNull(preview.items.first().owner)
+        assertEquals(listOf("Checkout · Apple Pay"), preview.items.map { it.title })
+        assertEquals("You", preview.items.first().owner)
+        // Something newer than this app knows is kept, not lost.
+        assertEquals(listOf("Checkout · you · urgent"), preview("create_tasks", "t", "Checkout · you · urgent").items.map { it.title })
+    }
+
+    @Test fun `how long a task should take is read, and doesn't break the rest of the line`() {
+        val items = preview("create_tasks", "t", "Fix login · you (suggested: Sam (QA)) · due 2027-01-05 · 2.5h", "Write tests · unassigned · 3h", "Call · 3h · you").items
+        assertEquals(listOf("Fix login", "Write tests", "Call · 3h"), items.map { it.title })
+        assertEquals(listOf("2.5h", "3h", null), items.map { it.estimate })
+        assertEquals("Sam (QA)", items[0].suggested)
+        assertEquals("Tue 5 Jan 2027", items[0].due)
+        assertEquals(listOf(Assignee.YOU, Assignee.UNASSIGNED, Assignee.YOU), items.map { it.assignee })
+    }
+
+    /** What Foundry has sent since it started naming changes in words. */
+    @Test fun `a change named in words is the same change`() {
+        val long = "x".repeat(120)
+        for ((words, status) in listOf("Backlog" to "BACKLOG", "To Do" to "TODO", "Doing" to "DOING", "In Review" to "IN_REVIEW", "UI Done" to "UI_DONE", "Done" to "DONE")) {
+            val fields = preview("update_task", "Update “Checkout”", "Status: $words", "Due: 2027-01-05", "Title: Pay: by card", "Acceptance criteria: $long", "Assign it to you").fields
+            assertEquals(listOf("status", "dueDate", "title", "acceptanceCriteria", "assignee"), fields.map { it.key })
+            assertEquals(listOf("Status", "Due date", "Title", "Acceptance criteria", "Assignee"), fields.map { it.label })
+            assertEquals(listOf(status, "2027-01-05", "Pay: by card", long, ""), fields.map { it.raw })
+            assertEquals(LocalDate.of(2027, 1, 5), fields[1].date)
+            assertEquals(listOf(false, false, false, true, false), fields.map { it.isCut })
+        }
     }
 
     @Test fun `a change reads as labelled fields`() {
