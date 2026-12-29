@@ -7,7 +7,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -287,11 +289,11 @@ private fun SayBar(model: WikiModel, card: WikiPlan.Card, onSaid: () -> Unit) {
     ) {
         Column(Modifier.animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())) {
             val asksToStart = card.yes == WikiSignOff.GO_AHEAD && card.signedOff == null && (card.status == TaskStatus.BACKLOG || card.status == TaskStatus.TODO) && words.isEmpty()
-            if (!changing && (card.waitsOnClient || asksToStart)) Row(Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp), Arrangement.spacedBy(8.dp)) {
+            if (!changing && (card.waitsOnClient || asksToStart)) Row(Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
                 val yes = if (card.waitsOnClient) WikiSignOff.APPROVED else WikiSignOff.GO_AHEAD
-                Button({ say(yes) }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = idle) { if (sending == yes) LoadingIndicator(Modifier.size(24.dp)) else Text(yes.title) }
+                Button({ say(yes) }, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), enabled = idle) { if (sending == yes) LoadingIndicator(Modifier.size(24.dp)) else Text(yes.title) }
                 if (card.waitsOnClient) FilledTonalButton(
-                    { if (words.isBlank()) changing = true else say(WikiSignOff.CHANGES) }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = idle, colors = ButtonDefaults.filledTonalButtonColors(),
+                    { if (words.isBlank()) changing = true else say(WikiSignOff.CHANGES) }, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), enabled = idle, colors = ButtonDefaults.filledTonalButtonColors(),
                 ) { Text(WikiSignOff.CHANGES.title) }
             }
             LaunchedEffect(changing) { if (changing) focus.requestFocus() }

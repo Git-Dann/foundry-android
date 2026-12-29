@@ -32,6 +32,8 @@ class SampleRequest(val method: String, val path: String, val query: Map<String,
  * to the real server. Every client and person in it is invented.
  */
 object Samples {
+    private const val TEAM_SIGN_IN = "/api/auth/mobile-password"
+
     // Shaped so the app's own checks accept it. It has no signature, so no server ever would.
     private val token = listOf("""{"alg":"none"}""", """{"sub":"me","iss":"${MobileToken.ISSUER}","aud":"${MobileToken.AUDIENCE}"}""", "sample")
         .joinToString(".") { Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray()) }
@@ -54,8 +56,22 @@ object Samples {
 
     val signIn: (suspend (AppModel) -> Unit)? = { it.signIn(token) }
 
+    /** Signed in as the sample client instead, with one wiki or two. */
+    val clientSignIn: (suspend (AppModel) -> Unit)? = { it.signIn(PORTAL_EMAIL, "sample") }
+
     val interceptor: Interceptor? = Interceptor { chain ->
         val request = chain.request()
+        // No server has these addresses, so they can't stand in for anyone's own wiki.
+        if (request.isPortalSample) {
+            asked.incrementAndGet()
+            val sample = read(request).also { onRequest(it) }
+            val answer = portalSamples(sample)
+            val signsIn = sample.path == "api/portal/login"
+            return@Interceptor Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(if ("/${sample.path}" == TEAM_SIGN_IN) 401 else if (sample.path in failing) 500 else if (answer == null) 404 else 200).message("Sample")
+                .apply { if (signsIn) addHeader("Set-Cookie", "wiki_access_sample=sample; Path=/; HttpOnly; Secure") }
+                .body(body(answer ?: """{"error":"No sample for ${sample.path}"}""")).build().also { answered.incrementAndGet() }
+        }
         // Pictures are given the token further down the chain, so they arrive here without one.
         val auth = request.header("Authorization")
         if (auth != null) isOn = auth == "Bearer $token"
@@ -73,6 +89,14 @@ object Samples {
     private fun body(answer: String) =
         if (!answer.startsWith("data:") || ";base64," !in answer.take(80)) answer.toResponseBody("application/json".toMediaType())
         else Base64.getDecoder().decode(answer.substringAfter(',')).toResponseBody(answer.substringAfter("data:").substringBefore(';').toMediaType())
+
+    /** The client's own sample wikis, and signing in to them. */
+    private val Request.isPortalSample: Boolean get() = when {
+        url.encodedPath.startsWith("/api/wiki/$PORTAL_TOKEN") -> true
+        // The team's sign-in is asked first, so it's answered here as well: neither ever reaches Foundry.
+        url.encodedPath == "/api/portal/login" || url.encodedPath == TEAM_SIGN_IN -> PORTAL_EMAIL in read(this).body
+        else -> false
+    }
 
     private fun read(request: Request) = SampleRequest(
         request.method, request.url.encodedPath.trim('/'),

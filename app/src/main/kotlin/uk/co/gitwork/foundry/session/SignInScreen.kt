@@ -116,6 +116,7 @@ fun SignInScreen() {
                 }
                 TextButton({ byEmail = true }, enabled = !working) { Text("Sign in with email") }
                 Samples.signIn?.let { sample -> TextButton({ attempt { sample(app) } }, enabled = !working) { Text("Look around with sample data") } }
+                Samples.clientSignIn?.let { sample -> TextButton({ attempt { sample(app) } }, enabled = !working) { Text("Look around as a client") } }
             }
         }
     }

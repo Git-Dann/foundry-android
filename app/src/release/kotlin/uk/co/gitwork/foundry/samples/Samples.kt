@@ -7,4 +7,5 @@ import uk.co.gitwork.foundry.session.AppModel
 object Samples {
     val interceptor: Interceptor? = null
     val signIn: (suspend (AppModel) -> Unit)? = null
+    val clientSignIn: (suspend (AppModel) -> Unit)? = null
 }

@@ -52,7 +52,7 @@ private fun changed(request: SampleRequest, client: World.Client, id: String): S
     return JsonObject(old + change.orEmpty().filterKeys { it in old }).toString()
 }
 
-private fun at(daysAgo: Number): String = ago(daysAgo.toDouble() * 24)
+internal fun at(daysAgo: Number): String = ago(daysAgo.toDouble() * 24)
 private fun month(back: Long): String = YearMonth.now().minusMonths(back).toString()
 private fun mondayOf(weeksAgo: Long): LocalDate = LocalDate.now(ZoneOffset.UTC).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(weeksAgo)
 private fun monday(weeksAgo: Long): String = mondayOf(weeksAgo).toString()
@@ -70,7 +70,7 @@ private fun newWiki(client: World.Client) = """
 "meetings":{"enabled":true,"meetings":[]},"board":{"enabled":true},"updates":{"enabled":true},"deliveryEnabled":true}
 """
 
-private fun wiki(client: World.Client) = """
+internal fun wiki(client: World.Client) = """
 {"clientId":"${client.id}","clientName":${string(client.name)},"clientSlug":"${client.slug}","website":"https://tidewater.example",
 "updatedAt":"${at(0.2)}","gitworkSections":true,"hiddenSections":[],
 "headerLinks":{"platformName":"Shoreline","productionUrl":"https://app.tidewater.example","stagingUrl":"https://staging.tidewater.example"},
@@ -175,7 +175,7 @@ private fun wiki(client: World.Client) = """
   "unassigned":[{"title":"Update the privacy labels","done":true,"completedAt":"${at(6)}"},{"title":"Brief the support team","done":false}]}}
 """
 
-private fun launchpad() = """
+internal fun launchpad() = """
 {"enabled":true,"assigned":true,"templateName":"Mobile app","enabledModules":["store","access"],
 "structure":{"modules":[
   {"id":"store","title":"App Stores","alwaysOn":true,"fields":[
@@ -197,14 +197,16 @@ private fun launchpad() = """
 "docs":[{"docKey":"privacy","title":"Privacy policy","body":"## What we collect\n\nShoreline stores your saved routes and trips.","status":"EDITED"}]}
 """
 
+private val releaseNames = mapOf("r33" to "3.3.2", "r34" to "3.4.0 Offline maps", "r35" to "3.5.0 Trip sharing")
+
 private fun card(id: String, title: String, status: String, release: String?, vararg people: String) = """
-{"id":"$id","title":"$title","itemType":"feature","priority":"MEDIUM","status":"$status","release":${release?.let { """{"id":"$it","label":"$it"}""" }},"orderKey":1,
+{"id":"$id","title":"$title","itemType":"feature","priority":"MEDIUM","status":"$status","release":${release?.let { """{"id":"$it","label":"${releaseNames[it]}"}""" }},"orderKey":1,
 "people":[${people.joinToString(",") { string(it) }}]}"""
 
 private fun lane(key: String, label: String, canAdd: Boolean, vararg cards: String) =
     """{"key":"$key","label":"$label","stage":"$key","columnId":null,"canAdd":$canAdd,"groups":[{"releaseId":null,"cards":[${cards.joinToString(",")}]}]}"""
 
-private fun plan(): String {
+internal fun plan(): String {
     val lanes = listOf(
         lane("BACKLOG", "Backlog", true, card("t10", "Trip photos", "BACKLOG", null)),
         lane("TODO", "To do", true, card("t3", "Share a trip as a link", "TODO", "r35", "Kofi M."), card("t11", "Web page for shared trips", "TODO", "r35"), card("t4", "Android parity", "TODO", "r34", "Tom E.")),
@@ -223,7 +225,7 @@ private val releases get() = """[{"id":"r34","version":"3.4.0","name":"Offline m
     {"id":"r35","version":"3.5.0","name":"Trip sharing","startDate":"${at(-10)}","endDate":"${at(-45)}","timelineHidden":true},
     {"id":"r33","version":"3.3.2","name":null,"startDate":"${at(50)}","endDate":"${at(21)}","timelineHidden":false}]"""
 
-private fun courseRequests() = """
+internal fun courseRequests() = """
 [{"id":"cr1","courseName":"Loch Arden Golf Club","country":"Scotland","status":"NEW","notes":"Via the partner API, golfer 1182\nPlays there every weekend.","createdAt":"${at(1)}","updatedAt":"${at(1)}"},
  {"id":"cr2","courseName":"Loch Arden","country":"Scotland","status":"NEW","createdAt":"${at(3)}","updatedAt":"${at(3)}"},
  {"id":"cr3","courseName":"The Loch Arden Golf Course","country":"Scotland","status":"REJECTED","notes":"No scorecard available yet.","createdAt":"${at(9)}","updatedAt":"${at(4)}"},
@@ -234,7 +236,7 @@ private fun courseRequests() = """
  {"id":"cr8","courseName":"Kestrel Downs Golf Centre","country":"Wales","status":"ADDED","createdAt":"${at(44)}","updatedAt":"${at(21)}"}]
 """
 
-private fun updates() = """
+internal fun updates() = """
 {"clientName":"Tidewater","from":"${at(42)}","readAt":"${at(0.01)}","failed":[],
 "state":{
   "inProgress":[{"id":"t1","title":"Storage settings screen","group":"Offline maps","dueDate":"${at(-3)}"},{"id":"t2","title":"Fix the blank map after switching tabs","group":"Offline maps","dueDate":"${at(1)}"}],
@@ -261,7 +263,7 @@ private fun updates() = """
     {"id":"w9","kind":"meeting","at":"${at(26)}","title":"Spring release planning","detail":null,"group":null,"section":"meetings"}]}]}
 """
 
-private fun invoices() = """
+internal fun invoices() = """
 {"state":"ok","invoices":[
   {"id":"f1","name":"INV-0142 Tidewater.pdf","number":"INV-0142","date":"${at(8)}","amount":{"minor":1260000,"currency":"GBP"},"path":"2026","mimeType":"application/pdf","size":82000},
   {"id":"f2","name":"INV-0131 Tidewater.pdf","number":"INV-0131","date":"${at(38)}","amount":{"minor":1260000,"currency":"GBP"},"path":"2026","mimeType":"application/pdf","size":81000},

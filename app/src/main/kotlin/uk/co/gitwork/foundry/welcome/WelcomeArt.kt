@@ -102,7 +102,7 @@ private fun Notice(title: String, text: String) = Piece(Modifier.fillMaxWidth())
 
 @Composable
 internal fun ProjectArt() = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Figure("2", "Ready to check"); Figure("6", "In progress") }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Figure("2", "To check"); Figure("6", "In progress") }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Figure("1", "Needs you"); Figure("14", "Done") }
 }
 
