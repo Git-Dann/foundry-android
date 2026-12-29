@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,6 +38,15 @@ class ShareTests {
             assertEquals(0, read.pictures.size)
             assertEquals("One file couldn\u2019t be opened, and isn\u2019t added.", read.note)
         }
+    }
+
+    @Test fun `putting a user in front of the app's own address doesn't hide it`() {
+        val app = "uk.co.gitwork.foundry"
+        for (address in listOf("content://$app.files/a.jpg", "content://0@$app.files/a.jpg", "content://1@0@$app.files/a.jpg", "file:///a.jpg")) {
+            assertFalse(address, Shared.isElsewhere(Uri.parse(address), app))
+        }
+        assertTrue(Shared.isElsewhere(Uri.parse("content://com.example.photos/a.jpg"), app))
+        assertTrue(Shared.isElsewhere(Uri.parse("content://10@com.example.photos/a.jpg"), app))
     }
 
     @Test fun `clients in the share sheet go when they're no longer theirs, and at sign-out`() {

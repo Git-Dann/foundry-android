@@ -27,7 +27,7 @@ data class Shared(val words: SharedWords, val files: List<Uri>, val clientSlug: 
         var hasPdf = false
         for (file in files.take(MOST)) {
             // Only another app's own files. An address naming this app's would send its private ones out.
-            if (file.scheme != ContentResolver.SCHEME_CONTENT || file.authority.orEmpty().startsWith(context.packageName)) { unread++; continue }
+            if (!isElsewhere(file, context.packageName)) { unread++; continue }
             val type = context.contentResolver.getType(file)
             if (type == "application/pdf") {
                 hasPdf = true
@@ -61,6 +61,10 @@ data class Shared(val words: SharedWords, val files: List<Uri>, val clientSlug: 
     }
 
     companion object {
+        /** Android reads "0@name" as "name", for this user, so what's before the @ is set aside first. */
+        internal fun isElsewhere(file: Uri, app: String) =
+            file.scheme == ContentResolver.SCHEME_CONTENT && !file.authority.orEmpty().substringAfterLast('@').startsWith(app)
+
         const val MOST = 5
         private const val PAGE = 1800
 
