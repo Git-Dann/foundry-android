@@ -67,6 +67,7 @@ fun AccountScreen(onBack: () -> Unit) {
     var profile by remember { mutableStateOf<MyPublicProfile?>(null) }
     var showingMeetingCard by remember { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf(false) }
+    var showingExtras by remember { mutableStateOf(false) }
     var showingRecordings by remember { mutableStateOf(false) }
     // What would be left behind on this phone, for the person deciding whether to sign out.
     val unsent by remember { app.recordings.store.recordings.map { all -> all.count { it.owner == app.recordings.owner && !it.finished } } }.collectAsStateWithLifecycle(0)
@@ -98,17 +99,21 @@ fun AccountScreen(onBack: () -> Unit) {
             }
             if (app.canUseAtlas) item("atlas") { AtlasMapCard() }
             header("This phone")
-            val phoneRows = if (app.isInternal) 3 else 2
+            val phoneRows = if (app.isInternal) 4 else 2
             item {
                 SwitchRow("Notifications", notifications.isOn, RowPosition(0, phoneRows), supporting = "Only what\u2019s for you. Everything else waits in Foundry.") { notifications.change() }
                 SwitchRow("Match my wallpaper", useWallpaper, RowPosition(1, phoneRows), supporting = "Use your phone\u2019s colours instead of ${app.me?.workspace?.name ?: "Foundry"}\u2019s") { on -> scope.launch { app.prefs.set(Prefs.WALLPAPER, on) } }
-                if (app.isInternal) GroupRow("Recordings", position = RowPosition(2, phoneRows), supporting = "Uploads and transcripts") { showingRecordings = true }
+                if (app.isInternal) {
+                    GroupRow("Widgets and tiles", position = RowPosition(2, phoneRows), supporting = "Foundry on your home screen and in Quick Settings") { showingExtras = true }
+                    GroupRow("Recordings", position = RowPosition(3, phoneRows), supporting = "Uploads and transcripts") { showingRecordings = true }
+                }
             }
             item { GroupRow("Sign out", Modifier.padding(top = 24.dp)) { signingOut = true } }
             item { GroupNote("Foundry ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.padding(bottom = 24.dp)) }
         }
     }
     if (showingMeetingCard) MeetingCardSheet { showingMeetingCard = false }
+    if (showingExtras) PhoneExtrasSheet { showingExtras = false }
     if (showingRecordings) RecordingSettingsSheet { showingRecordings = false }
     if (signingOut) ConfirmDialog(
         "Sign out of Foundry?",

@@ -20,13 +20,19 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.R
 import uk.co.gitwork.foundry.core.api.ApiError
 import uk.co.gitwork.foundry.core.recorder.CaptureStatus
 import uk.co.gitwork.foundry.core.recorder.SpeechException
 import uk.co.gitwork.foundry.core.recorder.SpeechPack
+import uk.co.gitwork.foundry.core.recorder.Stage
 import uk.co.gitwork.foundry.core.recorder.StopReason
 import uk.co.gitwork.foundry.core.recorder.orNull
 import uk.co.gitwork.foundry.foundry
@@ -100,18 +106,31 @@ sealed interface SpeechDownload {
 class TranscribeWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         // Android may refuse the notification from the background. It still runs, in shorter goes that carry on.
-        applicationContext.foundry.recordings.transcribe({ !isStopped }) { r ->
-            orNull { setForeground(NoteNotices.working(applicationContext, NoteNotices.TRANSCRIBING, "Transcribing", r.title)) }
-        }
+        val recordings = applicationContext.foundry.recordings
+        saying(NoteNotices.TRANSCRIBING, "Transcribing", recordings, { (it as? Stage.Transcribing)?.percent }) { recordings.transcribe { !isStopped } }
         return Result.success()
     }
+}
+
+/** Does [work] with a Live Update that keeps up with the recording it's on. */
+private suspend fun <T> CoroutineWorker.saying(id: Int, title: String, recordings: Recordings, percent: (Stage) -> Int?, work: suspend () -> T): T = coroutineScope {
+    val told = launch {
+        combine(recordings.store.recordings, recordings.sending) { all, sending ->
+            all.filter { it.owner == recordings.owner }.firstNotNullOfOrNull { r -> percent(Stage.of(r, recordings.hasSpeech, sending == r.id))?.let { r.title to it } }
+        }.distinctUntilChanged().collect { now ->
+            // Android may refuse it from the background, and will again: the work goes on without.
+            orNull { setForeground(NoteNotices.working(applicationContext, id, title, now?.first, now?.second)) } ?: cancel()
+        }
+    }
+    try { work() } finally { told.cancel() }
 }
 
 class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val foundry = applicationContext.foundry
-        orNull { setForeground(NoteNotices.working(applicationContext, NoteNotices.SENDING, "Sending to Foundry", null)) }
-        val next = try { foundry.recordings.upload() } catch (_: ApiError) { null }
+        val next = saying(NoteNotices.SENDING, "Sending to Foundry", foundry.recordings, { (it as? Stage.Uploading)?.percent }) {
+            try { foundry.recordings.upload() } catch (_: ApiError) { null }
+        }
         if (next != null) NoteWork.upload(applicationContext, wifiOnly = foundry.prefs.get(Recordings.WIFI_ONLY) == true, at = next)
         return Result.success()
     }
@@ -121,12 +140,15 @@ class SpeechDownloadWorker(context: Context, parameters: WorkerParameters) : Cor
     override suspend fun doWork(): Result {
         val recordings = applicationContext.foundry.recordings
         val pack = SpeechPack.TRANSCRIPTION
-        orNull { setForeground(NoteNotices.working(applicationContext, NoteNotices.DOWNLOADING, "Downloading on-phone transcripts", "${pack.bytes / 1_000_000} MB")) }
+        val size = "${pack.bytes / 1_000_000} MB"
+        suspend fun say(percent: Int?) = orNull { setForeground(NoteNotices.working(applicationContext, NoteNotices.DOWNLOADING, "Downloading on-phone transcripts", size, percent)) }
+        // Refused from the background: the download carries on without it.
+        val says = say(null) != null
         var shown = -1
         try {
             recordings.packs.download(pack) { held ->
                 val percent = (held * 100 / pack.bytes).toInt()
-                if (percent != shown) { shown = percent; setProgress(workDataOf(NoteWork.PERCENT to percent)) }
+                if (percent != shown) { shown = percent; setProgress(workDataOf(NoteWork.PERCENT to percent)); if (says) say(percent) }
             }
         } catch (_: SpeechException) {
             return failed("What was downloaded wasn\u2019t right, so it was thrown away. Try again.")
@@ -155,12 +177,15 @@ internal object NoteNotices {
         NotificationChannel(READY, "Notes", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "When a note is ready to read" },
     ))
 
-    fun working(context: Context, id: Int, title: String, text: String?): ForegroundInfo = ForegroundInfo(
+    /** On Android 16 a Live Update: how far it's got, in the status bar and on the lock screen. */
+    fun working(context: Context, id: Int, title: String, text: String?, percent: Int? = null): ForegroundInfo = ForegroundInfo(
         id,
         NotificationCompat.Builder(context, WORKING)
             .setSmallIcon(R.drawable.ic_notification).setContentTitle(title).setContentText(text)
             .setContentIntent(open(context, AppRequest.notes(context), id))
-            .setOngoing(true).setSilent(true).setProgress(0, 0, true)
+            .setOngoing(true).setSilent(true).setOnlyAlertOnce(true)
+            .setStyle(NotificationCompat.ProgressStyle().setProgressIndeterminate(percent == null).setProgress(percent ?: 0))
+            .setRequestPromotedOngoing(true).setShortCriticalText(percent?.let { "$it%" })
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .build(),
         ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,

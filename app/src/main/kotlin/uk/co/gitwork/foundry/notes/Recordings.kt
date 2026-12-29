@@ -156,10 +156,9 @@ class Recordings(private val app: FoundryApp) {
     }
 
     /** Writes out what's waiting, oldest first, stepping aside while something is being recorded. */
-    suspend fun transcribe(keepGoing: () -> Boolean, onStart: suspend (LocalRecording) -> Unit) {
+    suspend fun transcribe(keepGoing: () -> Boolean) {
         while (hasSpeech && !isRecording && keepGoing()) {
             val next = Transcriber.next(mine()) ?: break
-            onStart(next)
             if (transcriber.run(next.id) { keepGoing() && !isRecording }) work()
             // Put back in the queue because it was told to stop, not because it failed.
             else if (store.get(next.id)?.transcript?.state == TranscriptState.QUEUED) break

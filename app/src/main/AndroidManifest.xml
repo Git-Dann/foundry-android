@@ -106,6 +106,48 @@
         <!-- The buttons on a notification. -->
         <receiver android:name=".notifications.NoticeActionReceiver" android:exported="false" />
 
+
+        <!-- Home screen widgets. Android sends the updates, so it has to be able to reach them. -->
+        <receiver android:name=".widgets.NeedsYouReceiver" android:exported="true" android:label="@string/widget_needs_you">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_needs_you" />
+        </receiver>
+        <receiver android:name=".widgets.TodayReceiver" android:exported="true" android:label="@string/widget_today">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today" />
+        </receiver>
+        <receiver android:name=".widgets.MonitorsReceiver" android:exported="true" android:label="@string/widget_monitors">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_monitors" />
+        </receiver>
+        <!-- Quick Settings tiles. Only Android can bind to them. -->
+        <service
+            android:name=".tiles.RecordTile"
+            android:exported="true"
+            android:icon="@drawable/glyph_mic"
+            android:label="@string/tile_record"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".tiles.NewTaskTile"
+            android:exported="true"
+            android:icon="@drawable/glyph_add_task"
+            android:label="@string/tile_new_task"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
