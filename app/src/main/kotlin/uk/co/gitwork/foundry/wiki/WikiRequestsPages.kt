@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.wiki
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
@@ -40,7 +40,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.core.model.ClientWiki
 import uk.co.gitwork.foundry.core.model.TaskMentions
@@ -285,7 +288,9 @@ fun RequestPage(model: WikiModel, wiki: ClientWiki, id: String) {
     viewing?.let { path -> PictureViewer(app.api.absoluteUrl(path).orEmpty(), "Picture", path) { viewing = null } }
     if (deleting) ConfirmDialog("Delete this request?", "It goes from ${model.name}\u2019s wiki with its conversation. This can\u2019t be undone.", "Delete", onDismiss = { deleting = false }) {
         deleting = false
-        scope.launch { failure = model.deleteRequest(id); if (failure == null) navigator.back() }
+        // Not this page's to wait for: leaving would stop it. If it's refused, the list puts it back and says why.
+        model.now { deleteRequest(id) }
+        navigator.back()
     }
     if (asksToPromote) ConfirmDialog(
         "Make this a task?", "It goes on ${model.name}\u2019s board, and the client sees its progress here.", "Make it a task", destructive = false, onDismiss = { asksToPromote = false },
@@ -330,18 +335,31 @@ private fun Attached(path: String, modifier: Modifier, open: (String) -> Unit) =
 
 /** The reply box, with a screenshot if there's one to show. What was typed stays until Foundry has it. */
 @Composable
-private fun ReplyBar(model: WikiModel, id: String, onSent: () -> Unit) {
-    val scope = rememberCoroutineScope()
+internal fun ReplyBar(model: WikiModel, id: String, onSent: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val text = rememberTextFieldState()
-    var picked by remember { mutableStateOf<List<WikiMentionable>>(emptyList()) }
-    var picture by remember { mutableStateOf<ByteArray?>(null) }
-    var sending by remember { mutableStateOf(false) }
+    var picked by rememberSaveable(stateSaver = savedForm()) { mutableStateOf<List<WikiMentionable>>(emptyList()) }
+    var picture by rememberPicture(model)
+    val sending = id in model.sendingTo
     var failure by remember { mutableStateOf<String?>(null) }
     val pick = rememberPicturePicker({ failure = it }) { picture = it }
     val typed = text.text.toString()
     val suggestions = TaskMentions.query(typed)?.let { WikiMentionable.matching(it, model.mentionables) }.orEmpty()
     LaunchedEffect(model) { model.loadMentionables() }
+    val sent = model.sentReply?.takeIf { it.to == id }
+    LaunchedEffect(sent) {
+        if (sent == null) return@LaunchedEffect
+        val now = text.text.toString()
+        // The page was left while it was on its way, and this is a fresh box.
+        if (now.isEmpty() && picture == null) { model.sentReply = null; return@LaunchedEffect }
+        // Only what was sent goes: the box may have more in it by now.
+        if (sent.text.isNotEmpty() && now.startsWith(sent.text)) text.setTextAndPlaceCursorAtEnd(now.removePrefix(sent.text))
+        if (text.text.isEmpty()) picked = emptyList()
+        if (picture === sent.picture) picture = null
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        onSent()
+        model.sentReply = null
+    }
 
     Surface(
         Modifier.background(FoundryTheme.page).navigationBarsPadding().imePadding().fillMaxWidth().padding(horizontal = PageMargin, vertical = 8.dp),
@@ -378,24 +396,25 @@ private fun ReplyBar(model: WikiModel, id: String, onSent: () -> Unit) {
                     ),
                 )
                 FilledIconButton(
-                    {
-                        sending = true
-                        scope.launch {
-                            failure = model.reply(id, typed.trim(), picked, picture)
-                            sending = false
-                            if (failure == null) {
-                                text.clearText(); picked = emptyList(); picture = null
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                onSent()
-                            }
-                        }
-                    },
+                    { model.send(WikiReply(id, typed, picked, picture)) },
                     IconButtonDefaults.shapes(), enabled = !sending && (typed.isNotBlank() || picture != null),
                 ) { if (sending) LoadingIndicator(Modifier.size(24.dp)) else Icon(Icons.Rounded.ArrowUpward, "Send") }
             }
         }
     }
-    failure?.let { MessageDialog("That didn\u2019t send", it) { failure = null } }
+    failure?.let { MessageDialog("Couldn\u2019t add it", it) { failure = null } }
+}
+
+/**
+ * A picture picked for a form. It's too big to save with the screen, so the model holds it while the
+ * phone is turned, and lets go once the form has really gone.
+ */
+@Composable
+private fun rememberPicture(model: WikiModel): MutableState<ByteArray?> {
+    val activity = LocalActivity.current
+    val key = rememberSaveable { UUID.randomUUID().toString() }
+    DisposableEffect(model, key) { onDispose { if (activity?.isChangingConfigurations != true) model.pictures -= key } }
+    return remember(model, key) { model.pictures.getOrPut(key) { mutableStateOf(null) } }
 }
 
 private val requestTypes = mapOf("FEEDBACK" to "Feedback", "BUG" to "Bug", "TASK" to "Task", "DESIGN" to "Design")
@@ -410,7 +429,7 @@ private fun RequestForm(model: WikiModel, wiki: ClientWiki, onDismiss: () -> Uni
     var kind by rememberSaveable { mutableStateOf("FEEDBACK") }
     var priority by rememberSaveable { mutableStateOf(TaskPriority.MEDIUM) }
     var device by rememberSaveable { mutableStateOf("") }
-    var picture by remember { mutableStateOf<ByteArray?>(null) }
+    var picture by rememberPicture(model)
     var problem by remember { mutableStateOf<String?>(null) }
     val pick = rememberPicturePicker({ problem = it }) { picture = it }
     val category = categories.firstOrNull { it.id == categoryId }

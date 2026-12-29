@@ -83,7 +83,7 @@ internal fun DocumentsScreen() {
     SearchPage("Search documents", library.search, { library.search = it }, navigator::back, actions = { GroupBy(library) }) { padding ->
         LoadableContent(library.documents, { scope.launch { library.refresh() } }, Modifier.padding(padding)) {
             val groups = library.groups()
-            Refreshable(library::refresh, Modifier.padding(top = padding.calculateTopPadding())) {
+            Refreshable({ library.refresh(asked = true) }, Modifier.padding(top = padding.calculateTopPadding())) {
                 LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), PaddingValues(bottom = padding.calculateBottomPadding() + 24.dp)) {
                     item("filters") { Filters(library) }
                     groups.forEach { group ->

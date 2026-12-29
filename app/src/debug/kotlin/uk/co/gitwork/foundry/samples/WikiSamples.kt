@@ -23,6 +23,7 @@ fun wikiSamples(request: SampleRequest): String? {
     val client = World.client(parts[2]) ?: return null
     val full = client.slug == "tidewater"
     val rest = parts.drop(4).joinToString("/")
+    if (request.method == "POST" && rest.endsWith("/comments")) return """{"id":"new","authorKind":"TEAM","authorName":"Dana Rowe","body":"On it","createdAt":"${at(0)}"}"""
     if (request.method != "GET") return changed(request, client, parts.last { it !in setOf("run", "maintenance", "acknowledge", "updates") })
     return when {
         rest.isEmpty() -> if (full) wiki(client) else newWiki(client)

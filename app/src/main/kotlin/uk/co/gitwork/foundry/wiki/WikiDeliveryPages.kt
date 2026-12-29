@@ -59,9 +59,15 @@ fun DeliveryPage(model: WikiModel, wiki: ClientWiki) {
         ) {
             item("hero") {
                 TextCard(Modifier.semantics(mergeDescendants = true) {}) {
-                    RingRow((summary.percent ?: 0) / 100f, size = 96.dp) {
+                    val complete = "${summary.phasesComplete} of ${phases.size} ${if (phases.size == 1) "phase" else "phases"} complete"
+                    val percent = summary.percent
+                    if (percent != null) RingRow(percent / 100f, size = 96.dp) {
                         Text("${summary.done} of ${summary.total} done", style = MaterialTheme.typography.titleLargeEmphasized)
-                        Text("${summary.phasesComplete} of ${phases.size} ${if (phases.size == 1) "phase" else "phases"} complete", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(complete, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        // An empty ring would read as nothing done, when nothing's been counted.
+                        Text("Not broken into tasks yet", style = MaterialTheme.typography.titleLargeEmphasized)
+                        Text(complete, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,7 +119,7 @@ internal fun ReportScreen(scanId: String) {
         actions = { if (scan != null && scan.status != PulseScanState.RUNNING && app.me?.canManagePulse == true) Actions(desk, scan) },
     ) { padding ->
         LoadableContent(state, { attempt++ }, Modifier.padding(padding)) { report ->
-            Refreshable({ desk.load(scanId) }, Modifier.padding(top = padding.calculateTopPadding())) {
+            Refreshable({ desk.load(scanId, asked = true) }, Modifier.padding(top = padding.calculateTopPadding())) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 24.dp)) {
                     when (report.status) {
                         PulseScanState.RUNNING -> item("running") { Running(desk, report) }
@@ -146,7 +147,7 @@ private fun Actions(desk: PulseDesk, scan: PulseScan) {
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
     var isBusy by remember { mutableStateOf(false) }
-    var isRenaming by remember { mutableStateOf(false) }
+    var isRenaming by rememberSaveable { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
     fun run(work: suspend () -> Unit) {
         isBusy = true
@@ -174,7 +175,7 @@ private fun Actions(desk: PulseDesk, scan: PulseScan) {
 
 @Composable
 private fun RenameForm(desk: PulseDesk, scan: PulseScan, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf(scan.projectName) }
+    var name by rememberSaveable { mutableStateOf(scan.projectName) }
     val trimmed = name.trim()
     FormScreen(
         "Rename scan", "Save", onDismiss, edited = trimmed != scan.projectName, canSave = trimmed.isNotEmpty() && trimmed.length <= 200,

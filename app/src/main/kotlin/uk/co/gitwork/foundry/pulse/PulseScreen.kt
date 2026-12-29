@@ -73,7 +73,7 @@ internal fun PulseScreen() {
                     "No scans", if (canScan) "Scan a site or a repository to see how ready it is." else "Scans of the clients you work on show here.", Modifier.padding(padding),
                 )
                 shown.isEmpty() -> EmptyState("No results for \u201C${desk.search.trim()}\u201D", "Try a project, a client or an address.", Modifier.padding(padding))
-                else -> Refreshable(desk::refresh, Modifier.padding(top = padding.calculateTopPadding())) {
+                else -> Refreshable({ desk.refresh(asked = true) }, Modifier.padding(top = padding.calculateTopPadding())) {
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = padding.calculateBottomPadding() + 96.dp)) {
                         group(shown, key = { it.id }) { scan, position ->
                             ScanRow(scan, position, Modifier.animateItem()) { navigator.open(PulseReportRoute(scan.id)) }

@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +53,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.serializer
 import uk.co.gitwork.foundry.core.model.ClientWiki
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.shell.LocalNavigator
@@ -98,6 +101,9 @@ fun WikiFrame(slug: String, name: String = "", page: @Composable (WikiModel, Cli
         }
     }
 }
+
+/** Keeps a half-filled form when the phone is turned. Nulls are written out, so one isn't read back as a default. */
+internal inline fun <reified T> savedForm(): Saver<T, String> = Saver({ Json.encodeToString(serializer<T>(), it) }, { Json.decodeFromString(serializer<T>(), it) })
 
 /** A page opened from a list, for something that has since gone. */
 @Composable

@@ -63,6 +63,12 @@ class WikiMonitorDraftTests {
         assertEquals("", sent.text("body"))
     }
 
+    /** A site that's down takes up to 40 seconds to answer, past the usual limit. */
+    @Test fun `adding and checking wait for the check`() {
+        assertEquals(60L, WikiMonitorsApi.add("a", WikiMonitorDraft()).timeoutSeconds)
+        assertEquals(60L, WikiMonitorsApi.run("a", "m").timeoutSeconds)
+    }
+
     @Test fun `a monitor's own settings fill the form`() {
         val monitor = ClientWiki.Monitor(id = "m", name = "DB", type = "tcp", target = "db.example:1", environment = "STAGING", intervalMinutes = 15)
         assertEquals(

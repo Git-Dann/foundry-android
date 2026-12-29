@@ -1,6 +1,7 @@
 package uk.co.gitwork.foundry.wiki
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -56,6 +57,9 @@ import uk.co.gitwork.foundry.ui.Loadable
 import kotlin.reflect.KMutableProperty0
 import java.time.Instant
 
+/** A reply on its way to the request [to]: its words as typed, and any picture. */
+class WikiReply(val to: String, val text: String, val mentions: List<WikiMentionable>, val picture: ByteArray?)
+
 /**
  * One client's wiki, shared by every page opened from it. A change shows at once and is put back if
  * Foundry refuses it: a form is told why, and a row's refusal is said at the foot of the page.
@@ -82,6 +86,13 @@ class WikiModel(private val app: AppModel, val slug: String) : ViewModel() {
     var mentionables by mutableStateOf<List<WikiMentionable>>(emptyList())
         private set
     var error by mutableStateOf<ApiError?>(null)
+    /** The requests with a reply on its way. */
+    var sendingTo by mutableStateOf<Set<String>>(emptySet())
+        private set
+    /** The last reply Foundry took, until its box has cleared it. */
+    var sentReply by mutableStateOf<WikiReply?>(null)
+    /** Pictures picked in forms that are open, by form. */
+    val pictures = mutableMapOf<String, MutableState<ByteArray?>>()
 
     private var readAt = Instant.EPOCH
     /** Counts changes made here, so an answer asked for before one can't undo it on screen. */
@@ -119,8 +130,13 @@ class WikiModel(private val app: AppModel, val slug: String) : ViewModel() {
         if (app.clientBook.clients == null) viewModelScope.launch { app.clientBook.refresh() }
         read(WikiApi.wiki(slug), ::state)
         readAt = Instant.now()
-        // A 403 or 404 means "not for you": the row stays out.
-        invoices = if (wiki?.invoicesEnabled != true) null else try { api.send(WikiApi.invoices(slug)) } catch (_: ApiError) { null }
+        if (wiki?.invoicesEnabled != true) invoices = null
+        else try {
+            invoices = api.send(WikiApi.invoices(slug))
+        } catch (failure: ApiError) {
+            // A 403 or 404 means "not for you": the row stays out. Anything else keeps what was there.
+            if (failure is ApiError.Forbidden || failure == ApiError.NotFound) invoices = null else error = failure
+        }
     }
 
     suspend fun loadPlan() = read(WikiPlanApi.plan(slug), ::plan)
@@ -213,9 +229,19 @@ class WikiModel(private val app: AppModel, val slug: String) : ViewModel() {
         }
     }
 
-    suspend fun reply(id: String, body: String, mentions: List<WikiMentionable>, jpeg: ByteArray?): String? = attempt {
-        val comment = api.send(WikiRequestsApi.reply(slug, id, body, mentions, jpeg))
-        requests.edit { all -> all.map { if (it.id == id) it.copy(comments = it.thread + comment) else it } }
+    /** Sent from here rather than the page, so leaving it or turning the phone doesn't stop it. */
+    fun send(reply: WikiReply) {
+        if (reply.to in sendingTo) return
+        sendingTo += reply.to
+        now {
+            attempt {
+                val comment = api.send(WikiRequestsApi.reply(slug, reply.to, reply.text.trim(), reply.mentions, reply.picture))
+                requests.edit { all -> all.map { if (it.id == reply.to) it.copy(comments = it.thread + comment) else it } }
+            }.also {
+                sendingTo -= reply.to
+                if (it == null) sentReply = reply
+            }
+        }
     }
 
     /** Puts a task on the board from the request. */

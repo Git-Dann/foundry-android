@@ -73,7 +73,8 @@ fun SnackbarMessage(text: String?, onShown: () -> Unit) {
     val snackbar = LocalSnackbar.current
     LaunchedEffect(text) {
         if (text == null) return@LaunchedEffect
-        onShown()
+        // Clearing the text first would restart this and take the message away before it's read.
         snackbar.showSnackbar(text, withDismissAction = true, duration = SnackbarDuration.Long)
+        onShown()
     }
 }

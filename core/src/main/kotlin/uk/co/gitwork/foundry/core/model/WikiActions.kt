@@ -285,9 +285,15 @@ private data class WikiIncidentBody(
 )
 
 object WikiMonitorsApi {
+    /**
+     * The answer waits for the check: up to 15 seconds for a site that's down, then 25 more from a
+     * second place. Giving up sooner calls a monitor that was added a failure.
+     */
+    private const val CHECK_SECONDS = 60L
+
     /** Adds it and checks it once, so it answers with how it's doing. */
     fun add(clientSlug: String, draft: WikiMonitorDraft): Endpoint<ClientWiki.Monitor> =
-        send(HttpMethod.POST, wikiPath(clientSlug, "monitors"), draft)
+        send(HttpMethod.POST, wikiPath(clientSlug, "monitors"), draft, timeoutSeconds = CHECK_SECONDS)
 
     fun edit(clientSlug: String, id: String, draft: WikiMonitorDraft): Endpoint<ClientWiki.Monitor> =
         send(HttpMethod.PATCH, path(clientSlug, id), draft)
@@ -295,7 +301,8 @@ object WikiMonitorsApi {
     fun delete(clientSlug: String, id: String): Endpoint<Empty> = request(HttpMethod.DELETE, path(clientSlug, id))
 
     /** Checks it now, and answers with what it found. */
-    fun run(clientSlug: String, id: String): Endpoint<ClientWiki.Monitor> = request(HttpMethod.POST, "${path(clientSlug, id)}/run")
+    fun run(clientSlug: String, id: String): Endpoint<ClientWiki.Monitor> =
+        request(HttpMethod.POST, "${path(clientSlug, id)}/run", timeoutSeconds = CHECK_SECONDS)
 
     fun setEnabled(clientSlug: String, id: String, enabled: Boolean): Endpoint<ClientWiki.Monitor> =
         send(HttpMethod.PATCH, path(clientSlug, id), mapOf("enabled" to enabled))

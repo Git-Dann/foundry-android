@@ -99,7 +99,7 @@ private fun DocumentScreen(library: DocumentLibrary, document: FoundryDocument) 
         subtitle = listOfNotNull(document.client, document.documentNumber).joinToString(" \u00B7 ").ifEmpty { document.documentType.label },
         actions = { Actions(library, page, document) },
     ) { padding ->
-        Refreshable({ page.load() }, Modifier.padding(top = padding.calculateTopPadding())) {
+        Refreshable({ page.load(asked = true) }, Modifier.padding(top = padding.calculateTopPadding())) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 24.dp)) {
                 item("open") { OpenButton(page, document) }
                 when (val state = page.detail) {
