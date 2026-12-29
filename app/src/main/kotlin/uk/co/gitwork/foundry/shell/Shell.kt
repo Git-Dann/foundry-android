@@ -55,6 +55,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -86,6 +87,8 @@ import uk.co.gitwork.foundry.pulse.pulseEntries
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.functions.AssistantFunctions
 import uk.co.gitwork.foundry.session.SignedInExtras
+import uk.co.gitwork.foundry.share.ClientShortcuts
+import uk.co.gitwork.foundry.share.ShareSheet
 import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.wiki.wikiEntries
 import uk.co.gitwork.foundry.work.workEntries
@@ -114,6 +117,7 @@ fun Shell() {
     LaunchedEffect(canUseDispatch, assistant) {
         SignedInExtras.start(context.applicationContext, canUseDispatch, canRecord = app.isInternal, canAddTasks = app.canOpenClients, assistant)
     }
+    LaunchedEffect(app.clientBook.clients) { if (app.clientBook.clients != null) ClientShortcuts.keep(context, app.clientBook.menu) }
     /** The tabs this person's role gives them. */
     fun has(tab: Tab) = when (tab) {
         Tab.CLIENTS -> app.canOpenClients
@@ -130,6 +134,7 @@ fun Shell() {
             is AppRequest.Open -> if (has(Tab.CLIENTS) || request.link !is NotificationRoute.Client && request.link !is NotificationRoute.Wiki) navigator.open(request.link, context)
             is AppRequest.Page -> if (has(request.tab) && (request.route != MonitorsRoute || app.canSeeMonitors)) navigator.open(request.route, request.tab)
             is AppRequest.PortalRequest -> Unit // A client's, and this is the team's app.
+            is AppRequest.Share -> app.sharing = request.shared
             AppRequest.NewTask -> if (app.canOpenClients) { navigator.select(Tab.WORK); app.wantsNewTask = true }
             AppRequest.AskDispatch -> if (canUseDispatch) navigator.select(Tab.DISPATCH)
             AppRequest.NewToDo -> { navigator.select(Tab.WORK); app.wantsNewToDo = true }
@@ -160,6 +165,9 @@ fun Shell() {
                 pulseEntries()
                 backstageEntries()
             } }
+        }
+        app.sharing?.let { shared ->
+            key(shared) { ShareSheet(shared, onToDo = { app.toDoWords = shared.words; navigator.select(Tab.WORK) }) { app.sharing = null } }
         }
     }
 }

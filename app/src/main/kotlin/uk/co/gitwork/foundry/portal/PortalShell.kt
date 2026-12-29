@@ -1,5 +1,11 @@
 package uk.co.gitwork.foundry.portal
 
+import uk.co.gitwork.foundry.ui.LocalSnackbar
+import uk.co.gitwork.foundry.wiki.SharedRequest
+import uk.co.gitwork.foundry.wiki.RequestStart
+import uk.co.gitwork.foundry.share.Shared
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -96,6 +102,8 @@ fun PortalShell(session: PortalSession, wiki: PortalSession.Wiki) {
     val navigator = rememberNavigator(Tab.client)
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val snackbar = LocalSnackbar.current
     val model = wikiModel(wiki.slug)
     LifecycleResumeEffect(model) {
         val reading = scope.launch {
@@ -108,7 +116,16 @@ fun PortalShell(session: PortalSession, wiki: PortalSession.Wiki) {
     LaunchedEffect(app.pending) {
         val request = app.pending ?: return@LaunchedEffect
         app.pending = null
+        if (request is AppRequest.Share) app.sharing = request.shared
         if (request is AppRequest.PortalRequest) navigator.open(WikiPageRoute(wiki.slug, WikiSectionId.INTAKE, request.id), Tab.PORTAL_REQUESTS)
+    }
+    app.sharing?.let { shared ->
+        val pages by produceState<Shared.Pages?>(null, shared) { value = shared.read(context) }
+        pages?.let { read ->
+            key(shared) {
+                SharedRequest(wiki.slug, RequestStart(shared.words.title, shared.words.details, read.pictures.firstOrNull(), read.pictures.size), { app.sharing = null }) { said -> scope.launch { snackbar.showSnackbar(said) } }
+            }
+        }
     }
     val tabs = if (model.wiki?.isOneSection == true) listOf(Tab.PORTAL_HOME) else Tab.client.filter { it.section == null || it.section in model.sections }
     ClientTheme(model.name, app.api.absoluteUrl(model.logoUrl), model.brandColour) {

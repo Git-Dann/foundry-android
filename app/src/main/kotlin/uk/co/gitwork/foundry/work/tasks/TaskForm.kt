@@ -52,11 +52,13 @@ import uk.co.gitwork.foundry.ui.AvatarStack
 import uk.co.gitwork.foundry.ui.ChoiceRow
 import uk.co.gitwork.foundry.ui.ClientPickerSheet
 import uk.co.gitwork.foundry.ui.DateRow
+import uk.co.gitwork.foundry.share.PictureStrip
 import uk.co.gitwork.foundry.ui.Face
 import uk.co.gitwork.foundry.ui.FormScreen
 import uk.co.gitwork.foundry.ui.FoundrySheet
 import uk.co.gitwork.foundry.ui.GroupNote
 import uk.co.gitwork.foundry.ui.GroupRow
+import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.SectionHeader
 import uk.co.gitwork.foundry.ui.TextFieldRow
@@ -212,7 +214,11 @@ internal fun hours(value: Double): String = if (value % 1.0 == 0.0) value.toLong
 
 /** A client task's fields, to add one or change one. It stays open if Foundry refuses, so nothing typed is lost. */
 @Composable
-fun TaskForm(mode: TaskFormMode, onDismiss: () -> Unit, onSaved: (ClientTask) -> Unit) {
+fun TaskForm(mode: TaskFormMode, onDismiss: () -> Unit, onSaved: (ClientTask) -> Unit) = TaskForm(mode, onDismiss, emptyList()) { task, _ -> onSaved(task) }
+
+/** The same, with [pictures] (JPEGs) to go on the new task. [onSaved] is told how many of them didn't. */
+@Composable
+fun TaskForm(mode: TaskFormMode, onDismiss: () -> Unit, pictures: List<ByteArray>, onSaved: (ClientTask, lost: Int) -> Unit) {
     val app = LocalApp.current
     val api = app.api
     val state = rememberSaveable(mode, saver = TaskFormState.saver(mode)) { TaskFormState(mode) }
@@ -241,13 +247,23 @@ fun TaskForm(mode: TaskFormMode, onDismiss: () -> Unit, onSaved: (ClientTask) ->
     FormScreen(
         title = if (state.editing == null) "New task" else "Edit task", saveLabel = if (state.editing == null) "Add" else "Save",
         onDismiss = onDismiss, edited = state.edited, canSave = state.canSave,
-        onSave = { try { onSaved(state.save(api)); null } catch (error: ApiError) { error.message } },
+        onSave = {
+            try {
+                val task = state.save(api)
+                // The task is there by now, so a picture that fails is told, never tried by saving again.
+                var lost = 0
+                pictures.forEachIndexed { index, picture -> try { api.send(TasksApi.attach(task.id, picture, "Picture ${index + 1}.jpg")) } catch (_: ApiError) { lost++ } }
+                onSaved(task, lost)
+                null
+            } catch (error: ApiError) { error.message }
+        },
     ) {
         TextFieldRow(
             "Title", state.title, { state.title = it }, Modifier.focusRequester(titleFocus), singleLine = false,
             isError = state.cleanTitle.length > 200, supporting = if (state.cleanTitle.length > 200) "Keep the title under 200 characters." else null,
         )
         TextFieldRow("Description", state.details, { state.details = it }, singleLine = false, minLines = 3)
+        PictureStrip(pictures, inset = PageMargin)
         if (offersDraft) DispatchDraftButton(state.details, Modifier.padding(horizontal = 8.dp)) { drafting = DispatchDraftField.DESCRIPTION }
         if (state.asksForClient) {
             Column(Modifier.padding(top = 12.dp)) {

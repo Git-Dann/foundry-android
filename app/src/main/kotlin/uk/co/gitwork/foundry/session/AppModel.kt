@@ -28,6 +28,8 @@ import uk.co.gitwork.foundry.core.api.PortalSession
 import uk.co.gitwork.foundry.core.api.PortalSignIn
 import uk.co.gitwork.foundry.core.brand.BrandColours
 import uk.co.gitwork.foundry.core.credential.CredentialStore
+import uk.co.gitwork.foundry.core.model.SharedWords
+import uk.co.gitwork.foundry.share.Shared
 import uk.co.gitwork.foundry.core.model.Me
 import uk.co.gitwork.foundry.core.model.SignIn
 import uk.co.gitwork.foundry.core.model.SignInResponse
@@ -83,6 +85,10 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var wantsNewToDo by mutableStateOf(false)
     var wantsSearch by mutableStateOf(false)
     var wantsNewTask by mutableStateOf(false)
+    /** Shared from another app, and being made into something. */
+    var sharing by mutableStateOf<Shared?>(null)
+    /** Words shared for a new to-do. */
+    var toDoWords by mutableStateOf<SharedWords?>(null)
     /** Notes should start recording. */
     var wantsRecording by mutableStateOf(false)
 
@@ -204,6 +210,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         wantsNewToDo = false
         wantsSearch = false
         wantsNewTask = false
+        sharing = null
+        toDoWords = null
         wantsRecording = false
         clientBook.clear()
         bell.clear()

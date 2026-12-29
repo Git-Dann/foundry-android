@@ -72,6 +72,7 @@ import uk.co.gitwork.foundry.core.model.canPlaceDevelopers
 import uk.co.gitwork.foundry.core.model.portalUrl
 import uk.co.gitwork.foundry.dispatch.askDispatch
 import uk.co.gitwork.foundry.session.LocalApp
+import uk.co.gitwork.foundry.share.ClientShortcuts
 import uk.co.gitwork.foundry.shell.AtlasClientRoute
 import uk.co.gitwork.foundry.shell.BoardRoute
 import uk.co.gitwork.foundry.shell.ClientRoute
@@ -132,6 +133,7 @@ private fun Page(model: ClientModel, client: ClientSummary, logo: String?, onBac
     val onBand = MaterialTheme.colorScheme.onSecondaryContainer
 
     LaunchedEffect(model) { model.refreshFacts() }
+    LaunchedEffect(client.slug, client.logoUrl) { if (app.clientBook.menu.any { it.slug == client.slug }) ClientShortcuts.used(context.applicationContext, client) }
 
     fun run(work: suspend () -> String?) { scope.launch { work()?.let { snackbar.showSnackbar(it) } } }
     fun copy(text: String) { scope.launch { clipboard.setClipEntry(ClipData.newPlainText(client.name, text).toClipEntry()) } }

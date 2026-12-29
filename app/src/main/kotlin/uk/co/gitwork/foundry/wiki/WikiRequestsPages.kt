@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -97,7 +98,10 @@ import uk.co.gitwork.foundry.ui.DetailPage
 import uk.co.gitwork.foundry.ui.Fact
 import uk.co.gitwork.foundry.ui.Facts
 import uk.co.gitwork.foundry.ui.FormScreen
+import uk.co.gitwork.foundry.ui.FoundrySheet
 import uk.co.gitwork.foundry.ui.FoundryTheme
+import uk.co.gitwork.foundry.ui.Loadable
+import uk.co.gitwork.foundry.ui.LoadingState
 import uk.co.gitwork.foundry.ui.LocalSnackbar
 import uk.co.gitwork.foundry.ui.GroupNote
 import uk.co.gitwork.foundry.ui.GroupRow
@@ -477,18 +481,37 @@ private fun rememberPicture(model: WikiModel): MutableState<ByteArray?> {
 
 private val requestTypes = mapOf("FEEDBACK" to "Feedback", "BUG" to "Bug", "TASK" to "Task", "DESIGN" to "Design")
 
+/** What's already known about a new request. [pictures] is how many there were to choose [picture] from. */
+class RequestStart(val title: String, val details: String, val picture: ByteArray?, val pictures: Int)
+
+/** A new request made from something shared, once that client's wiki has been read. */
+@Composable
+fun SharedRequest(slug: String, start: RequestStart, onDismiss: () -> Unit, onSay: (String) -> Unit) {
+    val model = wikiModel(slug)
+    LaunchedEffect(model) { model.freshen() }
+    val wiki = model.wiki
+    when {
+        wiki == null && model.state is Loadable.Failed -> MessageDialog("Couldn\u2019t open their requests", (model.state as Loadable.Failed).error.message, onDismiss)
+        wiki == null -> FoundrySheet(onDismiss) { LoadingState(Modifier.fillMaxWidth().height(160.dp)) }
+        WikiSectionId.INTAKE !in model.sections || !model.rights.files ->
+            MessageDialog(if (model.isClient) "Requests aren\u2019t on" else "${model.name} has no Requests page", if (model.isClient) "Your wiki doesn\u2019t have a Requests page. Ask the team to add it." else "Add Requests to their wiki first, or make this a task.", onDismiss)
+        else -> RequestForm(model, wiki, start = start, onAdded = { onSay(if (model.isClient) "Sent to the team" else "Added to ${model.name}\u2019s requests") }, onDismiss = onDismiss)
+    }
+}
+
 /** A new request, from the client or raised for them; or, with [editing], the client's changes to one nobody has picked up. */
 @Composable
-private fun RequestForm(model: WikiModel, wiki: ClientWiki, editing: ClientWiki.Request? = null, onDismiss: () -> Unit) {
+private fun RequestForm(model: WikiModel, wiki: ClientWiki, editing: ClientWiki.Request? = null, start: RequestStart? = null, onAdded: () -> Unit = {}, onDismiss: () -> Unit) {
     val categories = wiki.requestCategories
-    var title by rememberSaveable { mutableStateOf(editing?.title.orEmpty()) }
-    var details by rememberSaveable { mutableStateOf(editing?.description.orEmpty()) }
+    var title by rememberSaveable { mutableStateOf(editing?.title ?: start?.title.orEmpty()) }
+    var details by rememberSaveable { mutableStateOf(editing?.description ?: start?.details.orEmpty()) }
     val wasCategory = if (editing == null) categories.firstOrNull()?.id else categories.firstOrNull { it.label == editing.categoryLabel }?.id
     var categoryId by rememberSaveable { mutableStateOf(wasCategory) }
     var kind by rememberSaveable { mutableStateOf("FEEDBACK") }
     var priority by rememberSaveable { mutableStateOf(TaskPriority.entries.firstOrNull { it.name == editing?.priority } ?: TaskPriority.MEDIUM) }
     var device by rememberSaveable { mutableStateOf("") }
     var picture by rememberPicture(model)
+    LaunchedEffect(start) { if (start?.picture != null) picture = start.picture }
     var problem by remember { mutableStateOf<String?>(null) }
     val pick = rememberPicturePicker({ problem = it }) { picture = it }
     val category = categories.firstOrNull { it.id == categoryId }
@@ -505,7 +528,7 @@ private fun RequestForm(model: WikiModel, wiki: ClientWiki, editing: ClientWiki.
             val draft = WikiRequestDraft(
                 type, title.trim(), details.trim().ifEmpty { null }, priority.name, category?.id, device.trim().ifEmpty { null }.takeIf { type == "BUG" },
             )
-            model.addRequest(draft, picture) { lost -> model.now { lost } }
+            model.addRequest(draft, picture) { lost -> model.now { lost } }.also { if (it == null) onAdded() }
         },
     ) {
         TextFieldRow("Title", title, { title = it }, singleLine = false, isError = tooLong, supporting = if (tooLong) "Keep the title under ${WikiRequestDraft.MAX_TITLE} characters." else null)
@@ -522,6 +545,7 @@ private fun RequestForm(model: WikiModel, wiki: ClientWiki, editing: ClientWiki.
         }
         else {
             AsyncImage(chosen, "Picture", Modifier.padding(horizontal = PageMargin, vertical = 16.dp).heightIn(max = 240.dp).clip(MaterialTheme.shapes.large))
+            if ((start?.pictures ?: 0) > 1) GroupNote("A request holds one picture, so only the first of the ${start?.pictures} goes with it.")
             GroupRow("Remove picture", leading = { Icon(Icons.Rounded.Close, null) }) { picture = null }
         }
         if (!model.isClient) GroupNote("${wiki.clientName} sees this in their wiki.") else if (editing == null) GroupNote("The team is told as soon as you send it.")

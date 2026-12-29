@@ -39,7 +39,10 @@ object SignedInExtras {
             shortcut(context, "search", "Search", R.drawable.shortcut_search, AppRequest.search(context)),
         )
         ShortcutManagerCompat.enableShortcuts(context, shortcuts + older)
-        ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts.mapIndexed { rank, it -> ShortcutInfoCompat.Builder(it).setRank(rank).build() })
+        // Added to what's there, which also holds conversations and the clients in the share sheet.
+        ShortcutManagerCompat.removeDynamicShortcuts(context, ids - shortcuts.map { it.id }.toSet())
+        try { ShortcutManagerCompat.addDynamicShortcuts(context, shortcuts.mapIndexed { rank, it -> ShortcutInfoCompat.Builder(it).setRank(rank).build() }) }
+        catch (_: IllegalArgumentException) { } // No room left: Android has a limit, and they're still in the app.
     }
 
     /** A client has notifications about their own work, and nothing else outside the app. */

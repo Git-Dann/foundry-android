@@ -4,8 +4,9 @@ import android.content.Context
 import android.content.Intent
 import uk.co.gitwork.foundry.MainActivity
 import uk.co.gitwork.foundry.core.model.NotificationRoute
+import uk.co.gitwork.foundry.share.Shared
 
-/** Something asked for from outside the pages: a notification or a shortcut. */
+/** Something asked for from outside the pages: a notification, a shortcut, a tile, a widget or another app sharing. */
 sealed interface AppRequest {
     data class Open(val link: NotificationRoute) : AppRequest
     data class Page(val route: Route, val tab: Tab) : AppRequest
@@ -14,6 +15,7 @@ sealed interface AppRequest {
     data object NewTask : AppRequest
     data object Search : AppRequest
     data object Record : AppRequest
+    data class Share(val shared: Shared) : AppRequest
     /** One of a client's own requests, in their own app. */
     data class PortalRequest(val id: String) : AppRequest
 
@@ -40,7 +42,7 @@ sealed interface AppRequest {
             ACTION + "NOTE" -> intent.getStringExtra(NOTE)?.let { Page(NoteRoute(it), Tab.NOTES) }
             // Only ever a path on Foundry itself: NotificationRoute refuses anything else.
             ACTION + "OPEN" -> intent.getStringExtra(PATH)?.let { NotificationRoute.of(it) }?.let(::Open)
-            else -> null
+            else -> Shared.of(intent)?.let(::Share)
         }
 
         fun askDispatch(context: Context) = intent(context, "ASK_DISPATCH")

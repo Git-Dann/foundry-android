@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lets Android's share sheet offer the clients in share/ClientShortcuts.kt. The launcher's shortcuts are added after signing in, by role. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="uk.co.gitwork.foundry.MainActivity">
+        <data android:mimeType="text/plain" />
+        <data android:mimeType="image/*" />
+        <data android:mimeType="application/pdf" />
+        <category android:name="uk.co.gitwork.foundry.category.SHARE_TO_CLIENT" />
+    </share-target>
+</shortcuts>

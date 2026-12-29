@@ -153,6 +153,11 @@ fun WorkPage() {
         app.wantsNewToDo = false
         if (app.isInternal) adding = true
     }
+    LaunchedEffect(app.toDoWords) {
+        val words = app.toDoWords ?: return@LaunchedEffect
+        app.toDoWords = null
+        if (app.isInternal) starting = MyWorkDraft(words.title.ifEmpty { words.details.take(500) }, words.details.takeIf { words.title.isNotEmpty() || it.length > 500 }?.ifEmpty { null })
+    }
     LaunchedEffect(app.wantsNewTask) {
         if (!app.wantsNewTask) return@LaunchedEffect
         app.wantsNewTask = false
