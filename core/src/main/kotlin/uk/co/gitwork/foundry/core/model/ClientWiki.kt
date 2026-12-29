@@ -6,7 +6,9 @@ import okhttp3.HttpUrl
 import uk.co.gitwork.foundry.core.api.Endpoint
 import uk.co.gitwork.foundry.core.api.HttpMethod
 import uk.co.gitwork.foundry.core.api.ObjectReader
+import uk.co.gitwork.foundry.core.api.PortalSession
 import uk.co.gitwork.foundry.core.api.Timestamp
+import uk.co.gitwork.foundry.core.api.WikiDoor
 import uk.co.gitwork.foundry.core.api.get
 import uk.co.gitwork.foundry.core.api.send
 import uk.co.gitwork.foundry.core.api.urlPathEncoded
@@ -26,6 +28,13 @@ import kotlin.math.roundToInt
  */
 @Serializable(with = ClientWiki.Reader::class)
 data class ClientWiki(
+    /**
+     * The sections this client sees, in order, worked out by the server (`clientVisibleSections`).
+     * Only in the client's own copy; null in the team's, which goes by the switches below.
+     */
+    val visibleSections: List<String>? = null,
+    /** The client's own logo, when their design system is shared with them. */
+    val logoUrl: String? = null,
     val clientId: String,
     val clientName: String,
     val clientSlug: String,
@@ -88,6 +97,8 @@ data class ClientWiki(
             if (has("designSystem")) add(WikiSectionId.DESIGN_SYSTEM)
         }
         ClientWiki(
+            visibleSections = if (has("visibleSections")) list("visibleSections") else null,
+            logoUrl = optional<Brand>("designSystem")?.logoUrl,
             clientId = optional("clientId") ?: "",
             clientName = optional("clientName") ?: "Client",
             clientSlug = optional("clientSlug") ?: "",
@@ -130,7 +141,13 @@ data class ClientWiki(
      */
     val sections: List<WikiSectionId> get() = WikiSectionId.entries.filter(::isOn)
 
-    fun isOn(section: WikiSectionId): Boolean = when (section) {
+    fun isOn(section: WikiSectionId): Boolean {
+        val shown = visibleSections ?: return isSwitchedOn(section)
+        // The doc pages come one by one; the app gathers them in one row.
+        return if (section == WikiSectionId.DOCS) visibleDocPages.isNotEmpty() else section.id in shown
+    }
+
+    private fun isSwitchedOn(section: WikiSectionId): Boolean = when (section) {
         WikiSectionId.TIMELINE -> true
         WikiSectionId.MONITORS -> monitors.enabled
         WikiSectionId.DOCUMENTS -> documents.enabled
@@ -149,8 +166,11 @@ data class ClientWiki(
 
     /** The doc pages the team's sidebar lists: written ones, not removed from the wiki. */
     val visibleDocPages: List<DocPage>
-        get() = docPages.filter { page -> page.section?.let { it !in hiddenSections } ?: false }
+        get() = docPages.filter { page -> page.section?.let { visibleSections?.contains(it) ?: (it !in hiddenSections) } ?: false }
             .sortedWith(compareBy({ it.sortOrder ?: 0 }, { it.title }))
+
+    @Serializable
+    internal data class Brand(val logoUrl: String? = null)
 
     @Serializable
     data class HeaderLinks(val platformName: String? = null, val productionUrl: String? = null, val stagingUrl: String? = null)
@@ -329,6 +349,12 @@ data class ClientWiki(
         /** Someone marked it dealt with, whatever became of its task. */
         val isDealtWith: Boolean get() = status?.uppercase() == "CLOSED" || stage?.uppercase() == "CLOSED"
         val isTask: Boolean get() = !taskId.isNullOrEmpty()
+
+        /**
+         * The client can still change it or take it back: nobody has picked it up
+         * (`intake-items/[id]` answers 409 after that).
+         */
+        val isUntouched: Boolean get() = status?.uppercase() == "NEW" && !isTask
     }
 
     /** Something a request can be filed under (`IntakeCategory`): a name, and the type it counts as. */
@@ -351,6 +377,9 @@ data class ClientWiki(
         val editedAt: Timestamp? = null,
         val deleted: Boolean? = null,
         val hasImage: Boolean? = null,
+        /** The person reading may change it: their own, worked out by the server. */
+        val canEdit: Boolean? = null,
+        val canDelete: Boolean? = null,
     ) {
         val isTeam: Boolean get() = authorKind?.uppercase() == "TEAM"
     }
@@ -367,7 +396,8 @@ data class ClientWiki(
         val blockedResponseAt: Timestamp? = null,
     ) {
         val id: String get() = taskId
-        val isAnswered: Boolean get() = !blockedResponse.isNullOrBlank()
+        /** "Already sorted" with no words is an answer too: the server stamps when. */
+        val isAnswered: Boolean get() = blockedResponseAt != null || !blockedResponse.isNullOrBlank()
     }
 
     @Serializable(with = Monitors.Reader::class)
@@ -852,34 +882,32 @@ data class WebSessionLink(val url: String)
 
 object WikiApi {
     /**
-     * The team's copy of the wiki, without course requests, board cards or code file contents,
+     * The wiki, the team's copy or the client's own, without course requests, board cards or code file contents,
      * which the web also loads on their own.
      */
-    fun wiki(clientSlug: String): Endpoint<ClientWiki> =
-        get("api/clients/${clientSlug.urlPathEncoded}/wiki", "courseRequests" to "0", "board" to "0", "code" to "0")
+    fun wiki(door: WikiDoor): Endpoint<ClientWiki> =
+        get(door.root, "courseRequests" to "0", "board" to "0", "code" to "0")
 
-    fun invoices(clientSlug: String): Endpoint<WikiInvoices> = get(wikiPath(clientSlug, "invoices"))
+    fun invoices(door: WikiDoor): Endpoint<WikiInvoices> = get(door.path("invoices"))
 
     /** [page] is the plain address of the page ([wikiUrl]). */
     fun webSession(page: HttpUrl): Endpoint<WebSessionLink> =
         send(HttpMethod.POST, "api/me/web-session", mapOf("path" to page.encodedPath + page.encodedQuery?.let { "?$it" }.orEmpty()))
 }
 
-internal fun wikiPath(slug: String, rest: String): String = "api/clients/${slug.urlPathEncoded}/wiki/$rest"
-
 /**
  * Paths to the wiki's files, for `ApiClient.download` and the image loader (both send the app's
  * token to Foundry, and only to Foundry).
  */
 object WikiFiles {
-    fun document(clientSlug: String, id: String): String = wikiPath(clientSlug, "documents/${id.urlPathEncoded}/file")
-    fun invoice(clientSlug: String, fileId: String): String = wikiPath(clientSlug, "invoices/file/${fileId.urlPathEncoded}")
-    fun requestImage(clientSlug: String, requestId: String): String =
-        wikiPath(clientSlug, "intake-items/${requestId.urlPathEncoded}/image")
-    fun commentImage(clientSlug: String, requestId: String, commentId: String): String =
-        wikiPath(clientSlug, "intake-items/${requestId.urlPathEncoded}/comments/${commentId.urlPathEncoded}/image")
-    fun launchpadFile(clientSlug: String, itemId: String, fileId: String): String =
-        wikiPath(clientSlug, "launchpad/items/${itemId.urlPathEncoded}/files/${fileId.urlPathEncoded}")
+    fun document(door: WikiDoor, id: String): String = door.path("documents/${id.urlPathEncoded}/file")
+    fun invoice(door: WikiDoor, fileId: String): String = door.path("invoices/file/${fileId.urlPathEncoded}")
+    fun requestImage(door: WikiDoor, requestId: String): String =
+        door.path("intake-items/${requestId.urlPathEncoded}/image")
+    fun commentImage(door: WikiDoor, requestId: String, commentId: String): String =
+        door.path("intake-items/${requestId.urlPathEncoded}/comments/${commentId.urlPathEncoded}/image")
+    fun launchpadFile(door: WikiDoor, itemId: String, fileId: String): String =
+        door.path("launchpad/items/${itemId.urlPathEncoded}/files/${fileId.urlPathEncoded}")
 }
 
 /**
@@ -888,6 +916,13 @@ object WikiFiles {
  */
 fun HttpUrl.wikiUrl(clientSlug: String, section: String? = null, page: String? = null): HttpUrl =
     newBuilder().addPathSegment("wiki").addPathSegment(clientSlug).apply {
+        if (section != null) addQueryParameter("section", section)
+        if (page != null) addQueryParameter("page", page)
+    }.build()
+
+/** A place in a client's own copy: the address their link has, which asks for their sign-in. */
+fun HttpUrl.wikiUrl(wiki: PortalSession.Wiki, section: String? = null, page: String? = null): HttpUrl =
+    newBuilder().addPathSegment("wiki").addPathSegment(wiki.slug).addPathSegment(wiki.token).apply {
         if (section != null) addQueryParameter("section", section)
         if (page != null) addQueryParameter("page", page)
     }.build()

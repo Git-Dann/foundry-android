@@ -22,6 +22,7 @@ import uk.co.gitwork.foundry.core.api.Endpoint
 import uk.co.gitwork.foundry.core.api.HttpMethod
 import uk.co.gitwork.foundry.core.api.ObjectReader
 import uk.co.gitwork.foundry.core.api.Timestamp
+import uk.co.gitwork.foundry.core.api.WikiDoor
 import uk.co.gitwork.foundry.core.api.readOrNull
 import uk.co.gitwork.foundry.core.api.request
 import uk.co.gitwork.foundry.core.api.send
@@ -280,22 +281,22 @@ data class WikiLaunchpadNewItem(val moduleId: String, val label: String, val hel
 data class WikiLaunchpadReply(val launchpad: WikiLaunchpad)
 
 object WikiLaunchpadApi {
-    fun patchItem(clientSlug: String, id: String, patch: WikiLaunchpadPatch): Endpoint<WikiLaunchpadReply> =
-        send(HttpMethod.PATCH, path(clientSlug, "items/${id.urlPathEncoded}"), patch)
+    fun patchItem(door: WikiDoor, id: String, patch: WikiLaunchpadPatch): Endpoint<WikiLaunchpadReply> =
+        send(HttpMethod.PATCH, path(door, "items/${id.urlPathEncoded}"), patch)
 
-    fun answer(clientSlug: String, fieldId: String, answer: WikiAnswer): Endpoint<WikiLaunchpadReply> =
-        send(HttpMethod.PATCH, path(clientSlug, "answers"), mapOf("answers" to mapOf(fieldId to answer)))
+    fun answer(door: WikiDoor, fieldId: String, answer: WikiAnswer): Endpoint<WikiLaunchpadReply> =
+        send(HttpMethod.PATCH, door.path(if (door.isClient) "launchpad" else "launchpad/answers"), mapOf("answers" to mapOf(fieldId to answer)))
 
-    fun addItem(clientSlug: String, item: WikiLaunchpadNewItem): Endpoint<WikiLaunchpadReply> =
-        send(HttpMethod.POST, path(clientSlug, "custom-items"), item)
+    fun addItem(door: WikiDoor, item: WikiLaunchpadNewItem): Endpoint<WikiLaunchpadReply> =
+        send(HttpMethod.POST, path(door, "custom-items"), item)
 
-    fun deleteItem(clientSlug: String, id: String): Endpoint<WikiLaunchpadReply> =
-        request(HttpMethod.DELETE, path(clientSlug, "custom-items/${id.urlPathEncoded}"))
+    fun deleteItem(door: WikiDoor, id: String): Endpoint<WikiLaunchpadReply> =
+        request(HttpMethod.DELETE, path(door, "custom-items/${id.urlPathEncoded}"))
 
     /** A file for a requirement, up to 10 MB, which settles it. */
-    fun uploadFile(clientSlug: String, itemId: String, data: ByteArray, filename: String, mimeType: String): Endpoint<WikiLaunchpadReply> =
-        upload(HttpMethod.POST, path(clientSlug, "items/${itemId.urlPathEncoded}/files"), data, field = "file",
+    fun uploadFile(door: WikiDoor, itemId: String, data: ByteArray, filename: String, mimeType: String): Endpoint<WikiLaunchpadReply> =
+        upload(HttpMethod.POST, path(door, "items/${itemId.urlPathEncoded}/files"), data, field = "file",
             filename = filename.replace("\"", ""), mimeType = mimeType)
 
-    private fun path(slug: String, rest: String) = wikiPath(slug, "launchpad/$rest")
+    private fun path(door: WikiDoor, rest: String) = door.path("launchpad/$rest")
 }

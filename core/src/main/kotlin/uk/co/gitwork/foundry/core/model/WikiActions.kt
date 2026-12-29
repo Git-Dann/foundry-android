@@ -15,6 +15,7 @@ import uk.co.gitwork.foundry.core.api.HttpMethod
 import uk.co.gitwork.foundry.core.api.ObjectReader
 import uk.co.gitwork.foundry.core.api.Timestamp
 import uk.co.gitwork.foundry.core.api.TimestampSerializer
+import uk.co.gitwork.foundry.core.api.WikiDoor
 import uk.co.gitwork.foundry.core.api.get
 import uk.co.gitwork.foundry.core.api.request
 import uk.co.gitwork.foundry.core.api.send
@@ -44,8 +45,25 @@ data class WikiRights(
     val writes: Boolean,
     /** Monitors: everyone but guests. */
     val monitors: Boolean,
+    /**
+     * A client in their own wiki: they answer, approve, add and edit what's theirs, and never see
+     * the team's controls.
+     */
+    val isClient: Boolean = false,
 ) {
+    /** Filing requests and replying to them, and writing in Pages: the team and the client alike. */
+    val files: Boolean get() = writes || isClient
+
+    /** The Launchpad's answers, files and ticks, which are the client's to give. */
+    val answers: Boolean get() = manages || isClient
+
+    /** The Plan's cards. */
+    val plans: Boolean get() = writes || isClient
+
     companion object {
+        /** `src/app/api/wiki/[token]`: what a signed-in client may do. */
+        val client = WikiRights(manages = false, promotes = false, writes = false, monitors = false, isClient = true)
+
         fun of(me: Me?): WikiRights {
             val guest = me == null || me.role == "GUEST"
             return WikiRights(
@@ -116,36 +134,36 @@ data class WikiPromotion(val item: ClientWiki.Request? = null, val taskId: Strin
 private data class WikiReplyBody(val body: String, val mentionIds: List<String>? = null)
 
 object WikiRequestsApi {
-    fun add(clientSlug: String, draft: WikiRequestDraft): Endpoint<ClientWiki.Request> =
-        send(HttpMethod.POST, wikiPath(clientSlug, "intake-items"), draft)
+    fun add(door: WikiDoor, draft: WikiRequestDraft): Endpoint<ClientWiki.Request> =
+        send(HttpMethod.POST, door.path("intake-items"), draft)
 
-    fun setStatus(clientSlug: String, id: String, status: String): Endpoint<ClientWiki.Request> =
-        send(HttpMethod.PATCH, path(clientSlug, id), mapOf("status" to status))
+    fun setStatus(door: WikiDoor, id: String, status: String): Endpoint<ClientWiki.Request> =
+        send(HttpMethod.PATCH, path(door, id), mapOf("status" to status))
 
     /** The screenshot on a request: a JPEG of up to 8 MB. */
-    fun attachImage(clientSlug: String, id: String, jpeg: ByteArray): Endpoint<ClientWiki.Request> =
-        upload(HttpMethod.POST, "${path(clientSlug, id)}/image", jpeg, field = "file", filename = "Screenshot.jpg", mimeType = "image/jpeg")
+    fun attachImage(door: WikiDoor, id: String, jpeg: ByteArray): Endpoint<ClientWiki.Request> =
+        upload(HttpMethod.POST, "${path(door, id)}/image", jpeg, field = "file", filename = "Screenshot.jpg", mimeType = "image/jpeg")
 
-    fun delete(clientSlug: String, id: String): Endpoint<Empty> = request(HttpMethod.DELETE, path(clientSlug, id))
+    fun delete(door: WikiDoor, id: String): Endpoint<Empty> = request(HttpMethod.DELETE, path(door, id))
 
-    fun promote(clientSlug: String, id: String): Endpoint<WikiPromotion> =
-        send(HttpMethod.POST, "${path(clientSlug, id)}/promote", JsonObject(emptyMap()))
+    fun promote(door: WikiDoor, id: String): Endpoint<WikiPromotion> =
+        send(HttpMethod.POST, "${path(door, id)}/promote", JsonObject(emptyMap()))
 
     /** Who can be @mentioned in a reply. */
-    fun mentionables(clientSlug: String): Endpoint<WikiMentionables> = get(wikiPath(clientSlug, "mentionables"))
+    fun mentionables(door: WikiDoor): Endpoint<WikiMentionables> = get(door.path("mentionables"))
 
     /**
      * A reply: words, a screenshot, or both. With a screenshot they go up in one request, so a
      * reply never exists with neither (`readReplyInput`).
      */
     fun reply(
-        clientSlug: String,
+        door: WikiDoor,
         id: String,
         body: String,
         mentions: List<WikiMentionable> = emptyList(),
         jpeg: ByteArray? = null,
     ): Endpoint<ClientWiki.Comment> {
-        val path = "${path(clientSlug, id)}/comments"
+        val path = "${path(door, id)}/comments"
         val mentionIds = WikiMentionable.named(body, mentions).map { it.id }
         if (jpeg == null) return send(HttpMethod.POST, path, WikiReplyBody(body, mentionIds.ifEmpty { null }))
         val boundary = "Foundry-${UUID.randomUUID()}"
@@ -164,7 +182,7 @@ object WikiRequestsApi {
         )
     }
 
-    private fun path(slug: String, id: String) = wikiPath(slug, "intake-items/${id.urlPathEncoded}")
+    private fun path(door: WikiDoor, id: String) = door.path("intake-items/${id.urlPathEncoded}")
 }
 
 /** Someone who can be @mentioned on a client's requests: the team, and the client's own people. */
@@ -292,38 +310,38 @@ object WikiMonitorsApi {
     private const val CHECK_SECONDS = 60L
 
     /** Adds it and checks it once, so it answers with how it's doing. */
-    fun add(clientSlug: String, draft: WikiMonitorDraft): Endpoint<ClientWiki.Monitor> =
-        send(HttpMethod.POST, wikiPath(clientSlug, "monitors"), draft, timeoutSeconds = CHECK_SECONDS)
+    fun add(door: WikiDoor, draft: WikiMonitorDraft): Endpoint<ClientWiki.Monitor> =
+        send(HttpMethod.POST, door.path("monitors"), draft, timeoutSeconds = CHECK_SECONDS)
 
-    fun edit(clientSlug: String, id: String, draft: WikiMonitorDraft): Endpoint<ClientWiki.Monitor> =
-        send(HttpMethod.PATCH, path(clientSlug, id), draft)
+    fun edit(door: WikiDoor, id: String, draft: WikiMonitorDraft): Endpoint<ClientWiki.Monitor> =
+        send(HttpMethod.PATCH, path(door, id), draft)
 
-    fun delete(clientSlug: String, id: String): Endpoint<Empty> = request(HttpMethod.DELETE, path(clientSlug, id))
+    fun delete(door: WikiDoor, id: String): Endpoint<Empty> = request(HttpMethod.DELETE, path(door, id))
 
     /** Checks it now, and answers with what it found. */
-    fun run(clientSlug: String, id: String): Endpoint<ClientWiki.Monitor> =
-        request(HttpMethod.POST, "${path(clientSlug, id)}/run", timeoutSeconds = CHECK_SECONDS)
+    fun run(door: WikiDoor, id: String): Endpoint<ClientWiki.Monitor> =
+        request(HttpMethod.POST, "${path(door, id)}/run", timeoutSeconds = CHECK_SECONDS)
 
-    fun setEnabled(clientSlug: String, id: String, enabled: Boolean): Endpoint<ClientWiki.Monitor> =
-        send(HttpMethod.PATCH, path(clientSlug, id), mapOf("enabled" to enabled))
+    fun setEnabled(door: WikiDoor, id: String, enabled: Boolean): Endpoint<ClientWiki.Monitor> =
+        send(HttpMethod.PATCH, path(door, id), mapOf("enabled" to enabled))
 
     /** Pauses its alerts until then; null ends maintenance now, so it has to be written rather than left out. */
-    fun setMaintenance(clientSlug: String, id: String, until: Instant?, note: String?): Endpoint<ClientWiki.Monitor> =
-        send(HttpMethod.PATCH, path(clientSlug, id), buildJsonObject {
+    fun setMaintenance(door: WikiDoor, id: String, until: Instant?, note: String?): Endpoint<ClientWiki.Monitor> =
+        send(HttpMethod.PATCH, path(door, id), buildJsonObject {
             put("maintenanceUntil", until?.let { FoundryJson.encodeToJsonElement(TimestampSerializer, it) } ?: JsonNull)
             put("maintenanceNote", JsonPrimitive(note.takeIf { until != null }))
         })
 
     /** Says someone is on it. */
-    fun acknowledgeIncident(clientSlug: String, id: String): Endpoint<ClientWiki.Incident> =
-        send(HttpMethod.POST, incidentPath(clientSlug, id), mapOf("action" to "acknowledge"))
+    fun acknowledgeIncident(door: WikiDoor, id: String): Endpoint<ClientWiki.Incident> =
+        send(HttpMethod.POST, incidentPath(door, id), mapOf("action" to "acknowledge"))
 
     /** Posts an update: Resolved closes the incident, any other status reopens a closed one. */
-    fun updateIncident(clientSlug: String, id: String, status: WikiIncidentStatus, message: String, isPublic: Boolean): Endpoint<ClientWiki.Incident> =
-        send(HttpMethod.POST, incidentPath(clientSlug, id), WikiIncidentBody(status, message, isPublic))
+    fun updateIncident(door: WikiDoor, id: String, status: WikiIncidentStatus, message: String, isPublic: Boolean): Endpoint<ClientWiki.Incident> =
+        send(HttpMethod.POST, incidentPath(door, id), WikiIncidentBody(status, message, isPublic))
 
-    private fun path(slug: String, id: String) = wikiPath(slug, "monitors/${id.urlPathEncoded}")
-    private fun incidentPath(slug: String, id: String) = wikiPath(slug, "monitors/incidents/${id.urlPathEncoded}")
+    private fun path(door: WikiDoor, id: String) = door.path("monitors/${id.urlPathEncoded}")
+    private fun incidentPath(door: WikiDoor, id: String) = door.path("monitors/incidents/${id.urlPathEncoded}")
 }
 
 // Changelog
@@ -347,18 +365,18 @@ data class WikiChangeDraft(
 data class WikiChangeEdit(val version: String, val title: String, val body: String, val releasedAt: String? = null)
 
 object WikiChangelogApi {
-    fun add(clientSlug: String, draft: WikiChangeDraft): Endpoint<ClientWiki.ChangelogEntry> =
-        send(HttpMethod.POST, wikiPath(clientSlug, "changelog"), draft)
+    fun add(door: WikiDoor, draft: WikiChangeDraft): Endpoint<ClientWiki.ChangelogEntry> =
+        send(HttpMethod.POST, door.path("changelog"), draft)
 
-    fun edit(clientSlug: String, id: String, edit: WikiChangeEdit): Endpoint<ClientWiki.ChangelogEntry> =
-        send(HttpMethod.PATCH, path(clientSlug, id), edit)
+    fun edit(door: WikiDoor, id: String, edit: WikiChangeEdit): Endpoint<ClientWiki.ChangelogEntry> =
+        send(HttpMethod.PATCH, path(door, id), edit)
 
-    fun setApproved(clientSlug: String, id: String, approved: Boolean): Endpoint<ClientWiki.ChangelogEntry> =
-        send(HttpMethod.PATCH, path(clientSlug, id), mapOf("status" to if (approved) "APPROVED" else "PENDING"))
+    fun setApproved(door: WikiDoor, id: String, approved: Boolean): Endpoint<ClientWiki.ChangelogEntry> =
+        send(HttpMethod.PATCH, path(door, id), mapOf("status" to if (approved) "APPROVED" else "PENDING"))
 
-    fun delete(clientSlug: String, id: String): Endpoint<Empty> = request(HttpMethod.DELETE, path(clientSlug, id))
+    fun delete(door: WikiDoor, id: String): Endpoint<Empty> = request(HttpMethod.DELETE, path(door, id))
 
-    private fun path(slug: String, id: String) = wikiPath(slug, "changelog/${id.urlPathEncoded}")
+    private fun path(door: WikiDoor, id: String) = door.path("changelog/${id.urlPathEncoded}")
 }
 
 // Meetings
@@ -376,10 +394,10 @@ data class WikiMeetingChoices(val meetings: List<Choice>) {
 private data class WikiMeetingShareBody(val meetingId: String, val shared: Boolean)
 
 object WikiMeetingsApi {
-    fun choices(clientSlug: String): Endpoint<WikiMeetingChoices> = get(wikiPath(clientSlug, "meetings"))
+    fun choices(door: WikiDoor): Endpoint<WikiMeetingChoices> = get(door.path("meetings"))
 
-    fun share(clientSlug: String, id: String, shared: Boolean): Endpoint<Empty> =
-        send(HttpMethod.PATCH, wikiPath(clientSlug, "meetings"), WikiMeetingShareBody(id, shared))
+    fun share(door: WikiDoor, id: String, shared: Boolean): Endpoint<Empty> =
+        send(HttpMethod.PATCH, door.path("meetings"), WikiMeetingShareBody(id, shared))
 }
 
 // Updates
@@ -421,14 +439,14 @@ data class WikiWeeklyDraft(val draft: Draft) {
 }
 
 object WikiUpdatesApi {
-    fun list(clientSlug: String): Endpoint<WikiUpdates> = get(wikiPath(clientSlug, "updates"))
+    fun list(door: WikiDoor): Endpoint<WikiUpdates> = get(door.path("updates"))
 
-    fun publish(clientSlug: String, draft: WikiUpdateDraft): Endpoint<WikiUpdates.Published> =
-        send(HttpMethod.POST, wikiPath(clientSlug, "updates"), draft)
+    fun publish(door: WikiDoor, draft: WikiUpdateDraft): Endpoint<WikiUpdates.Published> =
+        send(HttpMethod.POST, door.path("updates"), draft)
 
     /** Takes an update off the client's wiki. Kept on the server, never deleted. */
-    fun unpublish(clientSlug: String, id: String): Endpoint<Empty> =
-        request(HttpMethod.DELETE, wikiPath(clientSlug, "updates/${id.urlPathEncoded}"))
+    fun unpublish(door: WikiDoor, id: String): Endpoint<Empty> =
+        request(HttpMethod.DELETE, door.path("updates/${id.urlPathEncoded}"))
 
     fun draft(clientSlug: String, lastWeek: Boolean): Endpoint<WikiWeeklyDraft> =
         send(HttpMethod.POST, "api/clients/${clientSlug.urlPathEncoded}/weekly-update", mapOf("week" to if (lastWeek) "last" else "this"))

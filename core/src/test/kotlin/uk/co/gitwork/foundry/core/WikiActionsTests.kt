@@ -11,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import uk.co.gitwork.foundry.core.api.Endpoint
 import uk.co.gitwork.foundry.core.api.FoundryJson
+import uk.co.gitwork.foundry.core.api.WikiDoor
 import uk.co.gitwork.foundry.core.model.*
 import java.time.Instant
 
@@ -21,20 +22,20 @@ private fun sent(endpoint: Endpoint<*>): JsonElement = json(endpoint.body!!.deco
 /** Wiki changes, as the routes take them. */
 class WikiRequestBodyTests {
     @Test fun `a request leaves out what wasn't filled in`() {
-        val endpoint = WikiRequestsApi.add("north wind", WikiRequestDraft(type = "BUG", title = "Blank map", categoryId = "ios"))
+        val endpoint = WikiRequestsApi.add(WikiDoor.Team("north wind"), WikiRequestDraft(type = "BUG", title = "Blank map", categoryId = "ios"))
         assertEquals("api/clients/north%20wind/wiki/intake-items", endpoint.path)
         assertEquals(json("""{"type":"BUG","title":"Blank map","priority":"MEDIUM","categoryId":"ios"}"""), sent(endpoint))
     }
 
     @Test fun `status, reply, share and course request`() {
-        assertEquals(json("""{"status":"CLOSED"}"""), sent(WikiRequestsApi.setStatus("n", "r1", "CLOSED")))
-        assertEquals(json("""{"body":"On it"}"""), sent(WikiRequestsApi.reply("n", "r1", "On it")))
-        assertEquals(json("""{"meetingId":"m1","shared":false}"""), sent(WikiMeetingsApi.share("n", "m1", false)))
-        assertEquals(json("""{"status":"SENT"}"""), sent(CourseRequestsApi.setStatus("n", "c1", "SENT")))
+        assertEquals(json("""{"status":"CLOSED"}"""), sent(WikiRequestsApi.setStatus(WikiDoor.Team("n"), "r1", "CLOSED")))
+        assertEquals(json("""{"body":"On it"}"""), sent(WikiRequestsApi.reply(WikiDoor.Team("n"), "r1", "On it")))
+        assertEquals(json("""{"meetingId":"m1","shared":false}"""), sent(WikiMeetingsApi.share(WikiDoor.Team("n"), "m1", false)))
+        assertEquals(json("""{"status":"SENT"}"""), sent(CourseRequestsApi.setStatus(WikiDoor.Team("n"), "c1", "SENT")))
     }
 
     @Test fun `a reply with a screenshot carries both in one form`() {
-        val endpoint = WikiRequestsApi.reply("n", "r1", "Like this", jpeg = "JPEG".toByteArray())
+        val endpoint = WikiRequestsApi.reply(WikiDoor.Team("n"), "r1", "Like this", jpeg = "JPEG".toByteArray())
         val boundary = endpoint.contentType.substringAfter("boundary=")
         val text = endpoint.body!!.decodeToString()
         assertTrue(endpoint.contentType.startsWith("multipart/form-data"))
@@ -46,29 +47,29 @@ class WikiRequestBodyTests {
     @Test fun `ending maintenance sends null, not nothing`() {
         assertEquals(
             json("""{"maintenanceUntil":null,"maintenanceNote":null}"""),
-            sent(WikiMonitorsApi.setMaintenance("n", "m", until = null, note = "x")),
+            sent(WikiMonitorsApi.setMaintenance(WikiDoor.Team("n"), "m", until = null, note = "x")),
         )
         val until = Instant.ofEpochSecond(1_800_000_000)
         assertEquals(
             "2027-01-15T08:00:00.000Z",
-            sent(WikiMonitorsApi.setMaintenance("n", "m", until, note = null)).jsonObject["maintenanceUntil"]?.jsonPrimitive?.content,
+            sent(WikiMonitorsApi.setMaintenance(WikiDoor.Team("n"), "m", until, note = null)).jsonObject["maintenanceUntil"]?.jsonPrimitive?.content,
         )
     }
 
     @Test fun `incidents, changelog and updates`() {
-        assertEquals(json("""{"action":"acknowledge"}"""), sent(WikiMonitorsApi.acknowledgeIncident("n", "i")))
+        assertEquals(json("""{"action":"acknowledge"}"""), sent(WikiMonitorsApi.acknowledgeIncident(WikiDoor.Team("n"), "i")))
         assertEquals(
             json("""{"action":"update","status":"monitoring","message":"Watching","isPublic":false}"""),
-            sent(WikiMonitorsApi.updateIncident("n", "i", WikiIncidentStatus.MONITORING, "Watching", isPublic = false)),
+            sent(WikiMonitorsApi.updateIncident(WikiDoor.Team("n"), "i", WikiIncidentStatus.MONITORING, "Watching", isPublic = false)),
         )
-        assertEquals(json("""{"status":"APPROVED"}"""), sent(WikiChangelogApi.setApproved("n", "c", true)))
+        assertEquals(json("""{"status":"APPROVED"}"""), sent(WikiChangelogApi.setApproved(WikiDoor.Team("n"), "c", true)))
         assertEquals(
             json("""{"platform":"WEB","version":"2.0","title":"New","status":"PENDING"}"""),
-            sent(WikiChangelogApi.add("n", WikiChangeDraft(platform = "WEB", version = "2.0", title = "New"))),
+            sent(WikiChangelogApi.add(WikiDoor.Team("n"), WikiChangeDraft(platform = "WEB", version = "2.0", title = "New"))),
         )
         assertEquals(
             json("""{"weekStart":"2026-12-21","subject":"S","body":"B"}"""),
-            sent(WikiUpdatesApi.publish("n", WikiUpdateDraft("2026-12-21", "S", "B"))),
+            sent(WikiUpdatesApi.publish(WikiDoor.Team("n"), WikiUpdateDraft("2026-12-21", "S", "B"))),
         )
     }
 
@@ -81,13 +82,13 @@ class WikiRequestBodyTests {
     }
 
     @Test fun `the Launchpad's writes send only what changed`() {
-        assertEquals(json("""{"link":""}"""), sent(WikiLaunchpadApi.patchItem("n", "l1", WikiLaunchpadPatch(link = ""))))
+        assertEquals(json("""{"link":""}"""), sent(WikiLaunchpadApi.patchItem(WikiDoor.Team("n"), "l1", WikiLaunchpadPatch(link = ""))))
         assertEquals(
             json("""{"status":"NA"}"""),
-            sent(WikiLaunchpadApi.patchItem("n", "l1", WikiLaunchpadPatch(status = WikiLaunchpad.Status.NOT_NEEDED))),
+            sent(WikiLaunchpadApi.patchItem(WikiDoor.Team("n"), "l1", WikiLaunchpadPatch(status = WikiLaunchpad.Status.NOT_NEEDED))),
         )
-        assertEquals(json("""{"answers":{"f":["a","b"]}}"""), sent(WikiLaunchpadApi.answer("n", "f", WikiAnswer.Choices(listOf("a", "b")))))
-        assertEquals(json("""{"answers":{"f":true}}"""), sent(WikiLaunchpadApi.answer("n", "f", WikiAnswer.Flag(true))))
+        assertEquals(json("""{"answers":{"f":["a","b"]}}"""), sent(WikiLaunchpadApi.answer(WikiDoor.Team("n"), "f", WikiAnswer.Choices(listOf("a", "b")))))
+        assertEquals(json("""{"answers":{"f":true}}"""), sent(WikiLaunchpadApi.answer(WikiDoor.Team("n"), "f", WikiAnswer.Flag(true))))
     }
 }
 

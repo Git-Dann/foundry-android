@@ -36,13 +36,18 @@ class DownloadedFile(val data: ByteArray, val mimeType: String?, val suggestedFi
 
 /**
  * The only way the app talks to Foundry: an [Endpoint] goes in, its typed response or an [ApiError]
- * comes out. It sends the signed-in person's own token and nothing else; there is no fallback key.
+ * comes out. It sends the signed-in person's own credential and nothing else; there is no fallback key.
  */
 class ApiClient(
     val baseUrl: HttpUrl,
     val credentials: CredentialStore,
     val cache: ResponseCache,
     client: OkHttpClient = OkHttpClient(),
+    /**
+     * Set for a client signed in to their portal. This client then sends their wiki cookie and never
+     * a token, and only reaches the wiki's own routes.
+     */
+    private val portal: PortalStore? = null,
 ) {
     // Redirects are never followed to another host with the token attached: OkHttp drops the
     // Authorization header on a host change.
@@ -62,10 +67,33 @@ class ApiClient(
             // Kept only if the person who asked is still signed in: an answer that lands after
             // sign-out must not be shown to the next person.
             if (endpoint.method == HttpMethod.GET && endpoint.authenticated &&
-                request.header("Authorization") == credentials.current()?.let { "Bearer ${it.raw}" }
+                credential()?.let { (name, value) -> request.header(name) == value } == true
             ) cache.write(body, cache.key(endpoint.path, endpoint.query))
             decoded
         }
+    }
+
+    /** What proves who's asking, as the header it goes in. */
+    private fun credential(): Pair<String, String>? =
+        if (portal != null) portal.current()?.let { "Cookie" to it.header }
+        else credentials.current()?.let { "Authorization" to "Bearer ${it.raw}" }
+
+    /**
+     * `POST /api/portal/login`: a client's email and password, as their portal takes them. The
+     * answer's cookies are the session.
+     */
+    suspend fun portalSignIn(email: String, password: String): PortalSignIn {
+        val endpoint: Endpoint<PortalLoginReply> =
+            send(HttpMethod.POST, "api/portal/login", mapOf("email" to email, "password" to password), authenticated = false)
+        val (code, headers, body) = perform(http, makeRequest(endpoint)) { Triple(it.code, it.headers, it.body.bytes()) }
+        if (code == 429) throw ApiError.RateLimited
+        if (code !in 200..299) throw failure(code, body, authenticated = false)
+        val reply = decode(endpoint, body)
+        if (reply.staff == true) return PortalSignIn.Staff
+        return PortalSignIn.Client(
+            PortalSession.of(email, reply, headers, baseUrl)
+                ?: throw ApiError.Rejected("Foundry sent a sign-in this app can\u2019t use. Update the app and try again."),
+        )
     }
 
     /** What this request returned last time, if it was kept. Never a network call. */
@@ -134,8 +162,11 @@ class ApiClient(
         endpoint.headers.forEach { (name, value) -> builder.header(name, value) }
         if (endpoint.authenticated) {
             // No credential means no request: a call must never go out with someone else's authority.
-            val token = credentials.current() ?: throw ApiError.SignedOut
-            builder.header("Authorization", "Bearer ${token.raw}")
+            val (name, value) = credential() ?: throw ApiError.SignedOut
+            // A client's session only opens their wiki. A team route reached with it is a mistake in
+            // the app, and must not go out at all.
+            if (portal != null && !endpoint.path.startsWith("api/wiki/")) throw ApiError.Forbidden("That isn\u2019t part of your wiki.")
+            builder.header(name, value)
         }
         return builder.build()
     }
@@ -170,7 +201,7 @@ class ApiClient(
     private fun refused(code: Int, body: ByteArray, authenticated: Boolean): ApiError {
         val failure = failure(code, body, authenticated)
         // The server refused this credential: erase it, so the whole app returns to sign-in at once.
-        if (failure == ApiError.SignedOut && authenticated) credentials.invalidate()
+        if (failure == ApiError.SignedOut && authenticated) portal?.invalidate() ?: credentials.invalidate()
         return failure
     }
 

@@ -6,6 +6,7 @@ import uk.co.gitwork.foundry.core.api.Endpoint
 import uk.co.gitwork.foundry.core.api.HttpMethod
 import uk.co.gitwork.foundry.core.api.ObjectReader
 import uk.co.gitwork.foundry.core.api.Timestamp
+import uk.co.gitwork.foundry.core.api.WikiDoor
 import uk.co.gitwork.foundry.core.api.get
 import uk.co.gitwork.foundry.core.api.readList
 import uk.co.gitwork.foundry.core.api.send
@@ -97,11 +98,11 @@ internal fun courseKey(name: String): String {
 }
 
 object CourseRequestsApi {
-    fun list(clientSlug: String): Endpoint<WikiCourseRequests> = get(wikiPath(clientSlug, "course-requests"))
+    fun list(door: WikiDoor): Endpoint<WikiCourseRequests> = get(door.path("course-requests"))
 
     /** NEW · SENT · ADDED · REJECTED */
-    fun setStatus(clientSlug: String, id: String, status: String): Endpoint<WikiCourseRequests.CourseRequest> =
-        send(HttpMethod.PATCH, wikiPath(clientSlug, "course-requests/${id.urlPathEncoded}"), mapOf("status" to status))
+    fun setStatus(door: WikiDoor, id: String, status: String): Endpoint<WikiCourseRequests.CourseRequest> =
+        send(HttpMethod.PATCH, door.path("course-requests/${id.urlPathEncoded}"), mapOf("status" to status))
 }
 
 /**

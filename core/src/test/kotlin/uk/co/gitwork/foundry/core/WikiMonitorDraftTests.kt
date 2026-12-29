@@ -11,6 +11,7 @@ import org.junit.Test
 import uk.co.gitwork.foundry.core.api.Endpoint
 import uk.co.gitwork.foundry.core.api.FoundryJson
 import uk.co.gitwork.foundry.core.api.HttpMethod
+import uk.co.gitwork.foundry.core.api.WikiDoor
 import uk.co.gitwork.foundry.core.model.*
 
 private fun sent(endpoint: Endpoint<*>): JsonObject = FoundryJson.parseToJsonElement(endpoint.body!!.decodeToString()).jsonObject
@@ -40,33 +41,33 @@ class WikiMonitorDraftTests {
 
     @Test fun `a heartbeat keeps its type and address`() {
         val ready = WikiMonitorDraft(name = "Nightly", type = null, target = null).ready!!
-        val sent = sent(WikiMonitorsApi.edit("a", "m", ready))
+        val sent = sent(WikiMonitorsApi.edit(WikiDoor.Team("a"), "m", ready))
         assertNull(sent["type"])
         assertNull(sent["target"])
         assertEquals("Nightly", sent.text("name"))
     }
 
     @Test fun `the routes`() {
-        val add = WikiMonitorsApi.add("a", WikiMonitorDraft(name = "Site", target = "https://a.com"))
+        val add = WikiMonitorsApi.add(WikiDoor.Team("a"), WikiMonitorDraft(name = "Site", target = "https://a.com"))
         assertEquals(HttpMethod.POST, add.method)
         assertEquals("api/clients/a/wiki/monitors", add.path)
         assertEquals("production", sent(add).text("environment"))
-        assertEquals("api/clients/a/wiki/monitors/m", WikiMonitorsApi.delete("a", "m").path)
-        assertEquals(HttpMethod.DELETE, WikiMonitorsApi.delete("a", "m").method)
-        assertEquals("api/clients/a/wiki/intake-items/r", WikiRequestsApi.delete("a", "r").path)
-        assertEquals("api/clients/a/wiki/changelog/c", WikiChangelogApi.delete("a", "c").path)
+        assertEquals("api/clients/a/wiki/monitors/m", WikiMonitorsApi.delete(WikiDoor.Team("a"), "m").path)
+        assertEquals(HttpMethod.DELETE, WikiMonitorsApi.delete(WikiDoor.Team("a"), "m").method)
+        assertEquals("api/clients/a/wiki/intake-items/r", WikiRequestsApi.delete(WikiDoor.Team("a"), "r").path)
+        assertEquals("api/clients/a/wiki/changelog/c", WikiChangelogApi.delete(WikiDoor.Team("a"), "c").path)
     }
 
     @Test fun `an unchanged date is left out of a changelog edit`() {
-        val sent = sent(WikiChangelogApi.edit("a", "c", WikiChangeEdit(version = "1.0", title = "T", body = "", releasedAt = null)))
+        val sent = sent(WikiChangelogApi.edit(WikiDoor.Team("a"), "c", WikiChangeEdit(version = "1.0", title = "T", body = "", releasedAt = null)))
         assertNull(sent["releasedAt"])
         assertEquals("", sent.text("body"))
     }
 
     /** A site that's down takes up to 40 seconds to answer, past the usual limit. */
     @Test fun `adding and checking wait for the check`() {
-        assertEquals(60L, WikiMonitorsApi.add("a", WikiMonitorDraft()).timeoutSeconds)
-        assertEquals(60L, WikiMonitorsApi.run("a", "m").timeoutSeconds)
+        assertEquals(60L, WikiMonitorsApi.add(WikiDoor.Team("a"), WikiMonitorDraft()).timeoutSeconds)
+        assertEquals(60L, WikiMonitorsApi.run(WikiDoor.Team("a"), "m").timeoutSeconds)
     }
 
     @Test fun `a monitor's own settings fill the form`() {
@@ -91,9 +92,9 @@ class WikiMentionTests {
 
     /** Someone whose name was deleted again from the reply isn't told. */
     @Test fun `only names still in the reply are sent`() {
-        val words = WikiRequestsApi.reply("a", "r", "Thanks @Priya Shah", mentions = people)
+        val words = WikiRequestsApi.reply(WikiDoor.Team("a"), "r", "Thanks @Priya Shah", mentions = people)
         assertEquals(FoundryJson.parseToJsonElement("""{"body":"Thanks @Priya Shah","mentionIds":["team:1"]}"""), sent(words))
-        val form = WikiRequestsApi.reply("a", "r", "@Shane Poole", mentions = people, jpeg = byteArrayOf(1)).body!!
+        val form = WikiRequestsApi.reply(WikiDoor.Team("a"), "r", "@Shane Poole", mentions = people, jpeg = byteArrayOf(1)).body!!
         assertTrue("name=\"mentionIds\"\r\n\r\n[\"client:2\"]\r\n" in form.decodeToString())
     }
 }
