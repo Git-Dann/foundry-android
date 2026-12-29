@@ -1,3 +1,11 @@
 <resources>
     <string name="app_name">Foundry</string>
+    <string name="widget_needs_you">Needs you</string>
+    <string name="widget_needs_you_about">What’s waiting on you, with its button</string>
+    <string name="widget_today">Today</string>
+    <string name="widget_today_about">Your next meetings, and to-dos to tick</string>
+    <string name="widget_monitors">Monitors</string>
+    <string name="widget_monitors_about">Whether every service is up</string>
+    <string name="tile_record">Record a note</string>
+    <string name="tile_new_task">New task</string>
 </resources>

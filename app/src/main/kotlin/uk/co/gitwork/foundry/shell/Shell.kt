@@ -92,6 +92,7 @@ import uk.co.gitwork.foundry.share.ShareSheet
 import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.wiki.wikiEntries
 import uk.co.gitwork.foundry.work.workEntries
+import uk.co.gitwork.foundry.widgets.Widgets
 
 /** For a card that grows into the page it opens (`Modifier.sharedBounds`). */
 val LocalSharedTransition = staticCompositionLocalOf<SharedTransitionScope> { error("No SharedTransitionScope") }
@@ -110,7 +111,8 @@ fun Shell() {
 
     LifecycleResumeEffect(app) {
         val refreshing = scope.launch { app.refresh(); app.bell.refreshCounts() }
-        onPauseOrDispose { refreshing.cancel() }
+        // What was done in the app shows on the home screen it goes back to.
+        onPauseOrDispose { refreshing.cancel(); Widgets.refresh(context) }
     }
     val canUseDispatch = app.me?.canUseDispatch == true
     val assistant = AssistantFunctions.Access(clients = app.canOpenClients, backstage = app.canUseBackstage, monitors = app.canSeeMonitors, team = app.isInternal)

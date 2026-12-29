@@ -16,6 +16,7 @@ import uk.co.gitwork.foundry.notifications.NoticeActions
 import uk.co.gitwork.foundry.notifications.Notices
 import uk.co.gitwork.foundry.notifications.Push
 import uk.co.gitwork.foundry.shell.AppRequest
+import uk.co.gitwork.foundry.widgets.Widgets
 
 /** What the phone does for someone outside the app while they're signed in: shortcuts, notifications, tiles and widgets. */
 object SignedInExtras {
@@ -26,6 +27,8 @@ object SignedInExtras {
         Notices.start(context, isClient = false)
         NewsCheck.start(context)
         Push.start(context)
+        Widgets.refresh(context)
+        context.foundry.scope.launch { Widgets.offerPreviews(context) }
         if (canRecord) { NoteNotices.start(context); context.foundry.recordings.start() }
         val shortcuts = listOfNotNull(
             shortcut(context, "record", "Record", R.drawable.shortcut_record, AppRequest.record(context)).takeIf { canRecord },
@@ -55,6 +58,7 @@ object SignedInExtras {
         NewsCheck.stop(context)
         context.foundry.scope.launch { AssistantFunctions.set(context, null) }
         NoticeActions.clear(context)
+        Widgets.clear(context)
         // Conversations too: they carry a colleague's name and photo.
         ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED)
             .map { it.id }.filter { it !in ids }.let { ShortcutManagerCompat.removeLongLivedShortcuts(context, it) }
