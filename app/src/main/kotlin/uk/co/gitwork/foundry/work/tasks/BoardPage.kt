@@ -77,7 +77,7 @@ private fun Board(route: BoardRoute, model: BoardModel) {
     val snackbar = LocalSnackbar.current
     var searching by rememberSaveable { mutableStateOf(false) }
     var showsArchive by remember { mutableStateOf(false) }
-    var addingTo by remember { mutableStateOf<String?>(null) }
+    var addingTo by rememberSaveable { mutableStateOf<String?>(null) }
     val name = model.client?.name ?: route.name
     val opening = model.lanes.openingPage()
     val pager = rememberPagerState { model.lanes.size }

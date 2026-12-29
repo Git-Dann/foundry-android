@@ -10,15 +10,20 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import uk.co.gitwork.foundry.core.api.ApiClient
 import uk.co.gitwork.foundry.core.api.ApiError
 import uk.co.gitwork.foundry.core.api.FieldChange
+import uk.co.gitwork.foundry.core.api.FoundryJson
 import uk.co.gitwork.foundry.core.model.BoardLane
 import uk.co.gitwork.foundry.core.model.ClientTask
 import uk.co.gitwork.foundry.core.model.DispatchDraftApi
@@ -62,7 +67,7 @@ sealed interface TaskFormMode {
 
 /** What a task form holds, and how it becomes a new task or a change to one. */
 @Stable
-private class TaskFormState(mode: TaskFormMode) {
+internal class TaskFormState(mode: TaskFormMode) {
     val editing = (mode as? TaskFormMode.Edit)?.task
     val asksForClient = mode is TaskFormMode.New && mode.client == null
     private val start = (mode as? TaskFormMode.New)?.start ?: TaskFormMode.Start()
@@ -104,15 +109,18 @@ private class TaskFormState(mode: TaskFormMode) {
             return if (choices.categories.any { it.id == own.id }) choices.categories else listOf(own) + choices.categories
         }
 
-    /** The column always is one this client's board really has; another client's release doesn't come along. */
-    fun settle() {
-        if (lanes.none { it.id == laneId }) {
+    /**
+     * The column always is one this client's board really has; another client's release doesn't come
+     * along. Until [isFresh], a list with nothing in it may just not have been kept on this phone.
+     */
+    fun settle(isFresh: Boolean) {
+        if (lanes.none { it.id == laneId } && (isFresh || choices.columns.isNotEmpty())) {
             val status = TaskStatus.of(laneId) ?: TaskStatus.BACKLOG
             laneId = TaskBoard.defaultColumn(status, choices.columns)?.id ?: status.name
         }
         if (editing == null) {
-            if (choices.releases.none { it.id == releaseId }) releaseId = null
-            if (choices.categories.none { it.id == categoryId }) categoryId = null
+            if (choices.releases.none { it.id == releaseId } && (isFresh || choices.releases.isNotEmpty())) releaseId = null
+            if (choices.categories.none { it.id == categoryId } && (isFresh || choices.categories.isNotEmpty())) categoryId = null
         }
     }
 
@@ -157,6 +165,41 @@ private class TaskFormState(mode: TaskFormMode) {
         val column = lane?.columnId ?: return made
         return try { api.send(TasksApi.move(made.id, status, made.orderKey, column)) } catch (_: ApiError) { made }
     }
+
+    /** What was typed and chosen: what the form was opened on comes from its mode, and the lists load again. */
+    @Serializable
+    private data class Filled(
+        val title: String, val details: String, val criteria: String, val client: TaskClientRef?, val laneId: String, val assignees: List<TaskUserRef>,
+        val due: String?, val priority: TaskPriority, val label: TaskLabel?, val releaseId: String?, val categoryId: String?, val estimate: String,
+    )
+
+    companion object {
+        fun saver(mode: TaskFormMode) = Saver<TaskFormState, String>(
+            save = {
+                FoundryJson.encodeToString(Filled(
+                    it.title, it.details, it.criteria, it.client, it.laneId, it.assignees, it.due?.toString(), it.priority, it.label, it.releaseId, it.categoryId, it.estimate,
+                ))
+            },
+            restore = { text ->
+                runCatching { FoundryJson.decodeFromString<Filled>(text) }.getOrNull()?.let { filled ->
+                    TaskFormState(mode).apply {
+                        title = filled.title
+                        details = filled.details
+                        criteria = filled.criteria
+                        client = filled.client
+                        laneId = filled.laneId
+                        assignees = filled.assignees
+                        due = filled.due?.let(LocalDate::parse)
+                        priority = filled.priority
+                        label = filled.label
+                        releaseId = filled.releaseId
+                        categoryId = filled.categoryId
+                        estimate = filled.estimate
+                    }
+                }
+            },
+        )
+    }
 }
 
 /** 4, 2.5: no ".0" on a whole number of hours. */
@@ -167,7 +210,7 @@ internal fun hours(value: Double): String = if (value % 1.0 == 0.0) value.toLong
 fun TaskForm(mode: TaskFormMode, onDismiss: () -> Unit, onSaved: (ClientTask) -> Unit) {
     val app = LocalApp.current
     val api = app.api
-    val state = remember(mode) { TaskFormState(mode) }
+    val state = rememberSaveable(mode, saver = TaskFormState.saver(mode)) { TaskFormState(mode) }
     var drafting by remember { mutableStateOf<DispatchDraftField?>(null) }
     var choosingClient by remember { mutableStateOf(false) }
     var choosingPeople by remember { mutableStateOf(false) }
@@ -177,9 +220,9 @@ fun TaskForm(mode: TaskFormMode, onDismiss: () -> Unit, onSaved: (ClientTask) ->
     LaunchedEffect(clientId) {
         if (clientId == null) return@LaunchedEffect
         state.choices = TaskChoices.cached(api, clientId)
-        state.settle()
+        state.settle(isFresh = false)
         state.choices = TaskChoices.load(api, clientId)
-        state.settle()
+        state.settle(isFresh = true)
     }
     LaunchedEffect(clientId) {
         state.canDraft = false

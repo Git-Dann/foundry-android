@@ -5,7 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import uk.co.gitwork.foundry.mywork.MyWorkItem
 import uk.co.gitwork.foundry.mywork.MyWorkState
@@ -15,6 +15,7 @@ import uk.co.gitwork.foundry.shell.ToDoRoute
 import uk.co.gitwork.foundry.ui.DetailPage
 import uk.co.gitwork.foundry.ui.EmptyState
 import uk.co.gitwork.foundry.ui.LoadingState
+import uk.co.gitwork.foundry.work.kept
 
 /** A to-do opened from outside the Work tab: a widget or a shortcut. */
 @Composable
@@ -23,7 +24,7 @@ fun ToDoPage(route: ToDoRoute) {
     val work = rememberWork()
     val store = work.store ?: return
     val state by store.state.collectAsState()
-    var item by remember { mutableStateOf<MyWorkItem?>(null) }
+    var item by rememberSaveable(stateSaver = kept<MyWorkItem?>()) { mutableStateOf(null) }
     val clients = LocalApp.current.clientBook
     LaunchedEffect(clients) { if (clients.clients == null) clients.refresh() }
     LaunchedEffect(store) { if (state.item(route.id) == null) store.load() }

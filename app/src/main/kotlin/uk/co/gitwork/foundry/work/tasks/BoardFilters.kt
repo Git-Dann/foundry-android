@@ -17,6 +17,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,9 +28,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.core.api.ApiError
 import uk.co.gitwork.foundry.core.model.BoardFilter
 import uk.co.gitwork.foundry.core.model.ClientTask
@@ -41,6 +44,7 @@ import uk.co.gitwork.foundry.ui.FullScreenDialog
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.Loadable
 import uk.co.gitwork.foundry.ui.LoadableContent
+import uk.co.gitwork.foundry.ui.MessageDialog
 import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.TextFieldRow
 import uk.co.gitwork.foundry.ui.group
@@ -104,7 +108,17 @@ private fun <T : Any> MenuChip(name: String, chosen: T?, options: List<T>, any: 
 
 /** Off the board but not gone. */
 @Composable
-fun ArchivedTasks(model: BoardModel, onDismiss: () -> Unit) = FullScreenDialog(onDismiss) {
+fun ArchivedTasks(model: BoardModel, onDismiss: () -> Unit) {
+    // The task on its way back. The page waits for it, so a refusal is always said.
+    var restoring by remember { mutableStateOf<String?>(null) }
+    val close = { if (restoring == null) onDismiss() }
+    FullScreenDialog(close) { Archive(model, restoring, { restoring = it }, close) }
+}
+
+@Composable
+private fun Archive(model: BoardModel, restoring: String?, onRestoring: (String?) -> Unit, close: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var failure by remember { mutableStateOf<String?>(null) }
     var state by remember { mutableStateOf<Loadable<List<ClientTask>>>(Loadable.Loading) }
     var tries by remember { mutableIntStateOf(0) }
     var text by remember { mutableStateOf("") }
@@ -114,7 +128,7 @@ fun ArchivedTasks(model: BoardModel, onDismiss: () -> Unit) = FullScreenDialog(o
     }
     Scaffold(
         topBar = {
-            TopAppBar({ Text("Archived tasks") }, navigationIcon = { IconButton(onDismiss) { Icon(Icons.Rounded.Close, "Close") } }, colors = pageBarColours())
+            TopAppBar({ Text("Archived tasks") }, navigationIcon = { IconButton(close) { Icon(Icons.Rounded.Close, "Close") } }, colors = pageBarColours())
         },
         containerColor = FoundryTheme.page,
     ) { padding ->
@@ -126,9 +140,12 @@ fun ArchivedTasks(model: BoardModel, onDismiss: () -> Unit) = FullScreenDialog(o
                     group(shown, key = { it.id }) { task, position ->
                         GroupRow(task.title, Modifier.animateItem(), position, supporting = task.status.label, trailing = {
                             TextButton({
-                                model.restore(task)
-                                state = Loadable.Ready(tasks.filter { it.id != task.id })
-                            }) { Text("Restore") }
+                                onRestoring(task.id)
+                                scope.launch {
+                                    failure = try { model.restore(task) } finally { onRestoring(null) }
+                                    if (failure == null) state = Loadable.Ready(tasks.filter { it.id != task.id })
+                                }
+                            }, enabled = restoring == null) { if (restoring == task.id) LoadingIndicator(Modifier.size(24.dp)) else Text("Restore") }
                         })
                     }
                     if (shown.isEmpty()) item { EmptyState("No matching tasks", modifier = Modifier.fillParentMaxSize()) }
@@ -136,4 +153,5 @@ fun ArchivedTasks(model: BoardModel, onDismiss: () -> Unit) = FullScreenDialog(o
             }
         }
     }
+    failure?.let { MessageDialog("Couldn\u2019t restore it", it) { failure = null } }
 }

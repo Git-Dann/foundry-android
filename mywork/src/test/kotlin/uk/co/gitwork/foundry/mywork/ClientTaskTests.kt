@@ -47,6 +47,13 @@ class ClientTaskTests {
         assertEquals("Call the printer", store.state.value.tasks.first().title)
     }
 
+    @Test fun `a to-do goes to the board with the words as they read now`() = runTest {
+        val store = store(listOf(MyWorkItem("i", "Call", note = "Old")))
+        assertNull(store.makeClientTask(MyWorkItem("i", "Call the printer", note = "Ask about the proofs"), client, me))
+        val task = store.state.value.tasks.single()
+        assertEquals("Call the printer" to "Ask about the proofs", task.title to task.description)
+    }
+
     @Test fun `a title too long for a task is kept whole in the description`() {
         val title = "a".repeat(300)
         val draft = MyWorkStore.clientTaskDraft(MyWorkItem("i", title, note = "n"), clientId = "c1", me = "me")

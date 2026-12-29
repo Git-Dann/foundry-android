@@ -155,7 +155,8 @@ internal fun delete(item: MyWorkItem, work: WorkModel, snackbar: SnackbarHostSta
     work.run { it.delete(item) }
     snackbar.currentSnackbarData?.dismiss()
     if (snackbar.showSnackbar("Deleted", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
-        val back = store.add(MyWorkDraft(item.title, item.note, item.listId, item.dueDate, item.dueTime, item.repeats)) ?: return@run
+        // A finished one goes back without its repeat, or finishing it again would make the next one twice.
+        val back = store.add(MyWorkDraft(item.title, item.note, item.listId, item.dueDate, item.dueTime, item.repeats.takeIf { !item.isDone })) ?: return@run
         // Where it was in its list, and how far it had got.
         store.update(back, MyWorkPatch(status = item.status, orderKey = item.orderKey))
     }

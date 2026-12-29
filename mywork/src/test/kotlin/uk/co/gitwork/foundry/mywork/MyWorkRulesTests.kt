@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.ZoneId
 import uk.co.gitwork.foundry.core.api.FieldChange
 import uk.co.gitwork.foundry.core.api.FoundryJson
 import uk.co.gitwork.foundry.core.model.ClientTask
@@ -49,6 +50,19 @@ class MyWorkRulesTests {
         assertEquals(listOf("i:overdue", "i:today-9am", "i:today-3pm", "i:today-untimed", "t:t-due", "t:t-doing"), rows.open.map { it.id })
         // Only what was finished today lingers.
         assertEquals(listOf("i:done-today"), rows.done.map { it.id })
+    }
+
+    @Test fun `finished today is by the person's own day, not UTC's`() {
+        // Half past midnight on the 10th in London is 7.30pm on the 9th in New York.
+        val late = listOf(item("late", due = "2026-12-01", completed = "2026-12-10T00:30:00.000Z"))
+        fun done(zone: String, today: String) =
+            MyWorkRules.rows(MyWorkPlace.Today, late, emptyList(), today, zone = ZoneId.of(zone)).done.size
+        assertEquals(1, done("Europe/London", "2026-12-10"))
+        assertEquals(0, done("America/New_York", "2026-12-10"))
+        assertEquals(1, done("America/New_York", "2026-12-09"))
+        // Early on the 11th in Karachi is still the 10th in UTC.
+        val early = listOf(item("early", due = "2026-12-01", completed = "2026-12-10T20:30:00.000Z"))
+        assertEquals(1, MyWorkRules.rows(MyWorkPlace.Today, early, emptyList(), "2026-12-11", zone = ZoneId.of("Asia/Karachi")).done.size)
     }
 
     @Test fun `an active task shows in Today, not Upcoming`() {

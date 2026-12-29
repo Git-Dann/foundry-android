@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.core.api.ApiError
 import uk.co.gitwork.foundry.core.api.FieldChange
@@ -17,7 +18,6 @@ import uk.co.gitwork.foundry.core.model.TaskComment
 import uk.co.gitwork.foundry.core.model.TaskDetail
 import uk.co.gitwork.foundry.core.model.TaskDraft
 import uk.co.gitwork.foundry.core.model.TaskFeedback
-import uk.co.gitwork.foundry.core.model.TaskFlag
 import uk.co.gitwork.foundry.core.model.TaskMentions
 import uk.co.gitwork.foundry.core.model.TaskPatch
 import uk.co.gitwork.foundry.core.model.TaskPerson
@@ -119,6 +119,20 @@ class TaskModel(private val app: AppModel, private val id: String) : ViewModel()
         }
     }
 
+    /**
+     * As [change], for a form that stays open until it's saved. Null when it was, else what went
+     * wrong. It's sent from here, so turning the phone doesn't stop it halfway.
+     */
+    private suspend fun save(patch: TaskPatch): String? = viewModelScope.async {
+        val before = task ?: return@async null
+        try {
+            keep(api.send(TasksApi.update(id, patch)).keepingDetails(before))
+            null
+        } catch (error: ApiError) {
+            error.message
+        }
+    }.await()
+
     private suspend fun undo(before: ClientTask, error: ApiError) {
         show(before)
         failure = error.message
@@ -138,18 +152,13 @@ class TaskModel(private val app: AppModel, private val id: String) : ViewModel()
         }
     }
 
-    fun block(reason: String) {
-        change((task ?: return).copy(blockedReason = reason), TaskPatch(blockedReason = FieldChange(reason)))
-    }
+    suspend fun block(reason: String): String? = save(TaskPatch(blockedReason = FieldChange(reason)))
 
     fun unblock() {
         change((task ?: return).copy(blockedReason = null, blockedResponse = null), TaskPatch(blockedReason = FieldChange.clear))
     }
 
-    fun flag(note: String) {
-        val by = app.user?.let { TaskUserRef(it.id, app.name) }
-        change((task ?: return).copy(flag = TaskFlag(Instant.now().toString(), by, note.ifEmpty { null })), TaskPatch(flag = FieldChange(TaskPatch.Flag(note.ifEmpty { null }))))
-    }
+    suspend fun flag(note: String): String? = save(TaskPatch(flag = FieldChange(TaskPatch.Flag(note.ifEmpty { null }))))
 
     fun unflag() {
         change((task ?: return).copy(flag = null), TaskPatch(flag = FieldChange.clear))

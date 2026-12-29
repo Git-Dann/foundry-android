@@ -13,6 +13,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import uk.co.gitwork.foundry.core.api.ApiError
 import uk.co.gitwork.foundry.core.model.ClientTask
 import uk.co.gitwork.foundry.core.model.TaskStatus
 import uk.co.gitwork.foundry.mywork.MyWorkStore
@@ -51,6 +52,12 @@ class WorkModel(private val app: AppModel) : ViewModel() {
     fun run(work: suspend (MyWorkStore) -> Unit) {
         val store = store ?: return
         session?.launch { work(store) }
+    }
+
+    /** For a form that stays open until it's saved. Null when it was, else what went wrong. */
+    suspend fun save(work: suspend (MyWorkStore) -> String?): String? {
+        val store = store ?: return ApiError.SignedOut.message
+        return work(store)
     }
 
     fun setStatus(task: ClientTask, status: TaskStatus) = run { store ->
