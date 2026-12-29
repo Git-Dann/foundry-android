@@ -34,6 +34,9 @@ class UploaderTests {
     private lateinit var store: RecordingStore
     private lateinit var uploader: Uploader
     private var now = 1_000_000L
+    private val refused = ArrayList<String>()
+    private val harbour = LocalRecording.Filing("c1", "Harbour")
+    private val oak = LocalRecording.Filing("c2", "Oak & Ash")
 
     private class FakeFoundry : Dispatcher() {
         val asked = ArrayList<String>()
@@ -41,6 +44,10 @@ class UploaderTests {
         val held = sortedMapOf<Int, ByteArray>()
         var words: String? = null
         var marks: String? = null
+        /** Every new title and client, as it was sent. */
+        val changes = ArrayList<String>()
+        /** Done while that request is in the air. */
+        var during: Pair<String, () -> Unit>? = null
         var deleted = false
         /** Answers this instead, the next time a request like this comes. */
         val instead = ArrayList<Pair<String, MockResponse>>()
@@ -50,6 +57,8 @@ class UploaderTests {
         override fun dispatch(request: RecordedRequest): MockResponse {
             val what = "${request.method} ${request.url.encodedPath.removePrefix("/api/recordings")}"
             asked += what
+            if (what == "PATCH /note1") request.body!!.utf8().takeIf { "bookmarks" !in it }?.let { changes += it }
+            during?.takeIf { what.startsWith(it.first) }?.let { during = null; it.second() }
             instead.firstOrNull { what.startsWith(it.first) }?.let { instead.remove(it); return it.second }
             if (request.headers["Authorization"]?.startsWith("Bearer ") != true) return answer(401)
             return when {
@@ -79,7 +88,7 @@ class UploaderTests {
         server.start()
         val credentials = CredentialStore(InMemorySecretStore()).apply { store(testToken()) }
         store = RecordingStore(folder.newFolder("recordings"))
-        uploader = Uploader(store, ApiClient(server.url("/"), credentials, cache = ResponseCache(folder.newFolder("cache")))) { now }
+        uploader = Uploader(store, ApiClient(server.url("/"), credentials, cache = ResponseCache(folder.newFolder("cache"))), { refused += it }) { now }
     }
     @After fun stop() = server.close()
 
@@ -271,6 +280,133 @@ class UploaderTests {
         assertNull(store.get("r1")!!.client)
     }
 
+    @Test fun `deleting one Foundry had refused still deletes Foundry's copy`() = runBlocking {
+        store.sample()
+        foundry.instead += "POST /uploads/up1/complete" to foundry.answer(422)
+        uploader.run("u1")
+        assertTrue(upload().stuck)
+        store.delete("r1")
+        assertEquals("it isn't told to wait", LocalRecording.Upload(offered = true, uploadId = "up1", sent = setOf(0, 1, 2)), upload())
+        assertNull(uploader.run("u1"))
+        assertTrue(foundry.deleted)
+        assertNull(store.get("r1"))
+    }
+
+    @Test fun `a deletion that got stuck in an older version, or is refused, is still tried`() = runBlocking {
+        store.sample()
+        store.update("r1") { it.copy(deleting = true, upload = LocalRecording.Upload(uploadId = "up1", stuck = true)) }
+        foundry.instead += "DELETE" to foundry.answer(409)
+        val next = uploader.run("u1")!!
+        assertTrue("but not hammered", next > now)
+        now = next
+        assertNull(uploader.run("u1"))
+        assertTrue(foundry.deleted)
+    }
+
+    @Test fun `deleted while its words were being sent, it goes from Foundry as well`() = runBlocking {
+        store.sample(); transcribed()
+        foundry.during = "POST /uploads/up1/transcript" to { runBlocking { store.delete("r1") } }
+        val next = uploader.run("u1")
+        assertTrue("there's still that to do", next != null)
+        now = maxOf(now, next!!)
+        assertNull(uploader.run("u1"))
+        assertTrue(foundry.deleted)
+        assertNull(store.get("r1"))
+    }
+
+    @Test fun `the name and the client go separately, and one refused doesn't lose the other`() = runBlocking {
+        store.sample()
+        store.update("r1") { it.copy(client = harbour, renamed = true, title = "Kick-off", upload = LocalRecording.Upload(uploadId = "up1")) }
+        foundry.parts = 0
+        foundry.instead += "PATCH /note1" to foundry.answer(200, "{}")
+        foundry.instead += "PATCH /note1" to foundry.answer(403, """{"error":"Not your client."}""")
+        uploader.run("u1")
+        assertEquals(listOf("""{"title":"Kick-off"}""", """{"clientId":"c1"}""", """{"clientId":null}"""), foundry.changes)
+        assertEquals(listOf("It couldn\u2019t be filed under Harbour, so only you can see it. Not your client."), refused)
+        assertNull(store.get("r1")!!.shownClient)
+        assertFalse(store.get("r1")!!.owesChange)
+    }
+
+    @Test fun `a client Foundry couldn't take just now is kept, and doesn't hold the words up`() = runBlocking {
+        for (code in listOf(500, 429, 402)) {
+            store.sample(); transcribed()
+            foundry.held.clear(); foundry.words = null; foundry.changes.clear()
+            store.update("r1") { it.filedUnder(harbour) }
+            foundry.instead += "PATCH /note1" to foundry.answer(code)
+            val next = uploader.run("u1")!!
+            assertTrue("$code", foundry.words != null)
+            assertEquals(harbour, store.get("r1")!!.shownClient)
+            assertTrue("the sound stays until all of it is told", store.file("r1", 0).exists())
+            now = next
+            assertNull(uploader.run("u1"))
+            assertEquals(2, foundry.changes.size)
+            assertNull(store.get("r1"))
+            assertEquals("note1", store.noteOf("r1"))
+        }
+        assertEquals(emptyList<String>(), refused)
+    }
+
+    @Test fun `one renamed and filed while its words were being sent is told before it's let go`() = runBlocking {
+        store.sample(); transcribed()
+        foundry.during = "POST /uploads/up1/transcript" to { runBlocking { store.update("r1") { it.renamedTo("Kick-off").filedUnder(oak) } } }
+        assertNull(uploader.run("u1"))
+        assertEquals(listOf("""{"title":"Kick-off"}""", """{"clientId":"c2"}"""), foundry.changes)
+        assertNull(store.get("r1"))
+    }
+
+    @Test fun `another client picked while one was being filed is the one it ends under`() = runBlocking {
+        store.sample()
+        store.update("r1") { it.filedUnder(harbour) }
+        foundry.during = "PATCH /note1" to { runBlocking { store.update("r1") { it.filedUnder(oak) } } }
+        now = maxOf(now, uploader.run("u1") ?: now)
+        assertEquals(oak, store.get("r1")!!.shownClient)
+        uploader.run("u1")
+        assertEquals("""{"clientId":"c2"}""", foundry.changes.last())
+        assertEquals(oak, store.get("r1")!!.filed)
+    }
+
+    /** Filed means the team can read it, so taking it back has to get there. */
+    @Test fun `taken back out of its client, even if the answer to filing it was lost`() = runBlocking {
+        store.sample()
+        store.update("r1") { it.filedUnder(harbour) }
+        uploader.run("u1")
+        assertEquals(harbour, store.get("r1")!!.shownClient)
+        store.update("r1") { it.filedUnder(null) }
+        assertNull(store.get("r1")!!.shownClient)
+        assertNull(uploader.run("u1"))
+        assertEquals("""{"clientId":null}""", foundry.changes.last())
+
+        store.update("r1") { it.filedUnder(oak) }
+        foundry.instead += "PATCH /note1" to foundry.answer(504)
+        now = uploader.run("u1")!!
+        store.update("r1") { it.filedUnder(null) }
+        assertNull(uploader.run("u1"))
+        assertEquals("""{"clientId":null}""", foundry.changes.last())
+        assertFalse(store.get("r1")!!.owesChange)
+    }
+
+    @Test fun `a change to a note Foundry has is told at once, and kept if it can't be`() = runBlocking {
+        store.sample()
+        uploader.run("u1")
+        foundry.asked.clear()
+        store.update("r1") { it.filedUnder(harbour) }
+        foundry.instead += "PATCH /note1" to foundry.answer(500)
+        uploader.tell("r1")
+        assertTrue(store.get("r1")!!.owesChange)
+        uploader.tell("r1")
+        assertFalse(store.get("r1")!!.owesChange)
+        assertEquals("only that", listOf("PATCH /note1", "PATCH /note1"), foundry.asked)
+    }
+
+    @Test fun `a title changed after a start whose answer was lost still gets there`() = runBlocking {
+        store.sample()
+        foundry.instead += "POST /uploads" to foundry.answer(504)
+        now = uploader.run("u1")!!
+        store.update("r1") { it.renamedTo("Second") }
+        uploader.run("u1")
+        assertEquals(listOf("""{"title":"Second"}"""), foundry.changes)
+    }
+
     @Test fun `a new title given after the upload began still gets there`() = runBlocking {
         store.sample()
         store.update("r1") { it.renamedTo("Before") }
@@ -295,6 +431,6 @@ class UploaderTests {
         store.sample()
         foundry.instead += "POST /uploads" to foundry.answer(401)
         assertEquals(ApiError.SignedOut, runCatching { uploader.run("u1") }.exceptionOrNull())
-        assertEquals(LocalRecording.Upload(), upload())
+        assertEquals(LocalRecording.Upload(offered = true), upload())
     }
 }

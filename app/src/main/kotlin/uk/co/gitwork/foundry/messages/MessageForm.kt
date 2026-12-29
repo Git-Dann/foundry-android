@@ -1,13 +1,18 @@
 package uk.co.gitwork.foundry.messages
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
 import uk.co.gitwork.foundry.core.api.ApiError
 import uk.co.gitwork.foundry.core.model.TeamAccounts
@@ -21,6 +26,7 @@ import uk.co.gitwork.foundry.ui.GroupNote
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.Loadable
 import uk.co.gitwork.foundry.ui.LocalSnackbar
+import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.SectionHeader
 import uk.co.gitwork.foundry.ui.TextFieldRow
@@ -36,7 +42,9 @@ fun MessageForm(model: MessagesModel, onDismiss: () -> Unit) {
     var subject by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(attempt) {
+        team = Loadable.Loading
         team = try {
             Loadable.Ready(app.api.send(TeamMessagesApi.accounts()).members.filter { it.userId != app.me?.id }.sortedBy { it.displayName.lowercase() })
         } catch (error: ApiError) { Loadable.Failed(error) }
@@ -61,7 +69,10 @@ fun MessageForm(model: MessagesModel, onDismiss: () -> Unit) {
         SectionHeader("To")
         when (val state = team) {
             Loadable.Loading -> GroupNote("Finding your team\u2026")
-            is Loadable.Failed -> GroupNote("Couldn\u2019t load your team. ${state.error.message}")
+            is Loadable.Failed -> {
+                GroupNote("Couldn\u2019t load your team. ${state.error.message}")
+                TextButton({ attempt++ }, Modifier.padding(horizontal = PageMargin)) { Text("Try again") }
+            }
             is Loadable.Ready -> {
                 if (people.size > 8) TextFieldRow("Find someone", filter, { filter = it })
                 val shown = people.filter { TextRules.contains(it.displayName, filter.trim()) }

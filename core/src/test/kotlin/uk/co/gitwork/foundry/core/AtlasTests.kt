@@ -3,6 +3,11 @@ package uk.co.gitwork.foundry.core
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -80,6 +85,32 @@ class AtlasTests {
             assertTrue(sent.all { it.headers["Cookie"] == null && it.headers["Origin"] == null })
             assertEquals("""{"action":"ask","client":"acme","question":"What did we agree?"}""", sent[0].body!!.utf8())
             assertEquals("""{"action":"result","id":"q1"}""", sent[2].body!!.utf8())
+        }
+    }
+
+    /** Foundry holds one question a person at a time, for a minute and three quarters. */
+    @Test fun `a look that fails gives the question up`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse(code = 202, body = """{"state":"waiting","id":"q1"}"""))
+            server.enqueue(MockResponse(code = 500, body = """{"error":"No."}"""))
+            server.enqueue(MockResponse(body = """{"state":"cancelled"}"""))
+            try { client(server).atlas(AtlasApi.ask("acme", "What?"), every = 1.milliseconds); fail("should have failed") } catch (_: ApiError) { }
+            repeat(2) { server.takeRequest() }
+            assertEquals("""{"action":"cancel","id":"q1"}""", server.takeRequest(5, TimeUnit.SECONDS)!!.body!!.utf8())
+        }
+    }
+
+    @Test fun `stopping before the question has an id still gives it up`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse.Builder().code(202).body("""{"state":"waiting","id":"q1"}""").headersDelay(300, TimeUnit.MILLISECONDS).build())
+            server.enqueue(MockResponse(body = """{"state":"cancelled"}"""))
+            val api = client(server)
+            val asking = launch(Dispatchers.IO) { api.atlas(AtlasApi.ask("acme", "What?"), every = 1.milliseconds) }
+            server.takeRequest(5, TimeUnit.SECONDS)
+            asking.cancelAndJoin()
+            assertEquals("""{"action":"cancel","id":"q1"}""", server.takeRequest(5, TimeUnit.SECONDS)!!.body!!.utf8())
         }
     }
 

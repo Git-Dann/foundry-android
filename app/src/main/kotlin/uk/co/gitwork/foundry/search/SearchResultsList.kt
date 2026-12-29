@@ -38,6 +38,8 @@ fun SearchResultsList(model: SearchModel, onClient: (ClientSummary) -> Unit, onH
         }
         model.isEmpty && model.isSearching -> LoadingState()
         model.isEmpty && model.failed -> EmptyState("Couldn\u2019t search", "Check your connection, then try again.")
+        // Not the same as there being nothing: part of it was never looked in.
+        model.isEmpty && model.missed != null -> EmptyState("Couldn\u2019t search everything", "${model.missed} Nothing was found in the rest.")
         model.isEmpty -> EmptyState("Nothing found", "Try a different word, or fewer of them.")
         else -> Results(model, onClient, onHit)
     }
@@ -59,8 +61,7 @@ private fun Results(model: SearchModel, onClient: (ClientSummary) -> Unit, onHit
             header(group.title)
             items(hits, key = { "$group:${it.id}" }) { hit -> Row(hit.title, hit.hint.ifEmpty { null }) { onHit(hit) } }
         }
-        val failed = model.results?.failed.orEmpty().filter { it != SearchHit.Group.CARE }
-        if (failed.isNotEmpty()) item { GroupNote("${failed.joinToString(" and ") { it.title }} couldn\u2019t be searched just now.") }
+        model.missed?.let { item { GroupNote(it) } }
     }
 }
 

@@ -51,6 +51,13 @@ class NotesModel(private val app: AppModel) : ViewModel() {
 
     init {
         viewModelScope.launch {
+            recordings.refused.collect { why ->
+                if (why.isEmpty()) return@collect
+                error = ApiError.Rejected(why)
+                recordings.refusedRead()
+            }
+        }
+        viewModelScope.launch {
             recordings.store.load()
             recordings.store.recordings.collect { all ->
                 val mine = all.filter { it.owner == recordings.owner && !it.deleting && !it.finished }
@@ -79,12 +86,12 @@ class NotesModel(private val app: AppModel) : ViewModel() {
         val here = locals.filter { l -> l.isUnfinished || rows.none { it.id == l.upload.noteId && it.status == NoteStatus.SUMMARISED } }
         val words = query.lowercase().split(' ').filter { it.isNotBlank() }
         val local = here.filter { l ->
-            val filed = l.client != null
-            Notes.matches(words, l.title, l.client?.name) && (filter == NoteFilter.ALL || (filter == NoteFilter.FILED) == filed)
+            val filed = l.shownClient != null
+            Notes.matches(words, l.title, l.shownClient?.name) && (filter == NoteFilter.ALL || (filter == NoteFilter.FILED) == filed)
         }.map { l ->
             val stage = Stage.of(l, hasSpeech, sending == l.id)
             NoteItem(
-                l.id, l.title, Instant.ofEpochMilli(l.startedAt), l.durationMs, l.client?.let { TaskClientRef(it.id, it.name, slug(it.id)) },
+                l.id, l.title, Instant.ofEpochMilli(l.startedAt), l.durationMs, l.shownClient?.let { TaskClientRef(it.id, it.name, slug(it.id)) },
                 state = stage.label, failed = stage.failed, local = l,
             )
         }
@@ -104,7 +111,7 @@ class NotesModel(private val app: AppModel) : ViewModel() {
     }
 
     fun file(item: NoteItem, client: TaskClientRef?) {
-        if (item.local != null) { viewModelScope.launch { recordings.change(item.id) { r -> r.copy(client = client?.let { LocalRecording.Filing(it.id, it.name) }) } }; return }
+        if (item.local != null) { viewModelScope.launch { recordings.file(item.id, client?.let { LocalRecording.Filing(it.id, it.name) }) }; return }
         optimistic({ changed(item.id) { it.copy(client = client) } }) { app.api.send(NotesApi.change(item.id, client = FieldChange(client?.id))) }
     }
 

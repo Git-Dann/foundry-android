@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uk.co.gitwork.foundry.core.api.ApiClient
 import uk.co.gitwork.foundry.core.api.ApiError
+import uk.co.gitwork.foundry.core.api.Endpoint
 import uk.co.gitwork.foundry.core.api.FieldChange
 import uk.co.gitwork.foundry.core.model.NotesApi
 import java.io.IOException
@@ -13,7 +14,13 @@ import java.io.IOException
  * send each part, finish it, then the transcript. Whatever stops it, the next go carries on from
  * the step it was at, and the sound stays on the phone until Foundry has all of it.
  */
-class Uploader(private val store: RecordingStore, private val api: ApiClient, private val clock: () -> Long = System::currentTimeMillis) {
+class Uploader(
+    private val store: RecordingStore,
+    private val api: ApiClient,
+    /** Foundry wouldn't take a name or a client, in words for the person. Said once. */
+    private val onRefused: suspend (String) -> Unit = {},
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
     /** Everything there is to do now for [owner], oldest first. Returns when to look again, or null if nothing is waiting. */
     suspend fun run(owner: String, onSending: (String?) -> Unit = {}, onWritten: (title: String, noteId: String) -> Unit = { _, _ -> }): Long? {
         try {
@@ -33,10 +40,16 @@ class Uploader(private val store: RecordingStore, private val api: ApiClient, pr
             if (r.finished) return handOver(r)
             if (r.upload.noteId == null) sendSound(id)
             val here = store.get(id) ?: return
-            file(here)
+            // Not worth holding the words up for: tried again after them.
+            val late = try { file(id); null } catch (e: ApiError) { if (e == ApiError.Offline || e == ApiError.SignedOut) throw e else e }
             mark(here)
             if (!here.upload.transcriptSent && here.transcript.state == TranscriptState.READY && sendWords(here)) here.upload.noteId?.let { onWritten(here.title, it) }
-            if (store.get(id)?.upload?.transcriptSent == true) store.finish(id)
+            late?.let { throw it }
+            while (store.get(id)?.upload?.transcriptSent == true && !store.finish(id)) {
+                if (store.get(id)?.deleting == true) return
+                // Renamed or filed while all that was going on.
+                file(id)
+            }
         } catch (e: ApiError) {
             when (e) {
                 // The app is on its way to sign-in; this waits for them to come back.
@@ -44,7 +57,8 @@ class Uploader(private val store: RecordingStore, private val api: ApiClient, pr
                 // Foundry hasn't got this route yet, or is away. Neither is the recording's fault.
                 ApiError.NotFound -> later(id, "Foundry isn\u2019t taking recordings from the app yet.", counts = false)
                 ApiError.Offline -> later(id, null, counts = false)
-                is ApiError.Rejected -> stuck(id, e.message)
+                // A deletion is never given up on: they were told it had gone.
+                is ApiError.Rejected -> if (store.get(id)?.deleting == true) later(id, e.message) else stuck(id, e.message)
                 else -> later(id, e.message)
             }
         } catch (_: IOException) {
@@ -76,8 +90,9 @@ class Uploader(private val store: RecordingStore, private val api: ApiClient, pr
 
     /** The upload to send to. Asking again with the same key gives the same one, and what it holds. */
     private suspend fun start(id: String, afresh: Boolean): String? {
-        val r = store.get(id) ?: return null
-        r.upload.uploadId?.let { if (!afresh) return it }
+        store.get(id)?.upload?.uploadId?.let { if (!afresh) return it }
+        // Noted before it's asked: if the answer is lost, a new title still knows to be sent.
+        val r = change(id) { it.copy(offered = true) } ?: return null
         val session = api.send(NotesApi.createUpload(r.newUpload()))
         change(id) { it.copy(uploadId = session.uploadId, sent = session.receivedSegments.toSet()) } ?: return null
         return session.uploadId
@@ -110,14 +125,43 @@ class Uploader(private val store: RecordingStore, private val api: ApiClient, pr
 
     private suspend fun done(id: String) = change(id) { it.copy(transcriptSent = true, attempts = 0, problem = null) }.let { }
 
-    /** Under the client, and with the title, picked since the upload began. Not worth holding the note up for. */
-    private suspend fun file(r: LocalRecording) {
+    /** What was picked for a note Foundry has already, told now: it's tiny, so it doesn't wait for Wi-Fi. If it can't be, it's still owed. */
+    suspend fun tell(id: String) { try { file(id) } catch (_: ApiError) { } }
+
+    /** The title, and the client, picked since the upload began. One at a time, so one refused doesn't lose the other. */
+    private suspend fun file(id: String) {
+        val r = store.get(id) ?: return
         val note = r.upload.noteId ?: return
-        if (r.client == null && !r.renamed) return
-        try {
-            api.send(NotesApi.change(note, title = r.title.takeIf { r.renamed }, client = r.client?.let { FieldChange(it.id) }))
-        } catch (e: ApiError) { if (e == ApiError.Offline || e == ApiError.SignedOut) throw e }
-        store.update(r.id) { it.copy(client = if (it.client == r.client) null else it.client, renamed = it.renamed && it.title != r.title) }
+        if (r.renamed) {
+            offer("The new name couldn\u2019t be saved.", NotesApi.change(note, title = r.title))
+            store.update(id) { it.copy(renamed = it.renamed && it.title != r.title) }
+        }
+        if (r.client != null || r.takeBack) {
+            val taken = offer(
+                if (r.client == null) "It couldn\u2019t be taken back from its client." else "It couldn\u2019t be filed under ${r.client.name}, so only you can see it.",
+                NotesApi.change(note, client = FieldChange(r.client?.id)),
+            )
+            // Another picked meanwhile is still to be sent.
+            store.update(id) {
+                val now = if (taken) it.copy(filed = r.client) else it
+                if (it.client == r.client && it.takeBack == r.takeBack) now.copy(client = null, takeBack = !taken && r.client != null) else now
+            }
+            // It may still be under the one before, and they've been told it's theirs alone.
+            if (!taken && r.client != null) file(id)
+        }
+    }
+
+    /** Whether it was taken. A no is said, and not asked for again. Anything else is thrown, to be tried again later. */
+    private suspend fun offer(what: String, change: Endpoint<*>): Boolean {
+        try { api.send(change); return true } catch (e: ApiError) {
+            when (e) {
+                is ApiError.Rejected, is ApiError.Forbidden -> onRefused("$what ${e.message}")
+                // The note has gone, and what was picked for it with it.
+                ApiError.NotFound -> {}
+                else -> throw e
+            }
+        }
+        return false
     }
 
     /** The moments marked while recording. Never worth holding the words up for: they're kept, and offered again. */
@@ -161,10 +205,10 @@ class Uploader(private val store: RecordingStore, private val api: ApiClient, pr
         internal fun wait(attempts: Int): Long = minOf(LONG_MS, SHORT_MS shl (attempts - 1).coerceIn(0, 10))
 
         /** Whether there's a step to take for this one: the sound, the words, or a deletion. */
-        fun wants(r: LocalRecording, owner: String): Boolean = r.owner == owner && !r.isUnfinished && !r.upload.stuck && when {
+        fun wants(r: LocalRecording, owner: String): Boolean = r.owner == owner && !r.isUnfinished && (r.deleting || !r.upload.stuck) && when {
             r.deleting || r.finished -> true
             r.sound.isEmpty() -> false
-            r.upload.noteId == null || r.client != null || r.renamed -> true
+            r.upload.noteId == null || r.owesChange -> true
             else -> r.transcript.state == TranscriptState.READY
         }
     }

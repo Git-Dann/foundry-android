@@ -2,8 +2,10 @@ package uk.co.gitwork.foundry.core.model
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import uk.co.gitwork.foundry.core.api.ApiClient
 import uk.co.gitwork.foundry.core.api.ApiError
@@ -158,7 +160,8 @@ object AtlasApi {
  * to a minute and three quarters. Giving up tells Foundry to drop the question.
  */
 suspend fun ApiClient.atlas(endpoint: Endpoint<AtlasReply>, every: Duration = 2200.milliseconds, atMost: Duration = 105.seconds): AtlasReply {
-    val first = sendToAtlas(endpoint)
+    // Stopping has to wait to hear the question's id, or Foundry keeps it and answers nothing else until it runs out.
+    val first = withContext(NonCancellable) { sendToAtlas(endpoint) }
     if (first !is AtlasReply.Waiting) return first
     val id = first.id ?: throw ApiError.Server("Atlas couldn\u2019t answer that. Try again shortly.")
     var isDone = false

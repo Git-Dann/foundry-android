@@ -61,6 +61,10 @@ data class LocalRecording(
     val client: Filing? = null,
     /** Renamed after the upload was started, so Foundry has yet to hear the new title. */
     val renamed: Boolean = false,
+    /** Filed, and then taken back out: Foundry has to be told, or the team can still read it. */
+    val takeBack: Boolean = false,
+    /** The client Foundry has it under. */
+    val filed: Filing? = null,
 ) {
     /** One file. [sha256] is null while it's being written. */
     @Serializable data class Part(val index: Int, val bytes: Long = 0, val durationMs: Long = 0, val sha256: String? = null)
@@ -91,12 +95,23 @@ data class LocalRecording(
         val problem: String? = null,
         /** It was refused, so trying again by itself would only be refused again. */
         val stuck: Boolean = false,
+        /** Foundry may have the title already, even if its answer never came. It reads one only once. */
+        val offered: Boolean = false,
     )
 
     fun renamedTo(title: String): LocalRecording {
         val clean = title.trim().take(NotesApi.TITLE_MAX)
-        return if (clean.isEmpty() || clean == this.title) this else copy(title = clean, renamed = upload.uploadId != null)
+        return if (clean.isEmpty() || clean == this.title) this else copy(title = clean, renamed = upload.offered || upload.uploadId != null)
     }
+
+    /** Under a client, or back to being theirs alone. */
+    fun filedUnder(client: Filing?): LocalRecording = copy(client = client, takeBack = client == null && upload.noteId != null)
+
+    /** The one to show: what was picked last, whether or not Foundry has heard. */
+    val shownClient: Filing? get() = client ?: filed.takeUnless { takeBack }
+
+    /** Something was picked for the note that Foundry has yet to hear. */
+    val owesChange: Boolean get() = upload.noteId != null && (client != null || renamed || takeBack)
 
     val isRecording: Boolean get() = capture == CaptureState.RECORDING
     /** Not to be played, written out or sent yet. */

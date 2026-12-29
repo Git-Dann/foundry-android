@@ -41,7 +41,7 @@ internal fun ReviewForm(preview: DispatchActionPreview, onDismiss: () -> Unit, o
     val edits = if (preview.style == Style.CREATE) edits(tasks) else update.edits()
     FormScreen(
         preview.kind, preview.confirmTitle, onDismiss, edited = edits != null,
-        canSave = if (preview.style == Style.CREATE) tasks.none { it.title.isBlank() } else update.title?.isBlank() != true,
+        canSave = if (preview.style == Style.CREATE) tasks.all { isTitle(it.title) } else update.title?.let(::isTitle) != false,
         onSave = { onConfirm(edits) },
     ) {
         if (Warning.CLIENT_VISIBLE in preview.warnings) {
@@ -61,15 +61,25 @@ internal fun ReviewForm(preview: DispatchActionPreview, onDismiss: () -> Unit, o
 
 @Composable
 private fun TaskFields(task: TaskDraft) {
-    TextFieldRow("Title", task.title, { task.title = it }, singleLine = false)
+    TitleField(task.title) { task.title = it }
     SwitchRow("Assign to me", task.isMine, RowPosition(0, 2)) { task.isMine = it }
     DateRow("Due date", task.due, RowPosition(1, 2), onClear = { task.due = null }) { task.due = it }
     task.item.suggested?.let { GroupNote("Dispatch suggested $it.") }
+    task.item.estimate?.let { GroupNote("Estimated at $it.") }
+}
+
+/** Foundry takes 200 characters. */
+private fun isTitle(text: String) = text.isNotBlank() && text.trim().length <= 200
+
+@Composable
+private fun TitleField(title: String, onChange: (String) -> Unit) {
+    val isLong = title.trim().length > 200
+    TextFieldRow("Title", title, onChange, supporting = if (isLong) "A title can be up to 200 characters." else null, isError = isLong, singleLine = false)
 }
 
 @Composable
 private fun UpdateFields(update: UpdateDraft) {
-    update.title?.let { title -> TextFieldRow("Title", title, { update.title = it }, singleLine = false) }
+    update.title?.let { title -> TitleField(title) { update.title = it } }
     val rows = listOfNotNull(update.status, update.due).size + update.others.size
     var at = 0
     update.status?.let { status ->
@@ -77,6 +87,7 @@ private fun UpdateFields(update: UpdateDraft) {
     }
     update.due?.let { due -> DateRow("Due date", due, RowPosition(at++, rows)) { update.due = it } }
     update.others.forEach { GroupRow(it.label.ifEmpty { "Change" }, position = RowPosition(at++, rows), supporting = it.value) }
+    if (update.isCut) GroupNote("Only the start of long text is shown. All of it is saved unless you change it here.")
 }
 
 /** One of the new tasks, as it stands in the form. */
@@ -101,9 +112,11 @@ internal fun edits(tasks: List<TaskDraft>): DispatchActionEdits? {
 /** The fields of a task Dispatch would change. The ones that can't be edited here are only shown. */
 internal class UpdateDraft(fields: List<DispatchActionPreview.Field>) {
     private val wasTitle = fields.firstOrNull { it.key == "title" }?.raw
-    private val wasStatus = fields.firstOrNull { it.key == "status" }?.raw
+    // The board has no column of its own for UI Done here.
+    private val wasStatus = fields.firstOrNull { it.key == "status" }?.raw?.let { TaskStatus.of(it)?.name ?: it }
     private val wasDue = fields.firstOrNull { it.key == "dueDate" }?.date
     val others = fields.filterNot { it.key == "title" || it.key == "status" || (it.key == "dueDate" && it.date != null) }
+    val isCut = fields.any { it.isCut }
     var title by mutableStateOf(wasTitle)
     var status by mutableStateOf(wasStatus)
     var due by mutableStateOf(wasDue)

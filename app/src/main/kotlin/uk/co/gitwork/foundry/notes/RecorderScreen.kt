@@ -77,7 +77,7 @@ internal fun RecorderScreen() {
         onPause = { if (active.isPaused) recordings.engine.resume() else recordings.engine.pause() },
         onBookmark = { scope.launch { recordings.engine.bookmark() } },
         onStop = { scope.launch { recordings.engine.stop() } },
-        onFile = { client -> scope.launch { recordings.change(active.id) { r -> r.copy(client = client?.let { LocalRecording.Filing(it.id, it.name) }) } } },
+        onFile = { client -> scope.launch { recordings.file(active.id, client?.let { LocalRecording.Filing(it.id, it.name) }) } },
     )
 }
 

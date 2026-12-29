@@ -1,6 +1,7 @@
 package uk.co.gitwork.foundry.notes
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.CoroutineScope
@@ -8,12 +9,18 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import uk.co.gitwork.foundry.FoundryApp
+import uk.co.gitwork.foundry.core.api.ApiError
+import uk.co.gitwork.foundry.core.api.Empty
+import uk.co.gitwork.foundry.core.api.Endpoint
+import uk.co.gitwork.foundry.core.api.FieldChange
+import uk.co.gitwork.foundry.core.model.NotesApi
 import uk.co.gitwork.foundry.core.recorder.CaptureEngine
 import uk.co.gitwork.foundry.core.recorder.CaptureMode
 import uk.co.gitwork.foundry.core.recorder.CaptureStatus
@@ -38,7 +45,7 @@ class Recordings(private val app: FoundryApp) {
     val packs = PackStore(File(app.noBackupFilesDir, "speech"))
     val engine = CaptureEngine(store, scope, { PhoneMicrophone(app) }, { app.filesDir.usableSpace })
     val transcriber = Transcriber(store, PhoneSpeechModels(packs, scope))
-    private val uploader = Uploader(store, app.api)
+    private val uploader = Uploader(store, app.api, ::refuse)
     private val uploading = Mutex()
     private val sendingNow = MutableStateFlow<String?>(null)
 
@@ -93,6 +100,11 @@ class Recordings(private val app: FoundryApp) {
         return result
     }
 
+    /** What Foundry wouldn't take for a recording, kept until it's been read: it can happen with no screen open. */
+    val refused: Flow<String> = app.prefs.flow(REFUSED, "")
+    suspend fun refusedRead() = app.prefs.set(REFUSED, null)
+    private suspend fun refuse(why: String) = app.prefs.set(REFUSED, why)
+
     /** Everything of theirs still on this phone, newest first. */
     suspend fun mine(): List<LocalRecording> = store.load().filter { it.owner == owner }
 
@@ -117,9 +129,24 @@ class Recordings(private val app: FoundryApp) {
         work()
     }
 
-    suspend fun change(id: String, change: (LocalRecording) -> LocalRecording) {
-        store.update(id, change)
-        work()
+    suspend fun file(id: String, client: LocalRecording.Filing?) =
+        change(id, { it.filedUnder(client) }) { NotesApi.change(it, client = FieldChange(client?.id)) }
+
+    suspend fun rename(id: String, title: String) = change(id, { it.renamedTo(title) }) { NotesApi.change(it, title = title) }
+
+    /** The phone may have let go of it a moment ago, with the page still open. Foundry is told directly then. */
+    private suspend fun change(id: String, change: (LocalRecording) -> LocalRecording, tell: (String) -> Endpoint<Empty>) {
+        val r = store.update(id) { if (it.finished) it else change(it) }
+        if (r != null && !r.finished) {
+            // Not on the page's scope: they may leave it before this is done.
+            scope.launch {
+                if (r.owesChange) uploading.withLock { uploader.tell(id) }
+                work()
+            }
+            return
+        }
+        val note = r?.upload?.noteId ?: store.noteOf(id) ?: return
+        try { app.api.send(tell(note)) } catch (e: ApiError) { refuse("Your change couldn\u2019t be saved. ${e.message}") }
     }
 
     /** One go at everything waiting to be sent. Returns when to look again, or null if nothing is. */
@@ -144,5 +171,6 @@ class Recordings(private val app: FoundryApp) {
     companion object {
         /** Off unless they ask: an hour of sound is about 115 MB. */
         val WIFI_ONLY = booleanPreferencesKey("notes.wifiOnly")
+        private val REFUSED = stringPreferencesKey("notes.refused")
     }
 }
