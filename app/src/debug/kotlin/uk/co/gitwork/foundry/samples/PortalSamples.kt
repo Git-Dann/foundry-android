@@ -49,7 +49,9 @@ private fun publicCopy(client: World.Client): String {
     val requests = JsonArray((wiki["intakeItems"] as JsonArray) + Json.parseToJsonElement(untouched))
     // As the server does: what's kept to the team never leaves it.
     val pages = (wiki.getValue("freePages").jsonObject["pages"] as JsonArray).filter { (it.jsonObject["teamOnly"] as? JsonPrimitive)?.contentOrNull != "true" }
+    val design = JsonObject((wiki["designSystem"] as? JsonObject).orEmpty() + ("logoUrl" to JsonPrimitive(client.logo)))
     return JsonObject(wiki + mapOf(
+        "designSystem" to design,
         "visibleSections" to shown, "gitworkSections" to JsonPrimitive(false), "intakeItems" to requests,
         "freePages" to JsonObject(mapOf("enabled" to JsonPrimitive(true), "pages" to JsonArray(pages))),
     )).toString()

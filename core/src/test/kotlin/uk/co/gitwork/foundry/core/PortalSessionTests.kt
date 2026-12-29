@@ -169,6 +169,8 @@ class WikiDoorTests {
         assertEquals("""{"kind":"changes_requested","body":"Bigger"}""", WikiCardsApi.say(mine, "t", WikiSignOff.CHANGES, "Bigger").sent.toString())
         assertEquals("""{"kind":"go_ahead"}""", WikiCardsApi.say(mine, "t", WikiSignOff.GO_AHEAD, null).sent.toString())
         assertEquals("""{"laneKey":"TODO","orderKey":2.5}""", WikiCardsApi.move(mine, "t", "TODO", 2.5).sent.toString())
+        assertEquals("""{"hidden":true}""", WikiCardsApi.hide(mine, "t", true).sent.toString())
+        assertEquals("""{"body":"Ours"}""", WikiClientApi.editDoc(mine, "privacy", "Ours").sent.toString())
         assertTrue(WikiCardEdit().isEmpty)
         assertEquals("""{"title":"New","dueDate":null}""", WikiCardsApi.edit(mine, "t", WikiCardEdit(title = "New", due = FieldChange.clear)).sent.toString())
         assertEquals("""{"title":"Launch","date":"2027-01-04","note":null}""", WikiDatesApi.edit(mine, "k", WikiKeyDateDraft("Launch", "2027-01-04")).sent.toString())

@@ -106,6 +106,10 @@ a second one, and say so in your report.
 - **`ui/MarkdownText.kt`** `MarkdownText(markdown, folds, streaming)`, `inlineMarkdown(text)`.
 - **`shell/`** `TabPage(floatingActionButton) { padding -> }` for a tab's root, `Routes.kt` (every page),
   `LocalNavigator.current.open(route)`, `.back()`, `.reselected` (scroll to top), `openWeb(context, link)`.
+- **`portal/`** what a client signs in to: `PortalRoot` in place of the team's shell, with their own tabs and
+  menu. It shows the team's own `wiki/` pages. `model.isClient` and `model.rights` decide the words and the
+  controls, so a change to a wiki page reaches both. Their requests go to `/api/wiki/<token>/…` with the
+  cookie `PortalSession` keeps, never the team's token. `portalSamples` and `PortalShots` are its samples.
 - **`session/`** `LocalApp.current`: `api`, `me`, `can("permission")`, `sees("module")`, `clientBook`,
   `bell`, `prefs`. A `ViewModel` is made with `viewModel(key = id) { MyModel(app, id) }`.
 

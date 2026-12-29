@@ -37,7 +37,8 @@ fun WikiSectionId.webId(wiki: ClientWiki): String = if (this == WikiSectionId.DO
 /** Invoices only once the server has let this person read them. The Timeline is part of the Plan when both are on (§205). */
 fun ClientWiki.shownSections(invoices: WikiInvoices?): List<WikiSectionId> = sections.let {
     // The client's own copy never lists Invoices: having some is how it's known.
-    if (invoices != null && WikiSectionId.INVOICES !in it) it + WikiSectionId.INVOICES else it
+    // A link to one section stays that section.
+    if (invoices != null && visibleSections.orEmpty().size > 1 && WikiSectionId.INVOICES !in it) (it + WikiSectionId.INVOICES).sorted() else it
 }.filter {
     when (it) {
         WikiSectionId.INVOICES -> invoices != null

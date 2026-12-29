@@ -32,6 +32,8 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledIconButton
@@ -158,6 +160,8 @@ fun PortalCardPage(model: WikiModel, id: String) {
                     MenuAction(card.yes.title, Icons.Rounded.ThumbUp) { model.now { say(id, card.yes, "") } }.takeIf { card.signedOff != card.yes && !card.waitsOnClient },
                     MenuAction(WikiSignOff.COMPLETED.title, Icons.Rounded.TaskAlt) { model.now { say(id, WikiSignOff.COMPLETED, "") } }.takeIf { !isDone },
                     MenuAction("Move to\u2026", Icons.Rounded.SwapHoriz, group = 1) { moving = true },
+                    if (card.hidden == true) MenuAction("Show on the Timeline", Icons.Rounded.Visibility, group = 1) { model.now { hideCard(id, false) } }
+                    else MenuAction("Hide from the Timeline", Icons.Rounded.VisibilityOff, group = 1) { model.now { hideCard(id, true) } },
                     MenuAction("Edit", Icons.Rounded.Edit, group = 1) { editing = true },
                     MenuAction("Add a picture", Icons.Rounded.AddPhotoAlternate, group = 1) { pick.open() }.takeIf { card.images.size < MOST_PICTURES },
                     MenuAction("Delete", Icons.Rounded.Delete, destructive = true, group = 2) { deleting = true },

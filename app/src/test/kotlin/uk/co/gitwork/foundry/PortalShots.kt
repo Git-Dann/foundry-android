@@ -67,6 +67,9 @@ class PortalShots(look: Look) : ScreenshotTest(look) {
         describe("Heading")
     }
     @Test fun launchpad() = client("portal-launchpad") { menu("Launchpad") }
+    @Test fun document() = client("portal-document") { menu("Launchpad"); tap("Privacy policy") }
+    @Test fun documentEdit() = client("portal-document-edit") { menu("Launchpad"); tap("Privacy policy"); describe("Edit") }
+    @Test fun cardMenu() = client("portal-card-menu") { tap("Fix the blank map", substring = true); describe("More") }
     @Test fun onlyRequests() { portalSections = listOf("intake"); client("portal-only-section") }
     @Test fun welcome0() = shot("portal-welcome0") { ClientWelcome("Tidewater", 0) {} }
     @Test fun welcome1() = shot("portal-welcome1") { ClientWelcome("Tidewater", 1) {} }

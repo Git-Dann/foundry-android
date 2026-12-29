@@ -95,6 +95,15 @@ class WikiRulesTests {
         assertEquals(WikiSectionId.INVOICES in wiki.sections, WikiSectionId.INVOICES in wiki.shownSections(FoundryJson.decodeFromString<WikiInvoices>("""{"invoices":[]}""")))
     }
 
+    @Test fun aClientSeesInvoicesOnlyWhenTheyMayReadThem() {
+        val read = FoundryJson.decodeFromString<WikiInvoices>("""{"invoices":[]}""")
+        val theirs = wiki("""{"clientSlug":"tidewater","visibleSections":["board","intake"]}""")
+        assertFalse(WikiSectionId.INVOICES in theirs.shownSections(null))
+        assertTrue(WikiSectionId.INVOICES in theirs.shownSections(read))
+        // A link to one section shows that section and nothing else.
+        assertEquals(listOf(WikiSectionId.INTAKE), wiki("""{"clientSlug":"tidewater","visibleSections":["intake"]}""").shownSections(read))
+    }
+
     @Test fun aRowSaysTheWorstNews() {
         val none = SectionState()
         val requests = """"intakeItems":[{"id":"r1","title":"One","stage":"NEW"},{"id":"r2","title":"Two","stage":"DONE"}]"""

@@ -95,7 +95,7 @@ fun SignInScreen() {
             Spacer(Modifier.height(24.dp))
             Text("Foundry", style = MaterialTheme.typography.displayMediumEmphasized)
             Text(
-                "Your clients, your work and your day.", Modifier.padding(top = 8.dp),
+                "Your work and your team, in one place.", Modifier.padding(top = 8.dp),
                 style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(64.dp))

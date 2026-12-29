@@ -1,6 +1,9 @@
 package uk.co.gitwork.foundry.wiki
 
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material3.TextButton
 import android.content.Context
 import android.net.Uri
@@ -166,10 +169,24 @@ fun LaunchpadPage(model: WikiModel, wiki: ClientWiki) {
 @Composable
 fun LaunchpadDocPage(model: WikiModel, wiki: ClientWiki, key: String) {
     val doc = wiki.launchpad?.docs?.firstOrNull { it.docKey == key } ?: return GonePage("Document")
-    if (!model.isClient) return ReaderPage(doc.title, doc.body.orEmpty(), "A starting point for the client\u2019s own lawyer.", model.webUrl(WikiSectionId.LAUNCHPAD.id))
-    ReaderPage(doc.title, doc.body.orEmpty(), "A starting point. Have your own lawyer read it before you use it.", null) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    if (editing) DocForm(model, doc) { editing = false }
+    val note = if (model.isClient) "A starting point. Have your own lawyer read it before you use it." else "A starting point for the client\u2019s own lawyer."
+    ReaderPage(doc.title, doc.body.orEmpty(), note, if (model.isClient) null else model.webUrl(WikiSectionId.LAUNCHPAD.id)) {
+        if (!model.rights.answers) return@ReaderPage
+        IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Edit") }
         if (doc.isApproved) TextButton({ model.now { approveDoc(key, false) } }) { Text("Approved") }
         else Button({ model.now { approveDoc(key, true) } }, Modifier.padding(end = 12.dp)) { Text("Approve") }
+    }
+}
+
+/** The document in their own words. Its title is the kit's. */
+@Composable
+private fun DocForm(model: WikiModel, doc: WikiLaunchpad.Doc, onDismiss: () -> Unit) {
+    val was = rememberSaveable { doc.body.orEmpty() }
+    var words by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(was)) }
+    FormScreen(doc.title, "Save", onDismiss, edited = words.text != was, canSave = words.text != was, onSave = { model.editDoc(doc.docKey, words.text) }) {
+        MarkdownEditor(words) { words = it }
     }
 }
 

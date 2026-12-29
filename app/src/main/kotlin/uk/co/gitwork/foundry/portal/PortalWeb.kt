@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
@@ -61,7 +62,7 @@ fun PortalWebPage(model: WikiModel, wiki: ClientWiki, section: WikiSectionId) {
         containerColor = FoundryTheme.page,
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            if (failed) EmptyState("Couldn\u2019t load ${section.title}", "Check your connection and try again.", action = "Try again") { failed = false; loading = true; attempt++ }
+            if (failed) EmptyState("Couldn\u2019t load ${section.title}", "Check your connection, then try again in a moment.", action = "Try again") { failed = false; loading = true; attempt++ }
             else androidx.compose.runtime.key(attempt) {
                 AndroidView(
                     factory = {
@@ -79,6 +80,8 @@ fun PortalWebPage(model: WikiModel, wiki: ClientWiki, section: WikiSectionId) {
                                 }
                                 override fun onPageFinished(view: WebView, url: String) { loading = false }
                                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) { if (request.isForMainFrame) failed = true }
+                                // The site's own error page is no use here.
+                                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) { if (request.isForMainFrame) failed = true }
                             }
                             val jar = CookieManager.getInstance()
                             jar.setAcceptCookie(true)

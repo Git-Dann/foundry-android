@@ -61,6 +61,10 @@ object WikiClientApi {
     fun approve(door: WikiDoor, ids: List<String>): Endpoint<WikiApproval> =
         send(HttpMethod.POST, door.path("changelog/approve"), mapOf("ids" to ids))
 
+    /** The words as they've changed them. Empty puts the starting draft back. */
+    fun editDoc(door: WikiDoor, key: String, body: String): Endpoint<WikiLaunchpadReply> =
+        send(HttpMethod.PATCH, door.path("launchpad/docs/${key.urlPathEncoded}"), mapOf("body" to body))
+
     fun approveDoc(door: WikiDoor, key: String, approved: Boolean): Endpoint<WikiLaunchpadReply> =
         send(HttpMethod.POST, door.path("launchpad/docs/${key.urlPathEncoded}"), mapOf("approved" to approved))
 
@@ -165,6 +169,9 @@ object WikiCardsApi {
     /** To another column, or another place in its own. */
     fun move(door: WikiDoor, id: String, laneKey: String, orderKey: Double): Endpoint<WikiCardReply> =
         send(HttpMethod.POST, "${path(door, id)}/move", WikiCardMove(laneKey, orderKey))
+
+    /** Off the Plan's Timeline, or back on it. The card itself stays. */
+    fun hide(door: WikiDoor, id: String, hidden: Boolean): Endpoint<WikiCardReply> = send(HttpMethod.POST, "${path(door, id)}/hidden", mapOf("hidden" to hidden))
 
     fun feedback(door: WikiDoor, id: String): Endpoint<WikiCardThread> = get("${path(door, id)}/feedback")
     fun say(door: WikiDoor, id: String, kind: WikiSignOff, words: String?): Endpoint<WikiCardEntry> =

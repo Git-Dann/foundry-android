@@ -424,6 +424,7 @@ class WikiModel(private val app: AppModel, val slug: String, private val portal:
     suspend fun deleteItem(id: String) = kit(WikiLaunchpadApi.deleteItem(door, id))
     suspend fun uploadFile(id: String, data: ByteArray, name: String, type: String) = kit(WikiLaunchpadApi.uploadFile(door, id, data, name, type))
 
+    suspend fun editDoc(key: String, body: String) = kit(WikiClientApi.editDoc(door, key, body))
     suspend fun approveDoc(key: String, approved: Boolean) = kit(WikiClientApi.approveDoc(door, key, approved))
 
     // The Plan: read again after each change, since the server decides where a card lands.
@@ -481,6 +482,8 @@ class WikiModel(private val app: AppModel, val slug: String, private val portal:
         plan = Loadable.Ready(before.placing(card.copy(laneKey = laneKey, orderKey = order), laneKey))
         return plans { api.send(WikiCardsApi.move(door, id, laneKey, order)) }?.also { plan = Loadable.Ready(before) }
     }
+
+    suspend fun hideCard(id: String, hidden: Boolean): String? = attempt { api.send(WikiCardsApi.hide(door, id, hidden)).card?.let(::put) }
 
     suspend fun deleteCard(id: String): String? {
         val before = plan.valueOrNull

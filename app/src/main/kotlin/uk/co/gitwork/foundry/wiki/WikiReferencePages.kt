@@ -144,6 +144,26 @@ fun TextPagePage(model: WikiModel, wiki: ClientWiki, id: String) {
     }
 }
 
+/** Words with a button for each mark they can have. */
+@Composable
+internal fun MarkdownEditor(words: TextFieldValue, onChange: (TextFieldValue) -> Unit) {
+    Row(Modifier.padding(horizontal = PageMargin)) {
+        listOf(
+            Triple(MarkdownMark.HEADING, Icons.Rounded.Title, "Heading"), Triple(MarkdownMark.BOLD, Icons.Rounded.FormatBold, "Bold"),
+            Triple(MarkdownMark.BULLETS, Icons.AutoMirrored.Rounded.FormatListBulleted, "Bulleted list"), Triple(MarkdownMark.NUMBERS, Icons.Rounded.FormatListNumbered, "Numbered list"),
+        ).forEach { (mark, icon, label) ->
+            IconButton({
+                val marked = mark.applied(words.text, words.selection.min, words.selection.max)
+                onChange(TextFieldValue(marked.text, TextRange(marked.start, marked.end)))
+            }) { Icon(icon, label) }
+        }
+    }
+    OutlinedTextField(
+        words, onChange, Modifier.fillMaxWidth().padding(horizontal = PageMargin), label = { Text("Page") }, minLines = 10,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+    )
+}
+
 /** A page's title and words, with a button for each mark it can have. Only what's changed is sent, and never over someone's newer words. */
 @Composable
 private fun TextPageForm(model: WikiModel, editing: ClientWiki.TextPage?, onDismiss: () -> Unit) {
@@ -165,21 +185,7 @@ private fun TextPageForm(model: WikiModel, editing: ClientWiki.TextPage?, onDism
         },
     ) {
         TextFieldRow("Title", title, { title = it })
-        Row(Modifier.padding(horizontal = PageMargin)) {
-            listOf(
-                Triple(MarkdownMark.HEADING, Icons.Rounded.Title, "Heading"), Triple(MarkdownMark.BOLD, Icons.Rounded.FormatBold, "Bold"),
-                Triple(MarkdownMark.BULLETS, Icons.AutoMirrored.Rounded.FormatListBulleted, "Bulleted list"), Triple(MarkdownMark.NUMBERS, Icons.Rounded.FormatListNumbered, "Numbered list"),
-            ).forEach { (mark, icon, label) ->
-                IconButton({
-                    val marked = mark.applied(words.text, words.selection.min, words.selection.max)
-                    words = TextFieldValue(marked.text, TextRange(marked.start, marked.end))
-                }) { Icon(icon, label) }
-            }
-        }
-        OutlinedTextField(
-            words, { words = it }, Modifier.fillMaxWidth().padding(horizontal = PageMargin), label = { Text("Page") }, minLines = 10,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-        )
+        MarkdownEditor(words) { words = it }
         if (!model.isClient) SwitchRow("Team only", teamOnly, supporting = "Kept off ${model.name}\u2019s copy") { teamOnly = it }
     }
 }
