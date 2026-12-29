@@ -270,20 +270,23 @@ private fun UpdateForm(model: WikiModel, editing: WikiUpdates.Published?, onDism
         canSave = draft.problem == null && !drafting, onSave = { model.publish(draft) },
     ) {
         if (editing == null) {
+            var replacing by remember { mutableStateOf(false) }
+            val write: () -> Unit = {
+                    drafting = true
+                    scope.launch {
+                        try {
+                            val made = model.draftUpdate(lastWeek = week == weeks[1])
+                            subject = made.subject
+                            body = made.body
+                        } catch (refused: ApiError) { failure = refused.message } finally { drafting = false }
+                    }
+            }
             ChoiceRow("Week", week, weeks, { if (it == weeks[0]) "This week" else "Last week" }, RowPosition(0, 2)) { week = it }
             GroupRow(
                 "Draft it from what happened", position = RowPosition(1, 2), enabled = !drafting,
                 trailing = if (drafting) { { LoadingIndicator(Modifier.size(24.dp)) } } else null,
-            ) {
-                drafting = true
-                scope.launch {
-                    try {
-                        val made = model.draftUpdate(lastWeek = week == weeks[1])
-                        subject = made.subject
-                        body = made.body
-                    } catch (refused: ApiError) { failure = refused.message } finally { drafting = false }
-                }
-            }
+            ) { if (subject.isBlank() && body.isBlank()) write() else replacing = true }
+            if (replacing) ConfirmDialog("Replace what you\u2019ve written?", "The draft takes the place of your subject and update.", "Replace", onDismiss = { replacing = false }) { replacing = false; write() }
             if (model.updates.valueOrNull?.published.orEmpty().any { it.weekStart == week }) GroupNote("This week already has an update. Publishing replaces it.")
         }
         TextFieldRow("Subject", subject, { subject = it }, singleLine = false)

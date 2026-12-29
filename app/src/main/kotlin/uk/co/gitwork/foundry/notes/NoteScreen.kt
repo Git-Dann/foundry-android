@@ -408,8 +408,10 @@ private fun PlayerBar(player: NotePlayer) {
 private fun speed(of: Float) = "${of.toString().removeSuffix(".0")}\u00D7"
 
 @Composable
-private fun NameSheet(title: String, label: String, start: String, max: Int, onDismiss: () -> Unit, onSave: (String) -> Unit) = FoundrySheet(onDismiss, title) { close ->
-    var text by remember { mutableStateOf(start) }
-    TextFieldRow(label, text, { text = it.take(max) })
-    SheetButtons("Save", { onSave(text); close() }, enabled = text.isNotBlank() && text.trim() != start)
+private fun NameSheet(title: String, label: String, start: String, max: Int, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf(start) }
+    FoundrySheet(onDismiss, title, edited = text.trim() != start) { close ->
+        TextFieldRow(label, text, { text = it.take(max) })
+        SheetButtons("Save", { onSave(text); close() }, enabled = text.isNotBlank() && text.trim() != start)
+    }
 }

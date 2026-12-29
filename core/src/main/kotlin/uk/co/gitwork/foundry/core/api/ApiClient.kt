@@ -209,8 +209,8 @@ class ApiClient(
         @Serializable private data class ServerError(val error: String)
 
         fun transport(error: IOException): ApiError = when (error) {
-            is UnknownHostException, is ConnectException, is SocketTimeoutException, is NoRouteToHostException, is SocketException -> ApiError.Offline
-            else -> ApiError.Transport(error.message ?: "Couldn't reach Foundry.")
+            is UnknownHostException, is NoRouteToHostException -> ApiError.Offline
+            else -> ApiError.Unreachable
         }
 
         fun failure(status: Int, body: ByteArray, authenticated: Boolean = true): ApiError {

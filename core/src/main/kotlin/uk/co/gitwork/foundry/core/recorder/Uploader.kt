@@ -41,7 +41,7 @@ class Uploader(
             if (r.upload.noteId == null) sendSound(id)
             val here = store.get(id) ?: return
             // Not worth holding the words up for: tried again after them.
-            val late = try { file(id); null } catch (e: ApiError) { if (e == ApiError.Offline || e == ApiError.SignedOut) throw e else e }
+            val late = try { file(id); null } catch (e: ApiError) { if (e.isConnection || e == ApiError.SignedOut) throw e else e }
             mark(here)
             if (!here.upload.transcriptSent && here.transcript.state == TranscriptState.READY && sendWords(here)) here.upload.noteId?.let { onWritten(here.title, it) }
             late?.let { throw it }
@@ -56,7 +56,7 @@ class Uploader(
                 ApiError.SignedOut -> throw e
                 // Foundry hasn't got this route yet, or is away. Neither is the recording's fault.
                 ApiError.NotFound -> later(id, "Foundry isn\u2019t taking recordings from the app yet.", counts = false)
-                ApiError.Offline -> later(id, null, counts = false)
+                ApiError.Offline, ApiError.Unreachable -> later(id, null, counts = false)
                 // A deletion is never given up on: they were told it had gone.
                 is ApiError.Rejected -> if (store.get(id)?.deleting == true) later(id, e.message) else stuck(id, e.message)
                 else -> later(id, e.message)
@@ -169,7 +169,7 @@ class Uploader(
         val note = r.upload.noteId ?: return false
         if (r.bookmarks.isEmpty() || r.upload.bookmarksSent) return true
         try { api.send(NotesApi.setBookmarks(note, r.bookmarks)) } catch (e: ApiError) {
-            if (e == ApiError.Offline || e == ApiError.SignedOut) throw e
+            if (e.isConnection || e == ApiError.SignedOut) throw e
             return false
         }
         change(r.id) { it.copy(bookmarksSent = true) }

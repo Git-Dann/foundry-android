@@ -210,11 +210,11 @@ fun TimeRow(
 ) {
     var open by remember { mutableStateOf(false) }
     GroupRow(
-        title, position = position, supporting = time?.let { "%02d:%02d".format(it.hour, it.minute) } ?: placeholder,
+        title, position = position, supporting = time?.let(Dates::time) ?: placeholder,
         trailing = if (time != null && onClear != null) { { IconButton(onClear) { Icon(Icons.Rounded.Close, "Clear $title") } } } else null,
     ) { open = true }
     if (open) {
-        val state = rememberTimePickerState(time?.hour ?: 9, time?.minute ?: 0, is24Hour = true)
+        val state = rememberTimePickerState(time?.hour ?: 9, time?.minute ?: 0, is24Hour = Dates.is24Hour)
         TimePickerDialog(
             onDismissRequest = { open = false },
             title = { Text(title) },

@@ -37,6 +37,7 @@ import uk.co.gitwork.foundry.ui.FullScreenDialog
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.Loadable
 import uk.co.gitwork.foundry.ui.LoadableContent
+import uk.co.gitwork.foundry.ui.ConfirmDialog
 import uk.co.gitwork.foundry.ui.MessageDialog
 import uk.co.gitwork.foundry.ui.group
 import uk.co.gitwork.foundry.ui.pageBarColours
@@ -53,6 +54,7 @@ internal fun AddDeveloper(model: ClientModel, onDismiss: () -> Unit) {
     var words by rememberSaveable { mutableStateOf("") }
     var adding by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
+    var asking by remember { mutableStateOf<Developer?>(null) }
     LaunchedEffect(Unit) { people = model.developers() }
 
     fun add(person: Developer) {
@@ -88,12 +90,15 @@ internal fun AddDeveloper(model: ClientModel, onDismiss: () -> Unit) {
                                 person.name, position = position, supporting = person.now, enabled = adding == null || adding == person.id,
                                 leading = { Avatar(person.name, app.api.absoluteUrl(person.photoUrl), size = 48.dp) },
                                 trailing = if (adding == person.id) { { LoadingIndicator(Modifier.size(32.dp)) } } else null,
-                            ) { if (adding == null) add(person) }
+                            ) { if (adding == null) asking = person }
                         }
                     }
                 }
             }
         }
+    }
+    asking?.let { person ->
+        ConfirmDialog("Add ${person.name}?", "They join this client from today, and can see its board and wiki.", "Add", destructive = false, onDismiss = { asking = null }) { asking = null; add(person) }
     }
     failure?.let { MessageDialog("Couldn\u2019t add them", it) { failure = null } }
 }

@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry
 
+import uk.co.gitwork.foundry.core.text.Dates
+import android.text.format.DateFormat
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -34,6 +36,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) app.pending = AppRequest.of(intent)
         setContent { Foundry(app) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // It can be changed in Settings while the app is open behind.
+        Dates.is24Hour = DateFormat.is24HourFormat(this)
     }
 
     override fun onNewIntent(intent: Intent) {

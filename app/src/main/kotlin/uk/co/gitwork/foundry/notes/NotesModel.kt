@@ -74,7 +74,7 @@ class NotesModel(private val app: AppModel) : ViewModel() {
         try {
             state = Loadable.Ready(app.api.send(NotesApi.list()))
         } catch (e: ApiError) {
-            if (state.valueOrNull == null) state = Loadable.Failed(e) else if (e != ApiError.Offline) error = e
+            if (state.valueOrNull == null) state = Loadable.Failed(e) else if (!e.isConnection) error = e
         }
     }
 

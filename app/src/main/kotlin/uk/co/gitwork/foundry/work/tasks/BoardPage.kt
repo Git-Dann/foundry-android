@@ -1,5 +1,10 @@
 package uk.co.gitwork.foundry.work.tasks
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -99,19 +104,22 @@ private fun Board(route: BoardRoute, model: BoardModel) {
         }
     }
 
+    // Back leaves the search first, then the board.
+    val endSearch = { searching = false; model.narrow(model.filter.copy(text = "")) }
+    BackHandler(searching, endSearch)
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     if (searching) SearchField(model.filter.text) { model.narrow(model.filter.copy(text = it)) } else BoardTitle(route)
                 },
-                navigationIcon = { BackButton(navigator::back) },
+                navigationIcon = { BackButton(if (searching) endSearch else navigator::back) },
                 actions = {
-                    if (searching) IconButton({ searching = false; model.narrow(model.filter.copy(text = "")) }) { Icon(Icons.Rounded.Close, "Close search") }
+                    if (searching) { if (model.filter.text.isNotEmpty()) IconButton({ model.narrow(model.filter.copy(text = "")) }) { Icon(Icons.Rounded.Close, "Clear") } }
                     else IconButton({ searching = true }) { Icon(Icons.Rounded.Search, "Search this board") }
                     OverflowMenu(listOf(
                         MenuAction("Archived tasks") { showsArchive = true },
-                        MenuAction("Open in Foundry") { openWeb(context, "/app/portal/${route.slug}/tasks") },
+                        MenuAction("Open on the web") { openWeb(context, "/app/portal/${route.slug}/tasks") },
                     ))
                 },
                 colors = pageBarColours(),
@@ -172,9 +180,11 @@ private fun BoardTitle(route: BoardRoute) {
 @Composable
 private fun SearchField(text: String, onChange: (String) -> Unit) {
     val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { focus.requestFocus() }
     TextField(
         text, onChange, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { keyboard?.hide() },
         placeholder = { Text("Search this board", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         colors = TextFieldDefaults.colors(
             focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
