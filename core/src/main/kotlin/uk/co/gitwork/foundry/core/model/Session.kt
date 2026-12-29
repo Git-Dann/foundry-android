@@ -89,6 +89,15 @@ data class Me(
     fun can(permission: String): Boolean = role == "SUPER_ADMIN" || permission in permissions
     fun hasProduct(module: String): Boolean = workspaceModules?.contains(module) ?: true
 
+    /**
+     * Clients, their boards and their wikis are Portal: the permission, in a business that has it. HR has
+     * Backstage without it, so for them the app has no Clients tab, as on the web.
+     */
+    val canOpenClients: Boolean get() = can("clients") && hasProduct("clients")
+
+    /** Spending AI: a summary written again, a scan started. */
+    val canGenerateAi: Boolean get() = isAdmin || can("ai.generate")
+
     /** Dispatch needs its permission and Portal (it reads the client book), as on the server. */
     val canUseDispatch: Boolean get() = role == "SUPER_ADMIN" || ("dispatch.use" in permissions && "clients" in permissions)
 

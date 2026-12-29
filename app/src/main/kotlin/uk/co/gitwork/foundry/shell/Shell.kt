@@ -74,6 +74,7 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.launch
+import uk.co.gitwork.foundry.core.model.NotificationRoute
 import uk.co.gitwork.foundry.atlas.atlasEntries
 import uk.co.gitwork.foundry.backstage.backstageEntries
 import uk.co.gitwork.foundry.clients.clientEntries
@@ -109,14 +110,21 @@ fun Shell() {
     }
     val canUseDispatch = app.me?.canUseDispatch == true
     LaunchedEffect(canUseDispatch, app.isInternal) { SignedInExtras.start(context.applicationContext, canUseDispatch, canRecord = app.isInternal) }
+    /** The tabs this person's role gives them. */
+    fun has(tab: Tab) = when (tab) {
+        Tab.CLIENTS -> app.canOpenClients
+        Tab.DISPATCH -> canUseDispatch
+        Tab.NOTES -> app.isInternal
+        else -> true
+    }
     LaunchedEffect(app.pending) {
         val request = app.pending ?: return@LaunchedEffect
         // Clearing it restarts this effect, so nothing here may wait.
         app.pending = null
         scope.launch { drawer.close() }
         when (request) {
-            is AppRequest.Open -> navigator.open(request.link, context)
-            is AppRequest.Page -> navigator.open(request.route, request.tab)
+            is AppRequest.Open -> if (has(Tab.CLIENTS) || request.link !is NotificationRoute.Client && request.link !is NotificationRoute.Wiki) navigator.open(request.link, context)
+            is AppRequest.Page -> if (has(request.tab)) navigator.open(request.route, request.tab)
             AppRequest.AskDispatch -> if (canUseDispatch) navigator.select(Tab.DISPATCH)
             AppRequest.NewToDo -> { navigator.select(Tab.WORK); app.wantsNewToDo = true }
             AppRequest.Record -> if (app.isInternal) { navigator.select(Tab.NOTES); app.wantsRecording = true }
@@ -131,7 +139,9 @@ fun Shell() {
             // Swiped open only from a tab's own page: deeper in, the edge belongs to Back.
             gesturesEnabled = navigator.isAtRoot || drawer.isOpen,
         ) {
-            val tabs = Tab.team.filter { (it != Tab.DISPATCH || app.me?.canUseDispatch == true) && (it != Tab.NOTES || app.isInternal) }
+            val tabs = Tab.team.filter(::has)
+            // A role changed while the app was open: nobody is left on a tab they no longer have.
+            LaunchedEffect(tabs) { if (navigator.tab !in tabs) navigator.select(Tab.HOME) }
             Tabs(navigator, tabs) { Pages(navigator, Tab.team) {
                 homeEntries()
                 atlasEntries()

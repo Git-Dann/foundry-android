@@ -68,7 +68,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** Holds the models that several pages share, and lets go of them at sign-out. */
     val session = Session()
     val recordings: Recordings = app.recordings
-    val clientBook = ClientBook(api)
+    val clientBook = ClientBook(api) { canOpenClients }
     val bell = Bell(api)
     val dispatch = DispatchDesk(api, prefs, viewModelScope)
 
@@ -114,6 +114,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** A product this business has and this person may open. */
     fun sees(module: String) = me?.let { it.can(module) && it.hasProduct(module) } == true
     val isInternal: Boolean get() = me?.role != "GUEST"
+    val canOpenClients: Boolean get() = me?.canOpenClients == true
     val canUseBackstage: Boolean get() = isInternal && sees("backstage")
 
     /** Monitors are served as part of Portal, so a business without Portal has none. */

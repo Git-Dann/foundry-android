@@ -12,7 +12,7 @@ import uk.co.gitwork.foundry.core.model.ClientSummary
 import uk.co.gitwork.foundry.core.model.ClientsApi
 
 /** The clients this person can open. One list of active ones for the whole app: the Clients tab, the menu, search and every picker. */
-class ClientBook(private val api: ApiClient) {
+class ClientBook(private val api: ApiClient, private val mayOpen: () -> Boolean) {
     var clients by mutableStateOf<List<ClientSummary>?>(null)
         private set
     var failure by mutableStateOf<ApiError?>(null)
@@ -24,8 +24,8 @@ class ClientBook(private val api: ApiClient) {
     /** Why [others] is short, when nothing was kept to show in its place. */
     var othersFailure by mutableStateOf<ApiError?>(null)
 
-    /** The ones a menu offers. One made from a proposal alone (`client_…`) has no page of its own yet. */
-    val menu: List<ClientSummary> get() = clients.orEmpty().filter { !it.id.startsWith("client_") && it.status.uppercase() != "ARCHIVED" }
+    /** The ones a menu offers, and none for someone without Portal. One made from a proposal alone (`client_…`) has no page of its own yet. */
+    val menu: List<ClientSummary> get() = clients.orEmpty().takeIf { mayOpen() }.orEmpty().filter { !it.id.startsWith("client_") && it.status.uppercase() != "ARCHIVED" }
 
     fun find(slug: String): ClientSummary? = clients?.firstOrNull { it.slug == slug } ?: others?.firstOrNull { it.slug == slug }
 

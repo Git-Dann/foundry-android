@@ -5,7 +5,7 @@ import uk.co.gitwork.foundry.samples.World.string
 
 /** Who you are, the bell, the client list and search: what every screen leans on. */
 fun shellSamples(request: SampleRequest): String? = when {
-    request.match("api/me") != null -> me
+    request.match("api/me") != null -> if (Samples.asHr) hr else me
     request.match("api/staff/me/public-profile") != null ->
         """{"enabled":true,"slug":"dana-rowe","headline":"Founder, Rowe & Co","bookingUrl":"","preview":{"name":"Dana Rowe","company":"Rowe & Co"}}"""
     request.match("api/clients") != null -> clients
@@ -19,6 +19,10 @@ private const val me = """{"me":{"id":"me","email":"dana@rowe.example","name":"D
 "permissions":["clients","dispatch.use"],"hrCoversEveryone":true,"showDevRates":true,"workspaceModules":null,"isPlatformAdmin":false,
 "home":{"preset":"agency","blocks":["today","needs-you","desk","standups","clients","mail","calendar","pulse","docs","launchpad","team-leave","expenses","hr"],"tabs":true,"own":false},
 "workspace":{"id":"w1","slug":"rowe","name":"Rowe & Co","productName":"Foundry","isGitwork":true,"accentHex":null}}}"""
+
+/** Someone who looks after people and expenses, without Portal. */
+private val hr = me.replace("SUPER_ADMIN", "STAFF").replace("Super Admin", "People & office").replace("""["clients","dispatch.use"]""", """["backstage","backstage.approve","hr.manage","codeclear"]""")
+    .replace("agency", "hr").replace(""""clients","mail",""", """"mail",""")
 
 private val clients by lazy {
     val health = listOf("green", "amber", "green", "red", "green", "green")

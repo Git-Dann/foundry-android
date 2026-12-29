@@ -578,10 +578,6 @@ object BackstageApi {
     fun setLeaveAllowance(userId: String, days: Int?): Endpoint<LeaveAllowance> =
         send(HttpMethod.PATCH, "api/backstage/members/${pathSegment(userId)}/allowance", buildJsonObject { put("annualLeaveDays", days) })
 
-    /** Whether someone may approve leave. Admins only. The team list doesn't say who already can. */
-    fun setLeaveApprover(userId: String, canApprove: Boolean): Endpoint<Empty> =
-        send(HttpMethod.PATCH, "api/backstage/members/${pathSegment(userId)}/permission", mapOf("canApprove" to canApprove))
-
     /** Needs `backstage.expenses` (or Super Admin). `all` is everyone's, for whoever reviews them. */
     fun expenses(scope: String = "me", status: ExpenseStatus? = null, limit: Int = 50): Endpoint<List<BackstageExpense>> =
         get("api/backstage/expenses", "scope" to scope, "limit" to "$limit", "status" to status?.name)

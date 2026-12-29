@@ -314,8 +314,6 @@ class BackstageModel(private val app: AppModel) : ViewModel() {
 
     /** Whole days a holiday year, or null for the business's default. */
     suspend fun setAllowance(person: String, days: Int?): String? = attempt { balances[person] = api.send(BackstageApi.setLeaveAllowance(person, days)) }
-    suspend fun setApprover(person: String, canApprove: Boolean): String? = attempt { api.send(BackstageApi.setLeaveApprover(person, canApprove)) }
-
     // Marked out
 
     /** Returns what to say about a message that didn't post, though the person is marked off. */

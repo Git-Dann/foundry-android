@@ -198,7 +198,7 @@ private fun NoteContent(model: NoteModel) {
                     StageRow(stage, onAgain = model::tryAgain, onSetUp = { settingUp = true })
                 } else note?.status?.state?.let { state ->
                     item("state") {
-                        val canRetry = state.failed && app.can("ai.generate")
+                        val canRetry = state.failed && app.me?.canGenerateAi == true
                         Progress(state.label, note.summaryError ?: state.detail, state.failed, null, model.isRetrying || note.status == NoteStatus.TRANSCRIBED, ("Try again" to model::tryAgain).takeIf { canRetry })
                     }
                 }

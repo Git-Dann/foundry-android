@@ -562,7 +562,7 @@ data class PulseScanStarted(val scan: Scan) {
 val Me.canManagePulse: Boolean get() = hasProduct("pulse") && can("pulse.manage")
 
 /** Starting a scan spends AI too, so the server asks for both (`POST /api/pulse/scans`). */
-val Me.canRunPulseScans: Boolean get() = canManagePulse && (isAdmin || can("ai.generate"))
+val Me.canRunPulseScans: Boolean get() = canManagePulse && canGenerateAi
 
 /** The public report a share link opens, on [ApiClient.baseUrl]. */
 fun HttpUrl.pulseReportUrl(token: String): HttpUrl = newBuilder().addPathSegment("report").addPathSegment(token).build()

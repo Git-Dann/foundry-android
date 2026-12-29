@@ -33,6 +33,20 @@ class MeProvisionalTests {
         assertEquals("guest", me("GUEST").home.preset)
     }
 
+    @Test fun `the Clients tab follows the Portal permission, whatever the role`() {
+        assertTrue(me("SUPER_ADMIN").canOpenClients)
+        assertTrue(me("DEVELOPER", "clients").canOpenClients)
+        assertFalse(me("STAFF", "backstage.approve", "hr.manage").canOpenClients)
+        assertFalse(me("ADMIN").canOpenClients)
+    }
+
+    @Test fun `approving leave is the permission, never the job title`() {
+        assertTrue(me("SUPER_ADMIN").can("backstage.approve"))
+        assertTrue(me("STAFF", "backstage.approve").can("backstage.approve"))
+        assertFalse(me("ADMIN").can("backstage.approve"))
+        assertFalse(me("DEVELOPER", "backstage").can("backstage.approve"))
+    }
+
     @Test fun `it never grants more than sign-in did`() {
         val me = me("STAFF", "clients")
         assertEquals(listOf("clients"), me.permissions)

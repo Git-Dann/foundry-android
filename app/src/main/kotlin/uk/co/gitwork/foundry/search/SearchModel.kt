@@ -59,7 +59,7 @@ class SearchModel(private val app: AppModel) : ViewModel() {
 
     val clients: List<ClientSummary> get() {
         val words = query?.split(" ") ?: return emptyList()
-        return app.clientBook.clients.orEmpty().filter { client -> words.all { client.name.looselyContains(it) } }.take(5)
+        return app.clientBook.menu.filter { client -> words.all { client.name.looselyContains(it) } }.take(5)
     }
 
     val isEmpty: Boolean get() = clients.isEmpty() && groups.all { results?.visible(it).isNullOrEmpty() }

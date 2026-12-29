@@ -160,7 +160,7 @@ fun PersonScreen(id: String) {
                     GroupRow(
                         client.name, position = RowPosition(index, person.currentClients.size),
                         leading = { ClientMark(client.name, app.api.absoluteUrl(known?.logoUrl), known?.brandColour) },
-                        onClick = client.slug?.let { slug -> { navigator.open(ClientRoute(slug, client.name)) } },
+                        onClick = client.slug?.takeIf { app.canOpenClients }?.let { slug -> { navigator.open(ClientRoute(slug, client.name)) } },
                     )
                 }
                 SectionHeader("About")

@@ -43,6 +43,9 @@ object Samples {
     /** Paths that fail, for pictures of a page that couldn't be read. */
     @Volatile var failing: Set<String> = emptySet()
 
+    /** Signed in as someone in HR, who has Backstage and no Portal. */
+    @Volatile var asHr = false
+
     /** Each area adds its own answers here. */
     private val answers: List<SampleAnswer> =
         listOf(::clientSamples, ::shellSamples, ::homeSamples, ::backstageSamples, ::dispatchSamples, ::documentSamples, ::pulseSamples, ::workSamples, ::wikiSamples, ::noteSamples, ::atlasSamples)

@@ -235,7 +235,7 @@ private fun AbsenceSheet(absence: BackstageAbsence, model: BackstageModel, onDis
     }
 }
 
-/** One person's allowance: what they've booked and, for whoever may, their days a year and whether they approve leave. */
+/** One person's allowance: what they've booked and, for whoever may, their days a year. Who approves leave is set in Foundry's Settings, under Roles. */
 @Composable
 private fun BalanceSheet(member: BackstageMember, model: BackstageModel, onDismiss: () -> Unit) {
     val allowance = model.balances[member.id]
@@ -247,8 +247,6 @@ private fun BalanceSheet(member: BackstageMember, model: BackstageModel, onDismi
     FoundrySheet(onDismiss, member.name, edited = standard != wasStandard || !standard && typed.trim() != was, sending = saving) { close ->
         val scope = rememberCoroutineScope()
         var problem by remember { mutableStateOf<String?>(null) }
-        var approving by remember { mutableStateOf<Boolean?>(null) }
-        var approverSet by rememberSaveable { mutableStateOf<Boolean?>(null) }
         val whole = typed.trim().toIntOrNull()?.takeIf { it in 0..366 }
 
         if (allowance != null) {
@@ -270,31 +268,6 @@ private fun BalanceSheet(member: BackstageMember, model: BackstageModel, onDismi
                     if (problem == null) close()
                 }
             }, enabled = !saving && (standard || whole != null))
-        }
-        if (model.isAdmin && member.id != model.userId) {
-            SectionHeader("Approving leave")
-            GroupRow("Let them approve leave", position = RowPosition(0, 2), enabled = !saving) { approving = true }
-            GroupRow("Stop them approving leave", position = RowPosition(1, 2), enabled = !saving) { approving = false }
-            GroupNote(when (approverSet) {
-                true -> "${member.name} can approve leave now."
-                false -> "${member.name} can\u2019t approve leave now."
-                null -> "Foundry doesn\u2019t say here whether they already can. Staff on the web does."
-            })
-        }
-        approving?.let { allow ->
-            ConfirmDialog(
-                if (allow) "Let ${member.name} approve leave?" else "Stop ${member.name} approving leave?",
-                if (allow) "They\u2019ll see everyone\u2019s requests and allowances, and can mark people off." else "Requests stop going to them.",
-                if (allow) "Let them approve" else "Stop them", destructive = !allow, onDismiss = { approving = null },
-            ) {
-                approving = null
-                saving = true
-                scope.launch {
-                    problem = model.setApprover(member.id, allow)
-                    if (problem == null) approverSet = allow
-                    saving = false
-                }
-            }
         }
         problem?.let { MessageDialog("That didn\u2019t save", it) { problem = null } }
     }

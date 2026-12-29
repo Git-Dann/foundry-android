@@ -102,14 +102,14 @@ private sealed interface WorkTab {
     data object Boards : WorkTab { override val id = "boards" }
 }
 
-private fun tabs(isInternal: Boolean, lists: List<MyWorkList>): List<WorkTab> = buildList {
+private fun tabs(isInternal: Boolean, hasBoards: Boolean, lists: List<MyWorkList>): List<WorkTab> = buildList {
     if (isInternal) {
         add(WorkTab.Place(MyWorkPlace.Today, "today"))
         add(WorkTab.Place(MyWorkPlace.Upcoming, "upcoming"))
         add(WorkTab.Calendar)
     }
     add(WorkTab.Assigned)
-    add(WorkTab.Boards)
+    if (hasBoards) add(WorkTab.Boards)
     if (isInternal) {
         add(WorkTab.Place(MyWorkPlace.Unsorted, "unsorted"))
         lists.forEach { add(WorkTab.Place(MyWorkPlace.InList(it.id), "list:${it.id}")) }
@@ -138,7 +138,7 @@ fun WorkPage() {
 
     val asBoard by remember { app.prefs.flow(Prefs.WORK_AS_BOARD, false) }.collectAsState(false)
 
-    val tabs = tabs(app.isInternal, state.lists)
+    val tabs = tabs(app.isInternal, app.canOpenClients, state.lists)
     val tab = tabs.firstOrNull { it.id == chosen } ?: tabs.first()
     val isPersonal = tab !is WorkTab.Assigned && tab !is WorkTab.Boards
 
