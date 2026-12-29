@@ -16,6 +16,7 @@ import okhttp3.OkHttpClient
 import uk.co.gitwork.foundry.core.api.ApiClient
 import uk.co.gitwork.foundry.core.api.PortalStore
 import uk.co.gitwork.foundry.core.api.ResponseCache
+import uk.co.gitwork.foundry.core.api.signing
 import uk.co.gitwork.foundry.core.credential.CredentialStore
 import uk.co.gitwork.foundry.core.credential.SecretStore
 import uk.co.gitwork.foundry.notes.Recordings
@@ -42,19 +43,15 @@ open class FoundryApp : Application(), SingletonImageLoader.Factory {
 
     /**
      * People's photos and the sound of a note are Foundry's own and need the token. No other host is ever
-     * sent it: it's added only for Foundry's address, and OkHttp drops it if that redirects anywhere else.
+     * sent it: it's added only for Foundry's address, and never goes along when that redirects (a photo may
+     * be kept by Google).
      */
     val signedInHttp: OkHttpClient by lazy {
-        http.newBuilder().apply { interceptors().add(0) { chain ->
-            val request = chain.request()
-            val token = api.credentials.current()?.takeIf { request.url.isHttps && request.url.host == api.baseUrl.host }
-            val cookie = if (token == null) portal.cookieFor(request.url, api.baseUrl) else null
-            chain.proceed(when {
-                token != null -> request.newBuilder().header("Authorization", "Bearer ${token.raw}").build()
-                cookie != null -> request.newBuilder().header("Cookie", cookie).build()
-                else -> request
-            })
-        } }.build()
+        http.newBuilder().signing { url ->
+            val home = api.baseUrl
+            val token = api.credentials.current()?.takeIf { url.isHttps && url.host == home.host && url.port == home.port }
+            if (token != null) "Authorization" to "Bearer ${token.raw}" else portal.cookieFor(url, home)?.let { "Cookie" to it }
+        }.build()
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)

@@ -68,14 +68,18 @@ data class News(
  * that happens again is news again: only what was true when it was shown counts.
  */
 data class ShownNews(private val times: Map<String, Long> = emptyMap()) {
-    fun covers(news: News): Boolean = news.id?.let(times::get)?.let { news.at.toEpochMilli() <= it } == true
+    fun covers(news: News): Boolean = names(news).any { name -> times[name]?.let { news.at.toEpochMilli() <= it } == true }
 
     /** [now] covers the clock of a phone that runs behind Foundry's. */
     fun adding(news: News, now: Instant): ShownNews {
-        val id = news.id ?: return this
-        val kept = (times - id).entries.sortedByDescending { it.value }.take(MAX - 1).associate { it.key to it.value }
-        return ShownNews(kept + (id to maxOf(news.at, now).toEpochMilli()))
+        val at = maxOf(news.at, now).toEpochMilli()
+        val new = listOfNotNull(news.key, "about:${news.event}".takeIf { news.id == null })
+        val kept = (times - new.toSet()).entries.sortedByDescending { it.value }.take(MAX - new.size).associate { it.key to it.value }
+        return ShownNews(kept + new.associateWith { at })
     }
+
+    /** A push with no bell row of its own may be one of several a row covers, so that row finds it by its event. */
+    private fun names(news: News) = listOfNotNull(news.key, news.id?.let { "about:${news.event}" })
 
     override fun toString(): String = times.entries.joinToString("\n") { "${it.value} ${it.key}" }
 

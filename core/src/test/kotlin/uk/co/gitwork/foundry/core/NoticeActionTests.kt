@@ -118,6 +118,17 @@ class NoticeActionTests {
         assertFalse(shown.covers(news.copy(id = null)))
     }
 
+    @Test fun `a push with no bell row is still shown once, and the row that covers it isn't news`() {
+        val news = News.of(push - "notificationId", sent)!!
+        assertNull(news.id)
+        val shown = ShownNews.parse(ShownNews().adding(news, sent.plusSeconds(2)).toString())
+        assertTrue(shown.covers(news))
+        assertFalse("The next one about the same thing", shown.covers(news.copy(at = sent.plusSeconds(60))))
+        assertTrue(shown.covers(news.copy(id = "row")))
+        assertFalse(shown.covers(news.copy(id = "row", at = sent.plusSeconds(60))))
+        assertFalse(shown.covers(news.copy(id = "row", event = "something.else")))
+    }
+
     @Test fun `only so many are remembered, newest first`() {
         val all = (1..150).fold(ShownNews()) { shown, n -> shown.adding(News.of(push + ("notificationId" to "n$n"), sent)!!, sent.plusSeconds(n.toLong())) }
         assertEquals(100, all.toString().lines().size)
