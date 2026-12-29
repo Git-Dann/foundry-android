@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
@@ -59,7 +60,7 @@ private fun BackstageModel.nameOf(id: String) = if (id == userId) "You" else per
 @Composable
 fun LeaveForm(model: BackstageModel, editing: BackstageLeave?, onDismiss: () -> Unit) {
     val me = model.userId
-    val original = remember {
+    val original = rememberSaveable(saver = jsonSaver<LeaveDraft>()) {
         if (editing == null) {
             val next = BackstageDay.nextWorkingDay(model.today, model.daysOff(me))
             LeaveDraft(LeaveType.ANNUAL, next, next, halfDayStart = false, halfDayEnd = false, reason = null, countsToAllowance = true)
@@ -72,8 +73,8 @@ fun LeaveForm(model: BackstageModel, editing: BackstageLeave?, onDismiss: () -> 
             )
         }
     }
-    var draft by remember { mutableStateOf(original) }
-    var note by remember { mutableStateOf(original.reason.orEmpty()) }
+    var draft by rememberSaveable(stateSaver = jsonSaver<LeaveDraft>()) { mutableStateOf(original) }
+    var note by rememberSaveable { mutableStateOf(original.reason.orEmpty()) }
     val person = draft.userId ?: me
     val isMine = person == me
     val oneDay = draft.startDate == draft.endDate
@@ -131,20 +132,32 @@ fun ExpenseForm(model: BackstageModel, editing: BackstageExpense?, onDismiss: ()
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbar.current
     val today = remember { LocalDate.now() }
-    var person by remember { mutableStateOf(editing?.user?.id ?: model.userId) }
-    var amount by remember { mutableStateOf(editing?.let { MoneyEntry.text(it.amount) }.orEmpty()) }
-    var currency by remember { mutableStateOf(editing?.currency ?: "GBP") }
-    var category by remember { mutableStateOf(editing?.category ?: ExpenseCategory.TRAVEL) }
-    var vendor by remember { mutableStateOf(editing?.vendor.orEmpty()) }
-    var date by remember { mutableStateOf(editing?.occurredOn ?: today) }
-    var notes by remember { mutableStateOf(editing?.notes.orEmpty()) }
-    var receipt by remember { mutableStateOf<Uri?>(null) }
-    var reading by remember { mutableStateOf(false) }
+    var person by rememberSaveable { mutableStateOf(editing?.user?.id ?: model.userId) }
+    var amount by rememberSaveable { mutableStateOf(editing?.let { MoneyEntry.text(it.amount) }.orEmpty()) }
+    var currency by rememberSaveable { mutableStateOf(editing?.currency ?: "GBP") }
+    var category by rememberSaveable { mutableStateOf(editing?.category ?: ExpenseCategory.TRAVEL) }
+    var vendor by rememberSaveable { mutableStateOf(editing?.vendor.orEmpty()) }
+    var date by rememberSaveable { mutableStateOf(editing?.occurredOn ?: today) }
+    var notes by rememberSaveable { mutableStateOf(editing?.notes.orEmpty()) }
+    var receipt by rememberSaveable { mutableStateOf<Uri?>(null) }
+    /** The receipt whose words have been read, so turning the phone doesn't read it again. */
+    var read by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val reading = receipt != null && receipt != read
 
     val value = MoneyEntry.amount(amount, 1_000_000.0)
     val draft = value?.let { ExpenseDraft(it, currency, category, vendor.trim().ifEmpty { null }, date, notes.trim().ifEmpty { null }, person.takeIf { id -> id != model.userId }) }
-    val original = remember { draft }
+    val original by rememberSaveable(stateSaver = jsonSaver<ExpenseDraft?>()) { mutableStateOf(draft) }
     val changed = receipt != null || (if (editing == null) amount.isNotEmpty() || vendor.isNotEmpty() || notes.isNotEmpty() else draft != original)
+
+    LaunchedEffect(receipt) {
+        val uri = receipt?.takeIf { it != read } ?: return@LaunchedEffect
+        val found = Receipts.read(context, uri)
+        // Only what they haven't filled in: their own typing always wins.
+        if (amount.isEmpty()) found.amount?.let { amount = MoneyEntry.text(it) }
+        if (vendor.isEmpty()) found.vendor?.let { vendor = it }
+        if (editing == null && date == today) found.date?.let { date = it }
+        read = uri
+    }
 
     FormScreen(
         if (editing == null) "Add expense" else "Edit expense", if (editing == null) "Add" else "Save", onDismiss,
@@ -171,18 +184,7 @@ fun ExpenseForm(model: BackstageModel, editing: BackstageExpense?, onDismiss: ()
             GroupRow("Remove this receipt", supporting = if (reading) "Reading it\u2026" else null) { receipt = null }
         } else {
             if (editing?.hasReceipt == true) ReceiptImage(editing, model.receiptVersion(editing.id))
-            ReceiptPicker(replacing = editing?.hasReceipt == true) { uri ->
-                receipt = uri
-                reading = true
-                scope.launch {
-                    val found = Receipts.read(context, uri)
-                    reading = false
-                    // Only what they haven't filled in: their own typing always wins.
-                    if (amount.isEmpty()) found.amount?.let { amount = MoneyEntry.text(it) }
-                    if (vendor.isEmpty()) found.vendor?.let { vendor = it }
-                    if (editing == null && date == today) found.date?.let { date = it }
-                }
-            }
+            ReceiptPicker(replacing = editing?.hasReceipt == true) { receipt = it }
             if (editing == null) GroupNote("Foundry fills in what it can read. Check it before you add it.")
         }
         SectionHeader("Details")
@@ -211,32 +213,36 @@ fun MarkOffForm(model: BackstageModel, onDismiss: () -> Unit) {
     val snackbar = LocalSnackbar.current
     val today = remember { LocalDate.now() }
     // An approver is usually marking someone else; anyone else can only mark themselves.
-    var person by remember { mutableStateOf(if (model.canApproveLeave) null else model.userId) }
-    var kind by remember { mutableStateOf(BackstageAbsence.Kind.ILL) }
-    var lastDay by remember { mutableStateOf(today) }
-    var note by remember { mutableStateOf("") }
-    var covering by remember { mutableStateOf(false) }
+    var person by rememberSaveable { mutableStateOf(if (model.canApproveLeave) null else model.userId) }
+    var kind by rememberSaveable { mutableStateOf(BackstageAbsence.Kind.ILL) }
+    var lastDay by rememberSaveable { mutableStateOf(today) }
+    var note by rememberSaveable { mutableStateOf("") }
+    var covering by rememberSaveable { mutableStateOf(false) }
     var clients by remember { mutableStateOf<List<CoverableClient>?>(null) }
     var clientsProblem by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
-    var client by remember { mutableStateOf<CoverableClient?>(null) }
-    var cover by remember { mutableStateOf<String?>(null) }
+    var client by rememberSaveable(stateSaver = jsonSaver<CoverableClient?>()) { mutableStateOf(null) }
+    var cover by rememberSaveable { mutableStateOf<String?>(null) }
     var channels by remember { mutableStateOf<List<BackstageChannel>>(emptyList()) }
-    var channel by remember { mutableStateOf<BackstageChannel?>(null) }
+    var channel by rememberSaveable(stateSaver = jsonSaver<BackstageChannel?>()) { mutableStateOf(null) }
+    var channelIsSet by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         channels = model.channels()
+        if (channelIsSet) return@LaunchedEffect
         val last = prefs.get(LAST_CHANNEL)
         channel = channels.firstOrNull { it.id == last }
+        channelIsSet = true
     }
     LaunchedEffect(person, covering, attempt) {
         clients = null
-        client = null
         clientsProblem = null
         if (cover == person) cover = null
         val who = person
         if (!covering || who == null) return@LaunchedEffect
         try { clients = model.coverableClients(who) } catch (failure: ApiError) { clientsProblem = failure.message }
+        // The one they chose, if it's still there to choose.
+        client = client?.takeIf { chosen -> clients.orEmpty().any { it.clientId == chosen.clientId } }
     }
 
     val coverIsReady = !covering || clients?.isEmpty() == true || (client != null && cover != null)
@@ -258,7 +264,7 @@ fun MarkOffForm(model: BackstageModel, onDismiss: () -> Unit) {
         },
     ) {
         val rows = if (model.canApproveLeave) 3 else 2
-        if (model.canApproveLeave) ChoiceRow("Who", person, model.everyone(), { it?.let(model::nameOf) ?: "Choose" }, RowPosition(0, rows)) { person = it }
+        if (model.canApproveLeave) ChoiceRow("Who", person, model.everyone(), { it?.let(model::nameOf) ?: "Choose" }, RowPosition(0, rows)) { person = it; client = null }
         ChoiceRow("Status", kind, BackstageAbsence.Kind.entries, { it.label }, RowPosition(rows - 2, rows)) { kind = it }
         // Thirty days, as on the web.
         DateRow("Until", lastDay, RowPosition(rows - 1, rows), allowed = today..today.plusDays(29)) { lastDay = it }

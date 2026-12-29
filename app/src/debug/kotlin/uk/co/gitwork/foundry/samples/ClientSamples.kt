@@ -18,7 +18,7 @@ var isEmptyBusiness = false
 /** The Clients tab and a client's page. Harbour Health has everything on it; Orchard Lane has almost nothing. */
 fun clientSamples(request: SampleRequest): String? {
     if (isEmptyBusiness && request.path.startsWith("api/clients")) return """{"clients":[]}"""
-    if (request.match("api/clients") != null) return clients
+    if (request.match("api/clients") != null) return clients(request.query["status"] ?: "ACTIVE")
     if (request.match("api/clients/deleted") != null) return """{"clients":[{"id":"gone","name":"Lantern Books","slug":"lantern-books","deletedAt":"${ago(144.0)}"}]}"""
     if (request.match("api/codeclear/candidates") != null) return developers
     if (request.match("api/staff") != null) return staff
@@ -63,7 +63,10 @@ internal fun photo(person: World.Person) = string(photos[person.id])
 
 private class Extra(val status: String = "ACTIVE", val engagement: String?, val pulse: Int? = null, val month: Int? = null, val retainer: Pair<Double, Double>? = null, val launchpad: Int? = null, val ends: Long? = null)
 
-private val clients by lazy {
+/** By status, as the real one answers: active ones unless others are asked for. */
+private fun clients(status: String): String = everyClient.filter { "\"status\":\"$status\"" in it }.joinToString(",", """{"clients":[""", "]}")
+
+private val everyClient by lazy {
     val extras = mapOf(
         "harbour-health" to Extra(engagement = "RETAINER", pulse = 84, month = 14_200, retainer = 12.5 to 20.0),
         "northwind-outdoors" to Extra(engagement = "FIXED_SCOPE", pulse = 71, month = 6_400, launchpad = 60, ends = 74),
@@ -85,7 +88,7 @@ private val clients by lazy {
         """{"id":"c-copper","slug":"copper-kettle","name":"Copper Kettle Coffee Roasters","status":"LEAD","brandColour":"#B45309"}""",
         """{"id":"c-atlas","slug":"atlas-freight","name":"Atlas Freight","status":"INACTIVE","brandColour":"#0E7490"}""",
     )
-    (known + others).joinToString(",", """{"clients":[""", "]}")
+    known + others
 }
 
 private fun detail(client: World.Client): String {

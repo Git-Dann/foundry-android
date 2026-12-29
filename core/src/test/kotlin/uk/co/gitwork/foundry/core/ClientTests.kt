@@ -113,6 +113,13 @@ class ClientTests {
         assertEquals("Sandbox keys", t.state.waitingOnClient.first().need)
     }
 
+    /** The server answers with active clients unless it's asked for others. */
+    @Test fun `leads and paused clients are asked for by status`() {
+        assertEquals(emptyList<Any>(), ClientsApi.list().query)
+        assertEquals(listOf("status" to "LEAD"), ClientsApi.list(status = "LEAD").query)
+        assertEquals(listOf("status" to "INACTIVE"), ClientsApi.list(status = "INACTIVE").query)
+    }
+
     @Test fun `client endpoints build the right paths`() {
         assertEquals("api/clients/northwind", ClientDetailApi.client("northwind").path)
         assertEquals("api/clients/a%20b/facts", ClientDetailApi.facts("a b").path)

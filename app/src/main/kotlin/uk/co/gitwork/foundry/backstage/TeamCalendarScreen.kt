@@ -108,7 +108,7 @@ fun TeamCalendarScreen() {
     val month = monthAt(pager.settledPage)
     var chosen by rememberSaveable { mutableStateOf(today) }
     var choosing by remember { mutableStateOf(false) }
-    var sheet by remember { mutableStateOf<BackstageSheet?>(null) }
+    var sheet by rememberSheet()
 
     fun go(day: LocalDate) {
         chosen = day

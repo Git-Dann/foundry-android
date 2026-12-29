@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -120,12 +121,26 @@ fun BackButton(onBack: () -> Unit) {
     IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
 }
 
-/** A short job or a few choices, from the bottom. It opens as tall as its content. */
+/**
+ * A short job or a few choices, from the bottom. It opens as tall as its content. One with something typed in it
+ * ([edited]) asks before a swipe, a tap outside or Back throws that away, and none of them close it while it's [sending].
+ */
 @Composable
-fun FoundrySheet(onDismiss: () -> Unit, title: String? = null, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
-    val state = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+fun FoundrySheet(onDismiss: () -> Unit, title: String? = null, edited: Boolean = false, sending: Boolean = false, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
+    val asks by rememberUpdatedState(edited)
+    val waits by rememberUpdatedState(sending)
+    var closing by remember { mutableStateOf(false) }
+    var discarding by remember { mutableStateOf(false) }
+    val state = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        confirmValueChange = { next ->
+            val may = next != SheetValue.Hidden || closing || !asks && !waits
+            if (!may && !waits) discarding = true
+            may
+        },
+    )
     val scope = rememberCoroutineScope()
-    val close: () -> Unit = { scope.launch { state.hide() }.invokeOnCompletion { onDismiss() } }
+    val close: () -> Unit = { closing = true; scope.launch { state.hide() }.invokeOnCompletion { onDismiss() } }
     ModalBottomSheet(onDismiss, sheetState = state) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
             if (title != null) {
@@ -133,6 +148,7 @@ fun FoundrySheet(onDismiss: () -> Unit, title: String? = null, content: @Composa
             }
             content(close)
         }
+        if (discarding) ConfirmDialog("Discard your changes?", confirm = "Discard", dismiss = "Keep editing", onDismiss = { discarding = false }) { discarding = false; close() }
     }
 }
 

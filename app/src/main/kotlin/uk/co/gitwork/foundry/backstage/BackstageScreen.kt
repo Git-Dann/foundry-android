@@ -57,7 +57,7 @@ fun BackstageScreen() {
     val model = sessionModel { BackstageModel(it) }
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
-    var sheet by remember { mutableStateOf<BackstageSheet?>(null) }
+    var sheet by rememberSheet()
     val open: (BackstageSheet) -> Unit = { sheet = it }
 
     LifecycleResumeEffect(model) {

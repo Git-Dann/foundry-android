@@ -44,7 +44,7 @@ class ClientsModel(private val app: AppModel) : ViewModel() {
     init { viewModelScope.launch { refresh() } }
 
     suspend fun refresh() = coroutineScope {
-        launch { app.clientBook.refresh() }
+        launch { app.clientBook.refreshAll() }
         launch { loadDeleted() }
         Unit
     }
@@ -57,7 +57,7 @@ class ClientsModel(private val app: AppModel) : ViewModel() {
     suspend fun restore(client: DeletedClient) = attempt {
         app.api.send(ClientsApi.restore(client.slug))
         deleted = deleted - client
-        app.clientBook.refresh()
+        app.clientBook.refreshAll()
     }
 }
 
@@ -90,7 +90,7 @@ class ClientModel(private val app: AppModel, private val route: ClientRoute) : V
         private set
     var hasLoaded by mutableStateOf(false)
         private set
-    /** Set only when there's nothing at all to show. */
+    /** Why the client itself didn't load last time; anything kept from before still shows. */
     var failure by mutableStateOf<ApiError?>(null)
         private set
 
@@ -140,7 +140,7 @@ class ClientModel(private val app: AppModel, private val route: ClientRoute) : V
     /** After a change: the client as the list has it now, then the page. */
     private suspend fun changed(newSlug: String = slug) {
         slug = newSlug
-        app.clientBook.refresh()
+        app.clientBook.refreshAll()
         refresh()
     }
 
@@ -155,7 +155,7 @@ class ClientModel(private val app: AppModel, private val route: ClientRoute) : V
 
     suspend fun activate() = attempt { app.api.send(ClientsApi.activate(slug)); changed() }
 
-    suspend fun delete() = attempt { app.api.send(ClientsApi.delete(slug)); app.clientBook.refresh() }
+    suspend fun delete() = attempt { app.api.send(ClientsApi.delete(slug)); app.clientBook.refreshAll() }
 
     /** Gone at once, and back if Foundry refuses. */
     suspend fun markWrong(fact: ClientFact): String? {
@@ -169,13 +169,17 @@ class ClientModel(private val app: AppModel, private val route: ClientRoute) : V
         facts = read(ClientDetailApi.facts(slug)) ?: facts
     }
 
+    /** The page of every fact is a copy of its own, so what was marked wrong there is read again on the way back. */
+    suspend fun refreshFacts() { if (facts != null) facts = read(ClientDetailApi.facts(slug)) ?: facts }
+
     suspend fun saveProject(id: String?, draft: ProjectDraft) = attempt {
         app.api.send(if (id == null) ProjectsApi.add(slug, draft) else ProjectsApi.edit(slug, id, draft))
         projects = read(ProjectsApi.list(slug)) ?: projects
     }
 
     /** What a project's budget can come from, and whether this person may see money. */
-    suspend fun projectBudgets(): ClientProjects? = read(ProjectsApi.listToEdit(slug))
+    suspend fun projectBudgets(): Loadable<ClientProjects> =
+        try { Loadable.Ready(app.api.send(ProjectsApi.listToEdit(slug))) } catch (error: ApiError) { Loadable.Failed(error) }
 
     suspend fun archiveProject(id: String) = attempt {
         app.api.send(ProjectsApi.archive(slug, id))

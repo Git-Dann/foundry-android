@@ -64,6 +64,7 @@ import uk.co.gitwork.foundry.ui.AvatarStack
 import uk.co.gitwork.foundry.ui.ClientMark
 import uk.co.gitwork.foundry.ui.ClientTheme
 import uk.co.gitwork.foundry.ui.EmptyState
+import uk.co.gitwork.foundry.ui.ErrorSnackbar
 import uk.co.gitwork.foundry.ui.Face
 import uk.co.gitwork.foundry.ui.FoundrySheet
 import uk.co.gitwork.foundry.ui.FoundryTheme
@@ -83,7 +84,10 @@ internal fun ClientsScreen() {
     val navigator = LocalNavigator.current
     val model = viewModel { ClientsModel(app) }
     val canManage = app.me?.canManageClients == true
-    val clients = app.clientBook.clients
+    val active = app.clientBook.clients
+    val others = app.clientBook.others
+    // One that changed between two answers can be in both lists for a moment.
+    val clients = remember(active, others) { active?.let { (it + others.orEmpty()).distinctBy(ClientSummary::id) } }
     var chosen by rememberSaveable { mutableStateOf(Stage.ACTIVE) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var showingDeleted by rememberSaveable { mutableStateOf(false) }
@@ -94,6 +98,7 @@ internal fun ClientsScreen() {
     val shown = remember(clients, stage) { clients.orEmpty().filter { it.stage == stage } }
     LaunchedEffect(navigator.reselected) { if (navigator.reselected > 0) grid.animateScrollToItem(0) }
 
+    ErrorSnackbar(app.clientBook.othersFailure) { app.clientBook.othersFailure = null }
     TabPage(floatingActionButton = {
         if (canManage) AddButton("New client") { adding = true }
     }) { padding ->

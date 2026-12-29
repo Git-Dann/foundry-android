@@ -84,7 +84,9 @@ internal fun FactsPage(route: ClientFactsRoute, onBack: () -> Unit) {
                         val wrong: (ClientFact) -> Unit = { scope.launch { model.markWrong(it, snackbar) } }
                         SwipeToDismissBox(
                             state, enableDismissFromStartToEnd = false, modifier = Modifier.animateItem(),
-                            onDismiss = { wrong(fact) },
+                            // Back in its place first: the list remembers a row's swipe, so one that Undo or a refusal
+                            // puts back would otherwise go straight off again.
+                            onDismiss = { scope.launch { state.snapTo(SwipeToDismissBoxValue.Settled); model.markWrong(fact, snackbar) } },
                             backgroundContent = {
                                 if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) Box(
                                     Modifier.fillMaxSize().padding(horizontal = PageMargin).background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.large).padding(horizontal = 24.dp),
