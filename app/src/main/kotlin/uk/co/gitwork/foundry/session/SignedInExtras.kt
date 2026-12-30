@@ -31,10 +31,10 @@ object SignedInExtras {
         context.foundry.scope.launch { Widgets.offerPreviews(context) }
         if (canRecord) { NoteNotices.start(context); context.foundry.recordings.start() }
         val shortcuts = listOfNotNull(
-            shortcut(context, "record", "Record", R.drawable.shortcut_record, AppRequest.record(context)).takeIf { canRecord },
-            shortcut(context, "new-task", "New task", R.drawable.shortcut_new_to_do, AppRequest.newTask(context)).takeIf { canAddTasks },
-            shortcut(context, "ask-dispatch", "Ask Dispatch", R.drawable.shortcut_dispatch, AppRequest.askDispatch(context)).takeIf { canUseDispatch },
-            shortcut(context, "my-work", "My work", R.drawable.shortcut_my_work, AppRequest.myWork(context)),
+            shortcut(context, "record", "Record", R.drawable.shortcut_record, AppRequest.record(context), rank = 0).takeIf { canRecord },
+            shortcut(context, "new-task", "New task", R.drawable.shortcut_new_to_do, AppRequest.newTask(context), rank = 1).takeIf { canAddTasks },
+            shortcut(context, "ask-dispatch", "Ask Dispatch", R.drawable.shortcut_dispatch, AppRequest.askDispatch(context), rank = 2).takeIf { canUseDispatch },
+            shortcut(context, "my-work", "My work", R.drawable.shortcut_my_work, AppRequest.myWork(context), rank = 3),
         )
         // One pinned to the home screen was switched off at the last sign-out. These two aren't offered any more, and still work.
         val older = listOf(
@@ -44,7 +44,7 @@ object SignedInExtras {
         ShortcutManagerCompat.enableShortcuts(context, shortcuts + older)
         // Added to what's there, which also holds conversations and the clients in the share sheet.
         ShortcutManagerCompat.removeDynamicShortcuts(context, ids - shortcuts.map { it.id }.toSet())
-        try { ShortcutManagerCompat.addDynamicShortcuts(context, shortcuts.mapIndexed { rank, it -> ShortcutInfoCompat.Builder(it).setRank(rank).build() }) }
+        try { ShortcutManagerCompat.addDynamicShortcuts(context, shortcuts) }
         catch (_: IllegalArgumentException) { } // No room left: Android has a limit, and they're still in the app.
     }
 
@@ -67,6 +67,6 @@ object SignedInExtras {
         ShortcutManagerCompat.disableShortcuts(context, ids, "Sign in to Foundry first")
     }
 
-    private fun shortcut(context: Context, id: String, label: String, @DrawableRes icon: Int, intent: Intent) =
-        ShortcutInfoCompat.Builder(context, id).setShortLabel(label).setIcon(IconCompat.createWithResource(context, icon)).setIntent(intent).build()
+    private fun shortcut(context: Context, id: String, label: String, @DrawableRes icon: Int, intent: Intent, rank: Int = 0) =
+        ShortcutInfoCompat.Builder(context, id).setShortLabel(label).setIcon(IconCompat.createWithResource(context, icon)).setIntent(intent).setRank(rank).build()
 }
