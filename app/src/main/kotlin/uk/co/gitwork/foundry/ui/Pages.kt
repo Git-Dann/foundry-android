@@ -1,5 +1,10 @@
 package uk.co.gitwork.foundry.ui
 
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -247,8 +252,17 @@ fun FormScreen(
 }
 
 @Composable
-fun FullScreenDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { content() }
+fun FullScreenDialog(onDismiss: () -> Unit, closesOnBack: Boolean = true, content: @Composable () -> Unit) {
+    Dialog(onDismiss, DialogProperties(dismissOnBackPress = closesOnBack, dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val view = LocalView.current
+        val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+        // It's a window of its own, so it has to say that the clock and battery sit on a light page.
+        SideEffect {
+            val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).run { isAppearanceLightStatusBars = isLight; isAppearanceLightNavigationBars = isLight }
+        }
+        content()
+    }
 }
 
 @Composable

@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import uk.co.gitwork.foundry.lock.LockGate
 import uk.co.gitwork.foundry.session.AppModel
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.session.SignInScreen
@@ -45,6 +46,13 @@ class MainActivity : ComponentActivity() {
         Dates.is24Hour = DateFormat.is24HourFormat(this)
     }
 
+    /** A photo, a file or the camera: they're coming straight back, so the lock gives them a few minutes. */
+    @Deprecated("The way every activity result still starts")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        app.lock.expectAnswer()
+        @Suppress("DEPRECATION") super.startActivityForResult(intent, requestCode, options)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         AppRequest.of(intent)?.let { app.pending = it }
@@ -58,8 +66,8 @@ fun Foundry(app: AppModel) {
         CompositionLocalProvider(LocalApp provides app, LocalSnackbar provides app.snackbar) {
             Crossfade(app.phase::class) { phase ->
                 when (phase) {
-                    AppModel.Phase.SignedIn::class -> TwoFactorGate { WelcomeGate { Shell() } }
-                    AppModel.Phase.Client::class -> PortalRoot()
+                    AppModel.Phase.SignedIn::class -> LockGate { TwoFactorGate { WelcomeGate { Shell() } } }
+                    AppModel.Phase.Client::class -> LockGate { PortalRoot() }
                     AppModel.Phase.SignedOut::class -> SignInScreen()
                 }
             }

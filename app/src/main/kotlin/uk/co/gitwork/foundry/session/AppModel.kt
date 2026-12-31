@@ -38,6 +38,7 @@ import uk.co.gitwork.foundry.core.model.cachedMe
 import uk.co.gitwork.foundry.core.model.me
 import uk.co.gitwork.foundry.dispatch.DispatchDesk
 import uk.co.gitwork.foundry.foundry
+import uk.co.gitwork.foundry.lock.AppLock
 import uk.co.gitwork.foundry.notes.Recordings
 import uk.co.gitwork.foundry.notifications.Bell
 import uk.co.gitwork.foundry.notifications.Notices
@@ -85,6 +86,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** Holds the models that several pages share, and lets go of them at sign-out. */
     val session = Session()
     val recordings: Recordings = app.recordings
+    val lock = AppLock(prefs)
     val clientBook = ClientBook(api) { canOpenClients }
     val bell = Bell(api) { read -> read.forEach { Notices.cancel(app, it) } }
     val dispatch = DispatchDesk(api, prefs, viewModelScope)
@@ -122,6 +124,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         if (user == null && kept != null) eraseTraces()
         me = if (user == null) null else api.cachedMe() ?: Me.provisional(user)
         val client = if (user == null) withContext(Dispatchers.IO) { app.portal.current() } else null
+        lock.open(isSignedIn = user != null || client != null)
         phase = if (user != null) Phase.SignedIn(user) else if (client != null) Phase.Client(client) else Phase.SignedOut
     }
 
@@ -229,6 +232,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         // Their sign-in running out mustn't cut a meeting short: that recording goes on until it's stopped.
         recordings.stop(alsoRecording = byPerson)
         phase = Phase.SignedOut
+        lock.clear()
         me = null
         twoFactorSetup = null
         codeStep = null

@@ -127,7 +127,9 @@ fun Shell() {
         Tab.NOTES -> app.isInternal
         else -> true
     }
-    LaunchedEffect(app.pending) {
+    LaunchedEffect(app.pending, app.lock.isLocked) {
+        // Asked for while it's locked: it opens once they've shown it's them.
+        if (app.lock.isLocked) return@LaunchedEffect
         val request = app.pending ?: return@LaunchedEffect
         // Clearing it restarts this effect, so nothing here may wait.
         app.pending = null

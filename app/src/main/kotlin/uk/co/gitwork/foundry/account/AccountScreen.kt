@@ -37,6 +37,7 @@ import uk.co.gitwork.foundry.core.model.MyPublicProfile
 import uk.co.gitwork.foundry.core.model.PublicProfileApi
 import uk.co.gitwork.foundry.core.model.accountSettingsUrl
 import uk.co.gitwork.foundry.core.model.publicProfileUrl
+import uk.co.gitwork.foundry.lock.lockSettings
 import uk.co.gitwork.foundry.notes.RecordingSettingsSheet
 import uk.co.gitwork.foundry.notifications.rememberNotificationAccess
 import uk.co.gitwork.foundry.session.LocalApp
@@ -108,6 +109,7 @@ fun AccountScreen(onBack: () -> Unit) {
                     GroupRow("Recordings", position = RowPosition(3, phoneRows), supporting = "Uploads and transcripts") { showingRecordings = true }
                 }
             }
+            lockSettings()
             item { GroupRow("Sign out", Modifier.padding(top = 24.dp)) { signingOut = true } }
             item { GroupNote("Foundry ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.padding(bottom = 24.dp)) }
         }

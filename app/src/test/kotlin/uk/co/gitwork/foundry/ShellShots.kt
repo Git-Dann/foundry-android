@@ -1,5 +1,7 @@
 package uk.co.gitwork.foundry
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
@@ -10,6 +12,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import org.junit.Test
+import uk.co.gitwork.foundry.lock.AppLock
+import uk.co.gitwork.foundry.lock.LockPage
+import uk.co.gitwork.foundry.lock.lockSettings
 import uk.co.gitwork.foundry.samples.Samples
 import uk.co.gitwork.foundry.session.AppModel
 import uk.co.gitwork.foundry.session.EmailSignIn
@@ -62,6 +67,11 @@ class ShellShots(look: Look) : ScreenshotTest(look) {
     @Test fun twoFactorSetup() = shot("two-factor-setup", HomeRoute) {
         Samples.needsTwoFactor = true
         try { onMain { app.refresh() }; settle() } finally { Samples.needsTwoFactor = false }
+    }
+    @Test fun locked() = shot("locked") { LockPage() }
+    @Test fun lockSettings() = shot("lock-settings") {
+        LaunchedEffect(Unit) { app.lock.prompt = { _, _ -> AppLock.Answer.Yes }; app.lock.set(true, compose.activity) }
+        LazyColumn { lockSettings() }
     }
     @Test fun welcome0() = shot("welcome0") { Welcome("Dana", 0) {} }
     @Test fun welcome1() = shot("welcome1") { Welcome("Dana", 1) {} }

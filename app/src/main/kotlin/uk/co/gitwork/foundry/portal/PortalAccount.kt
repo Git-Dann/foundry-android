@@ -37,6 +37,7 @@ import uk.co.gitwork.foundry.ui.ConfirmDialog
 import uk.co.gitwork.foundry.ui.DetailPage
 import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.GroupNote
+import uk.co.gitwork.foundry.lock.lockSettings
 import uk.co.gitwork.foundry.ui.GroupRow
 import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.SwitchRow
@@ -70,6 +71,7 @@ fun PortalAccount(model: WikiModel) {
             if (pushed) item {
                 SwitchRow("Notifications", notifications.isOn, supporting = "When the team replies to you, or something\u2019s ready to look at.") { notifications.change() }
             }
+            lockSettings()
             item { GroupRow("Sign out", Modifier.padding(top = 24.dp)) { signingOut = true } }
             item { GroupNote("Foundry ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.padding(bottom = 24.dp)) }
         }

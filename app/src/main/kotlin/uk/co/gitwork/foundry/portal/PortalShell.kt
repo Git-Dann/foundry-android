@@ -113,7 +113,9 @@ fun PortalShell(session: PortalSession, wiki: PortalSession.Wiki) {
         }
         onPauseOrDispose { reading.cancel() }
     }
-    LaunchedEffect(app.pending) {
+    LaunchedEffect(app.pending, app.lock.isLocked) {
+        // Asked for while it's locked: it opens once they've shown it's them.
+        if (app.lock.isLocked) return@LaunchedEffect
         val request = app.pending ?: return@LaunchedEffect
         app.pending = null
         if (request is AppRequest.Share) app.sharing = request.shared
