@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uk.co.gitwork.foundry.session.AppModel
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.session.SignInScreen
+import uk.co.gitwork.foundry.session.TwoFactorGate
 import uk.co.gitwork.foundry.portal.PortalRoot
 import uk.co.gitwork.foundry.shell.AppRequest
 import uk.co.gitwork.foundry.shell.Shell
@@ -57,7 +58,7 @@ fun Foundry(app: AppModel) {
         CompositionLocalProvider(LocalApp provides app, LocalSnackbar provides app.snackbar) {
             Crossfade(app.phase::class) { phase ->
                 when (phase) {
-                    AppModel.Phase.SignedIn::class -> WelcomeGate { Shell() }
+                    AppModel.Phase.SignedIn::class -> TwoFactorGate { WelcomeGate { Shell() } }
                     AppModel.Phase.Client::class -> PortalRoot()
                     AppModel.Phase.SignedOut::class -> SignInScreen()
                 }

@@ -13,6 +13,18 @@ sealed class ApiError(override val message: String) : Exception(message) {
     /** 403. Includes a suspended business: its own message says so. */
     data class Forbidden(val text: String) : ApiError(text)
 
+    /**
+     * On password sign-in only: the password was right, and a code from their authenticator app (or a
+     * recovery code) is needed, or the one sent didn't work. Foundry's own words say which.
+     */
+    data class CodeNeeded(val text: String) : ApiError(text)
+
+    /**
+     * 403: their business requires two-factor sign-in and they haven't set it up. That's done on the
+     * web. They stay signed in: everything works again as soon as it's set up.
+     */
+    data class TwoFactorSetup(val text: String) : ApiError(text)
+
     /** Nothing was refused: it never got there, or no answer came back. Worth trying again by itself. */
     val isConnection: Boolean get() = this == Offline || this == Unreachable
 

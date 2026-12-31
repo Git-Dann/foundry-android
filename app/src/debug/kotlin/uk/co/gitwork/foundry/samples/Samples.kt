@@ -43,6 +43,9 @@ object Samples {
     /** Paths that fail, for pictures of a page that couldn't be read. */
     @Volatile var failing: Set<String> = emptySet()
 
+    /** Foundry won't answer until they set up two-factor, as when a business starts requiring it. */
+    @Volatile var needsTwoFactor = false
+
     /** Signed in as someone in HR, who has Backstage and no Portal. */
     @Volatile var asHr = false
 
@@ -64,6 +67,12 @@ object Samples {
 
     val interceptor: Interceptor? = Interceptor { chain ->
         val request = chain.request()
+        if (request.isTwoFactorSample) {
+            asked.incrementAndGet()
+            val (code, answer) = twoFactorSamples(read(request).also { onRequest(it) }, token)
+            return@Interceptor Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("Sample")
+                .body(body(answer)).build().also { answered.incrementAndGet() }
+        }
         // No server has these addresses, so they can't stand in for anyone's own wiki.
         if (request.isPortalSample) {
             asked.incrementAndGet()
@@ -82,6 +91,8 @@ object Samples {
         if (!isOn || (auth == null && !isPicture)) return@Interceptor chain.proceed(request)
         asked.incrementAndGet()
         val sample = read(request).also { onRequest(it) }
+        if (needsTwoFactor) return@Interceptor Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(403).message("Sample")
+            .body(body(SETUP_LATER)).build().also { answered.incrementAndGet() }
         val answer = answers.firstNotNullOfOrNull { it(sample) } ?: if (sample.method == "GET") null else "{}"
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
             .code(if (sample.path in failing) 500 else if (answer == null) 404 else 200).message("Sample")
@@ -100,6 +111,10 @@ object Samples {
         url.encodedPath == "/api/portal/login" || url.encodedPath == TEAM_SIGN_IN -> PORTAL_EMAIL in read(this).body
         else -> false
     }
+
+    /** Password sign-in with two-factor (`TwoFactorSamples.kt`), and the portal sign-in it must never reach. */
+    private val Request.isTwoFactorSample: Boolean get() =
+        (url.encodedPath == "/api/portal/login" || url.encodedPath == TEAM_SIGN_IN) && TWO_FACTOR_DOMAIN in read(this).body
 
     private fun read(request: Request) = SampleRequest(
         request.method, request.url.encodedPath.trim('/'),

@@ -1,6 +1,8 @@
 package uk.co.gitwork.foundry.core
 
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import mockwebserver3.MockResponse
@@ -90,6 +92,51 @@ class ApiClientTests {
         assertEquals(ApiError.Rejected("Because."), of(409))
         assertEquals(ApiError.RateLimited, of(429))
         assertEquals(ApiError.Server("Because."), of(500))
+    }
+
+    @Test fun `a code goes with the email and password only when there is one`() = runTest {
+        suspend fun sent(code: String?): String {
+            answer(401, "{}")
+            try { api.send(SignIn.password("a@b.c", " p ", code)); fail() } catch (_: ApiError) { }
+            return server.takeRequest().body!!.utf8()
+        }
+        assertEquals("""{"email":"a@b.c","password":" p "}""", sent(null))
+        assertEquals("""{"email":"a@b.c","password":" p ","code":"ab3de-fg7hk"}""", sent(" ab3de-fg7hk\n"))
+    }
+
+    @Test fun `tells a code being needed from a wrong password`() = runTest {
+        answer(401, """{"error":"Enter the code.","details":{"twoFactor":"code_required"}}""")
+        try { api.send(SignIn.password("a@b.c", "x")); fail() } catch (error: ApiError) { assertEquals(ApiError.CodeNeeded("Enter the code."), error) }
+        // Only sign-in asks for a code. Anywhere else a 401 is a sign-out.
+        assertEquals(ApiError.SignedOut, ApiClient.failure(401, """{"error":"No","details":{"twoFactor":"code_required"}}""".toByteArray()))
+    }
+
+    @Test fun `two-factor not set up yet is heard by the app, which stays signed in`() = runTest {
+        val refusal = """{"error":"Set it up.","details":{"twoFactor":"setup_required"}}"""
+        val heard = mutableListOf<String>()
+        backgroundScope.launch(Dispatchers.Unconfined) { api.twoFactorSetupNeeded.collect(heard::add) }
+        val asks: List<suspend () -> Unit> = listOf(
+            { api.send(get<Thing>("api/thing")) }, { api.download("api/file") }, { api.events(get<Empty>("api/stream")).toList() },
+        )
+        asks.forEachIndexed { i, ask ->
+            answer(403, refusal)
+            try { ask(); fail() } catch (error: ApiError) { assertEquals(ApiError.TwoFactorSetup("Set it up."), error) }
+            assertEquals(i + 1, heard.size)
+        }
+        assertTrue(credentials.current() != null)
+        // At sign-in the sheet says it: there's no app behind it to cover.
+        answer(403, refusal)
+        try { api.send(SignIn.password("a@b.c", "x")); fail() } catch (error: ApiError) { assertEquals(ApiError.TwoFactorSetup("Set it up."), error) }
+        assertEquals(3, heard.size)
+    }
+
+    @Test fun `anything else in details changes nothing`() {
+        for (details in listOf("""[{"path":["title"]}]""", """{"grants":["x"]}""", """{"twoFactor":"something_new"}""", """{"twoFactor":["x"]}""", "\"words\"", "null")) {
+            fun of(code: Int, authenticated: Boolean = true) = ApiClient.failure(code, """{"error":"No.","details":$details}""".toByteArray(), authenticated)
+            assertEquals(details, ApiError.Forbidden("No."), of(403))
+            assertEquals(details, ApiError.Rejected("No."), of(400))
+            assertEquals(details, ApiError.Rejected("No."), of(401, authenticated = false))
+        }
     }
 
     @Test fun `keeps the last good answer, and only while signed in`() = runTest {

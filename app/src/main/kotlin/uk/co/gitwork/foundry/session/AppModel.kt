@@ -66,6 +66,19 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var me by mutableStateOf<Me?>(null)
         private set
 
+    /**
+     * Foundry's sentence when their business requires two-factor sign-in and they haven't set it up.
+     * Until they do it answers nothing, so this covers the app. They stay signed in.
+     */
+    var twoFactorSetup by mutableStateOf<String?>(null)
+        private set
+
+    /** The email and password waiting for a code. Only in memory, so a restart starts signing in again. */
+    var codeStep by mutableStateOf<CodeStep?>(null)
+
+    /** [asked] is what Foundry said when it asked for the code. */
+    class CodeStep(val email: String, val password: String, val asked: String)
+
     /** Short messages at the foot of whichever page is showing, with Undo where it makes sense. */
     val snackbar = SnackbarHostState()
 
@@ -115,6 +128,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     init {
         // A credential refused deep inside any request returns the whole app to sign-in at once.
         viewModelScope.launch { api.credentials.invalidated.collect { endSession(byPerson = false) } }
+        viewModelScope.launch { api.twoFactorSetupNeeded.collect { if (user != null) twoFactorSetup = it } }
         viewModelScope.launch { app.portal.invalidated.collect { if (portalSession != null) endSession(byPerson = false) } }
     }
 
@@ -133,13 +147,18 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * One box for everyone: the team's own sign-in first, then a client's. Someone who is neither
-     * hears what the first said.
+     * hears what the first said. [code] goes with it once Foundry has asked for one.
      */
-    suspend fun signIn(email: String, password: String) {
+    suspend fun signIn(email: String, password: String, code: String? = null) {
         val address = email.trim()
         val refusal = try {
-            return complete(api.send(SignIn.password(address, password)))
-        } catch (error: ApiError.Rejected) { error }
+            return complete(api.send(SignIn.password(address, password, code)))
+        } catch (error: ApiError.Rejected) {
+            // Asked for a code, they're one of the team: trying their portal too would only spend one
+            // of the few tries they get.
+            if (code != null) throw error
+            error
+        }
         val portal = try { app.portalApi.portalSignIn(address, password) } catch (_: ApiError.Rejected) { throw refusal }
         when (portal) {
             is PortalSignIn.Client -> complete(portal.session)
@@ -190,13 +209,18 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     private suspend fun finish(user: SignedInUser, known: Me?) {
         withContext(Dispatchers.IO) { app.secrets.set(USER_KEY, FoundryJson.encodeToString(user)) }
         me = known ?: Me.provisional(user)
+        codeStep = null
         phase = Phase.SignedIn(user)
     }
 
     /** Offline or a blip: keep what we had. A refused credential has already signed out. */
     suspend fun refresh() {
         if (user == null) return
-        try { me = api.me() } catch (_: ApiError) { }
+        try {
+            me = api.me()
+            // It answered, so two-factor is set up, or no longer asked for.
+            twoFactorSetup = null
+        } catch (_: ApiError) { }
     }
 
     fun signOut() { viewModelScope.launch { endSession(byPerson = true) } }
@@ -206,6 +230,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         recordings.stop(alsoRecording = byPerson)
         phase = Phase.SignedOut
         me = null
+        twoFactorSetup = null
+        codeStep = null
         pending = null
         wantsNewToDo = false
         wantsSearch = false

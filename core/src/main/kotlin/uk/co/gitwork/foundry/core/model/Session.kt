@@ -2,6 +2,7 @@ package uk.co.gitwork.foundry.core.model
 
 import kotlinx.serialization.Serializable
 import uk.co.gitwork.foundry.core.api.ApiClient
+import uk.co.gitwork.foundry.core.api.ApiError
 import uk.co.gitwork.foundry.core.api.Endpoint
 import uk.co.gitwork.foundry.core.api.HttpMethod
 import uk.co.gitwork.foundry.core.api.get
@@ -28,12 +29,19 @@ object SignIn {
     fun google(idToken: String): Endpoint<SignInResponse> =
         send(HttpMethod.POST, "api/auth/mobile-callback", googleBody(idToken), authenticated = false)
 
-    /** Everyone at another business, and Gitwork's guests. Gitwork's own staff use Google. */
-    fun password(email: String, password: String): Endpoint<SignInResponse> =
-        send(HttpMethod.POST, "api/auth/mobile-password", passwordBody(email, password), authenticated = false)
+    /**
+     * Everyone at another business, and Gitwork's guests. Gitwork's own staff use Google.
+     *
+     * [code] is for someone with two-factor sign-in, once Foundry has asked for it
+     * ([ApiError.CodeNeeded]): the six digits from their authenticator app, or a recovery code, as
+     * typed. Each works once, so it's sent once and never kept.
+     */
+    fun password(email: String, password: String, code: String? = null): Endpoint<SignInResponse> =
+        send(HttpMethod.POST, "api/auth/mobile-password", passwordBody(email, password, code), authenticated = false)
 
     private fun googleBody(idToken: String) = mapOf("idToken" to idToken)
-    private fun passwordBody(email: String, password: String) = mapOf("email" to email, "password" to password)
+    private fun passwordBody(email: String, password: String, code: String?) =
+        mapOf("email" to email, "password" to password) + if (code == null) emptyMap() else mapOf("code" to code.trim())
 }
 
 /**

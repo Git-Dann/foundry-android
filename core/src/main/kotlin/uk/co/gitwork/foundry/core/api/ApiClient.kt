@@ -1,5 +1,12 @@
 package uk.co.gitwork.foundry.core.api
 
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonElement
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -54,6 +61,11 @@ class ApiClient(
     private val http = client.newBuilder()
         .connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS)
         .build()
+
+    private val setups = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Foundry's sentence, whenever it won't answer until the person sets up two-factor sign-in. */
+    val twoFactorSetupNeeded: SharedFlow<String> = setups
 
     suspend fun <T> send(endpoint: Endpoint<T>): T {
         val request = makeRequest(endpoint)
@@ -211,11 +223,16 @@ class ApiClient(
         val failure = failure(code, body, authenticated)
         // The server refused this credential: erase it, so the whole app returns to sign-in at once.
         if (failure == ApiError.SignedOut && authenticated) portal?.invalidate() ?: credentials.invalidate()
+        // This one is still good, so it's kept, and the app says what to do.
+        if (failure is ApiError.TwoFactorSetup && authenticated) setups.tryEmit(failure.text)
         return failure
     }
 
     companion object {
-        @Serializable private data class ServerError(val error: String)
+        /** [details] is whatever that refusal has to add: often a list, or nothing. */
+        @Serializable private data class ServerError(val error: String, val details: JsonElement? = null) {
+            val twoFactor: String? get() = ((details as? JsonObject)?.get("twoFactor") as? JsonPrimitive)?.contentOrNull
+        }
 
         fun transport(error: IOException): ApiError = when (error) {
             is UnknownHostException, is NoRouteToHostException -> ApiError.Offline
@@ -223,8 +240,11 @@ class ApiClient(
         }
 
         fun failure(status: Int, body: ByteArray, authenticated: Boolean = true): ApiError {
-            val message = runCatching { FoundryJson.decodeFromString<ServerError>(body.decodeToString()).error }.getOrNull()
-                ?: "Something went wrong on Foundry's side ($status)."
+            val said = runCatching { FoundryJson.decodeFromString<ServerError>(body.decodeToString()) }.getOrNull()
+            val message = said?.error ?: "Something went wrong on Foundry's side ($status)."
+            // Two-factor sign-in says which kind of refusal this is, beside the sentence.
+            if (status == 401 && !authenticated && said?.twoFactor == "code_required") return ApiError.CodeNeeded(message)
+            if (status == 403 && said?.twoFactor == "setup_required") return ApiError.TwoFactorSetup(message)
             // On a sign-in endpoint a 401 means "those details didn't work", not "you've been signed out".
             if (!authenticated && (status == 401 || status == 429)) return ApiError.Rejected(message)
             return when (status) {

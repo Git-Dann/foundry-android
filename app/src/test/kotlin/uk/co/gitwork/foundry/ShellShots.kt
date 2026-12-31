@@ -10,6 +10,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import org.junit.Test
+import uk.co.gitwork.foundry.samples.Samples
+import uk.co.gitwork.foundry.session.AppModel
+import uk.co.gitwork.foundry.session.EmailSignIn
 import uk.co.gitwork.foundry.session.SignInScreen
 import uk.co.gitwork.foundry.shell.AccountRoute
 import uk.co.gitwork.foundry.shell.HomeRoute
@@ -52,6 +55,14 @@ class ShellShots(look: Look) : ScreenshotTest(look) {
         Box(Modifier.padding(16.dp)) { MarkdownText(SAMPLE, folds = true) }
     }
     @Test fun signIn() = shot("sign-in") { SignInScreen() }
+    @Test fun code() = shot("code") {
+        app.codeStep = AppModel.CodeStep("sam@northwind.example", "sample", "Enter the code from your authenticator app.")
+        EmailSignIn {}
+    }
+    @Test fun twoFactorSetup() = shot("two-factor-setup", HomeRoute) {
+        Samples.needsTwoFactor = true
+        try { onMain { app.refresh() }; settle() } finally { Samples.needsTwoFactor = false }
+    }
     @Test fun welcome0() = shot("welcome0") { Welcome("Dana", 0) {} }
     @Test fun welcome1() = shot("welcome1") { Welcome("Dana", 1) {} }
     @Test fun welcome2() = shot("welcome2") { Welcome("Dana", 2) {} }

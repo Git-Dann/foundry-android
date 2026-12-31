@@ -310,7 +310,7 @@ private fun Exception.forAssistant(): Exception = when (this) {
     is CancellationException, is AppFunctionException -> this
     is FoundryTools.Unclear -> if (isMissing) AppFunctionElementNotFoundException(message) else AppFunctionInvalidArgumentException(message)
     is ApiError.SignedOut -> AppFunctionPermissionRequiredException("The sign-in to Foundry has run out. Open Foundry and sign in again.")
-    is ApiError.Forbidden, is ApiError.ReadOnly -> AppFunctionDeniedException(message)
+    is ApiError.Forbidden, is ApiError.ReadOnly, is ApiError.TwoFactorSetup -> AppFunctionDeniedException(message)
     is ApiError.NotFound -> AppFunctionElementNotFoundException("That isn\u2019t in Foundry any more.")
     is ApiError.Rejected -> AppFunctionInvalidArgumentException(message)
     is ApiError -> AppFunctionAppUnknownException(message)
