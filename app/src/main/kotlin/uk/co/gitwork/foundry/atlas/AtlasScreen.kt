@@ -77,7 +77,7 @@ fun AtlasCard(model: AtlasModel, modifier: Modifier = Modifier, onClick: () -> U
     val gap = directory?.let { it.created - it.done } ?: 0
     val busy = directory?.clients?.isNotEmpty() == true
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        AtlasMark(size = 52.dp, isOnline = model.isOnline)
+        AtlasMark(size = 52.dp, isOnline = model.status.isLit)
         Column(Modifier.weight(1f)) {
             Text(
                 when {
@@ -91,7 +91,7 @@ fun AtlasCard(model: AtlasModel, modifier: Modifier = Modifier, onClick: () -> U
             )
             Text(
                 when {
-                    directory != null && !model.isOnline -> "Atlas is offline"
+                    directory != null && !model.status.isLit -> title(model)
                     !busy || gap == 0 -> "Ask about any client"
                     else -> "${abs(gap)} more ${if (abs(gap) == 1) "task" else "tasks"} ${if (gap > 0) "in than out" else "finished than added"} in four weeks"
                 },
@@ -103,10 +103,10 @@ fun AtlasCard(model: AtlasModel, modifier: Modifier = Modifier, onClick: () -> U
 
 /** Green while the Work Mac is there; the words beside it say so too. */
 @Composable
-private fun Dot(model: AtlasModel) =
+internal fun Dot(model: AtlasModel) =
     // As tall as the title's line, so it sits beside it however large the text is.
     Box(Modifier.height(with(LocalDensity.current) { 24.sp.toDp() }), Alignment.Center) {
-        Box(Modifier.size(10.dp).background(if (model.isOnline) FoundryTheme.severity.success else MaterialTheme.colorScheme.outline, CircleShape))
+        Box(Modifier.size(10.dp).background(if (model.status == AtlasStatus.CONNECTED) FoundryTheme.severity.success else MaterialTheme.colorScheme.outline, CircleShape))
     }
 
 /**
@@ -125,7 +125,7 @@ fun AtlasScreen() {
     }
     SearchPage(
         "Find a client to ask about", search, { search = it }, navigator::back,
-        actions = { IconButton({ navigator.open(AtlasMapRoute) }) { AtlasMark(Modifier.semantics { contentDescription = "Everything Atlas is connected to" }, 28.dp, isOnline = model.isOnline) } },
+        actions = { IconButton({ navigator.open(AtlasMapRoute) }) { AtlasMark(Modifier.semantics { contentDescription = "Everything Atlas is connected to" }, 28.dp, isOnline = model.status.isLit) } },
     ) { padding ->
         Refreshable({ model.load() }) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
@@ -173,8 +173,8 @@ private fun Status(model: AtlasModel, modifier: Modifier) {
         modifier.padding(top = 8.dp),
         supporting = when {
             model.failure != null -> model.failure?.message
-            directory == null -> "Asking Foundry"
-            directory.online -> "Ask about any client below."
+            model.status == AtlasStatus.CONNECTING -> "Asking Foundry"
+            model.status == AtlasStatus.CONNECTED -> "Ask about any client below."
             else -> "The Work Mac hasn\u2019t checked in. These figures are Foundry\u2019s own."
         },
         leading = { Dot(model) },

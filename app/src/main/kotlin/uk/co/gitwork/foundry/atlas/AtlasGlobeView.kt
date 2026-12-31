@@ -1,5 +1,6 @@
 package uk.co.gitwork.foundry.atlas
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -21,7 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -32,30 +37,30 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.roundToInt
+import uk.co.gitwork.foundry.R
 import uk.co.gitwork.foundry.core.brand.BrandColours
 import uk.co.gitwork.foundry.core.model.AtlasDirectory
 import uk.co.gitwork.foundry.core.model.AtlasGlobe
 import uk.co.gitwork.foundry.core.model.AtlasSource
 import uk.co.gitwork.foundry.core.model.AtlasSpin
 import uk.co.gitwork.foundry.core.model.Brand
-import uk.co.gitwork.foundry.R
 import uk.co.gitwork.foundry.session.LocalApp
 import uk.co.gitwork.foundry.ui.BrandMark
 import uk.co.gitwork.foundry.ui.ClientMark
 import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.MarkTile
-import kotlin.math.PI
-import kotlin.math.exp
-import kotlin.math.roundToInt
 
 /** What moves from one picture to the next. Not state: the frame clock asks for each picture. */
 private class AtlasStage {
@@ -96,7 +101,7 @@ private class AtlasStage {
 @Composable
 fun AtlasGlobeView(
     directory: AtlasDirectory,
-    isOnline: Boolean,
+    status: AtlasStatus,
     modifier: Modifier = Modifier,
     selected: String? = null,
     ground: Color = FoundryTheme.page,
@@ -118,6 +123,8 @@ fun AtlasGlobeView(
         while (true) withInfiniteAnimationFrameNanos { stage.advance(it); frame = it }
     }
 
+    // Whoever stands round Atlas fades in when Foundry first says who they are.
+    val arrival by animateFloatAsState(if (globe.clients.isEmpty() && globe.sources.isEmpty()) 0f else 1f, MaterialTheme.motionScheme.slowEffectsSpec(), label = "arrival")
     val tints = clientTints(directory)
     val tint = tints[selected]
     Box(modifier) {
@@ -132,17 +139,25 @@ fun AtlasGlobeView(
             Modifier.fillMaxSize().then(if (isPreview) Modifier.clearAndSetSemantics {} else Modifier
                 .pointerInput(Unit) { detectTapGestures { at -> choose.value(stage.last?.bodyAt(at)) } }
                 .spin(stage.spin) { frame++ }
-                .turnedByVoice(globe, isOnline, selected) { choose.value(it) }),
+                .turnedByVoice(globe, status, selected) { choose.value(it) }),
         ) {
             frame
             val picture = AtlasPicture(globe, stage.spin, size, selected, isPreview, density).also { stage.last = it }
             val named = stage.fade(picture.readable(ink.names), atOnce = !moves)
-            if (isOnline) AtlasLight.glow(this, picture.centre, picture.core, ink.isDark, tint)
-            picture.draw(this, ink, named, front = false)
-            stage.light.draw(this, picture.centre, picture.core, stage.time, stage.spin.yaw, isOnline, tint)
-            picture.draw(this, ink, named, front = true)
+            if (status.isLit) AtlasLight.glow(this, picture.centre, picture.core, ink.isDark, tint)
+            faded(arrival) { picture.draw(this, ink, named, front = false) }
+            stage.light.draw(this, picture.centre, picture.core, stage.time, stage.spin.yaw, status.isLit, tint)
+            faded(arrival) { picture.draw(this, ink, named, front = true) }
         }
     }
+}
+
+private inline fun DrawScope.faded(alpha: Float, content: () -> Unit) {
+    if (alpha <= 0f) return
+    if (alpha >= 1f) return content()
+    drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { this.alpha = alpha })
+    content()
+    drawContext.canvas.restore()
 }
 
 /** A finger right across the globe turns it half way round. */
@@ -162,11 +177,11 @@ private fun Modifier.spin(spin: AtlasSpin, onMove: () -> Unit) = pointerInput(sp
 }
 
 /** One thing to TalkBack, turned by its up and down. The cards under it say the rest. */
-private fun Modifier.turnedByVoice(globe: AtlasGlobe, isOnline: Boolean, selected: String?, onSelect: (String?) -> Unit): Modifier {
+private fun Modifier.turnedByVoice(globe: AtlasGlobe, status: AtlasStatus, selected: String?, onSelect: (String?) -> Unit): Modifier {
     val order = listOf(null) + globe.clients.map { it.id }
     val now = order.indexOf(selected).coerceAtLeast(0)
     return progressSemantics(now.toFloat(), 0f..(order.size - 1).coerceAtLeast(1).toFloat(), (order.size - 2).coerceAtLeast(0)).semantics {
-        contentDescription = "Atlas, ${if (isOnline) "connected" else "offline"}"
+        contentDescription = "Atlas, ${status.words.lowercase()}"
         stateDescription = when (val kind = globe.body(selected)?.kind) {
             is AtlasGlobe.Kind.Client -> "${kind.client.name}, ${kind.client.open} open tasks"
             is AtlasGlobe.Kind.Source -> kind.source.label

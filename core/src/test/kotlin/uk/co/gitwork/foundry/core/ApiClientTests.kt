@@ -1,7 +1,9 @@
 package uk.co.gitwork.foundry.core
 
-import kotlinx.coroutines.flow.toList
+import java.time.Instant
+import java.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
@@ -20,9 +22,9 @@ import uk.co.gitwork.foundry.core.api.*
 import uk.co.gitwork.foundry.core.credential.CredentialStore
 import uk.co.gitwork.foundry.core.credential.InMemorySecretStore
 import uk.co.gitwork.foundry.core.credential.MobileToken
+import uk.co.gitwork.foundry.core.model.AtlasApi
+import uk.co.gitwork.foundry.core.model.AtlasReply
 import uk.co.gitwork.foundry.core.model.SignIn
-import java.time.Instant
-import java.util.Base64
 
 /** A token of the right kind, made up for tests. */
 fun testToken(aud: String = "\"foundry-mobile\"", iss: String = "foundry-by-gitwork", exp: Long = Instant.now().epochSecond + 3600, sub: String = "u1"): String {
@@ -146,6 +148,15 @@ class ApiClientTests {
         assertNull(api.cached(get<Thing>("api/thing", "other" to "1")))
         api.cache.clear()
         assertNull(api.cached(get<Thing>("api/thing")))
+    }
+
+    @Test fun `Atlas is asked by POST and still opens on its last answer`() = runTest {
+        answer(200, """{"state":"directory","online":true,"clients":[],"sources":["meeting"]}""")
+        api.send(AtlasApi.directory())
+        assertEquals(listOf("meeting"), (api.cached(AtlasApi.directory()) as AtlasReply.Directory).directory.sources)
+        assertNull("never what was asked", api.cached(AtlasApi.ask("a", "what")))
+        api.forget(AtlasApi.directory())
+        assertNull(api.cached(AtlasApi.directory()))
     }
 
     @Test fun `streams events`() = runTest {

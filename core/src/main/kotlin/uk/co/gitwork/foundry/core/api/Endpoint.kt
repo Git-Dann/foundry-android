@@ -31,7 +31,11 @@ class Endpoint<T>(
     val timeoutSeconds: Long? = null,
     /** Anything the route needs besides the usual ones. Never the credential: the client adds that. */
     val headers: List<Pair<String, String>> = emptyList(),
+    /** A name to keep the last answer under, for a read that has to be asked by POST. GETs are kept anyway. */
+    val keptAs: String? = null,
 ) {
+    internal val isKept: Boolean get() = authenticated && (method == HttpMethod.GET || keptAs != null)
+
     companion object { const val JSON_TYPE = "application/json" }
 }
 
@@ -50,8 +54,9 @@ inline fun <reified T, reified B> send(
     query: List<Pair<String, String>> = emptyList(),
     authenticated: Boolean = true,
     timeoutSeconds: Long? = null,
+    keptAs: String? = null,
 ): Endpoint<T> = Endpoint(
-    method, path, serializer(), query = query,
+    method, path, serializer(), query = query, keptAs = keptAs,
     body = FoundryJson.encodeToString(serializer<B>(), json).toByteArray(),
     authenticated = authenticated, timeoutSeconds = timeoutSeconds,
 )

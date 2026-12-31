@@ -9,7 +9,7 @@ import java.time.Instant
  * The last good answer to each request, on disk, so a screen opens on what it showed last time and
  * then refreshes.
  *
- * Only successful, signed-in GETs are kept, in the app's private cache folder, and all are erased on
+ * Only successful, signed-in reads are kept, in the app's private cache folder, and all are erased on
  * sign-out, so nothing outlives the session that fetched it.
  */
 class ResponseCache(private val directory: File) {
@@ -35,6 +35,8 @@ class ResponseCache(private val directory: File) {
             // A cache that can't be written is only a slower start.
         }
     }
+
+    fun remove(key: String) { File(directory, key).delete() }
 
     /** Everything, on sign-out. */
     fun clear() { directory.deleteRecursively() }

@@ -5,13 +5,25 @@ import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BeachAccess
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +65,7 @@ import uk.co.gitwork.foundry.ui.DetailPage
 import uk.co.gitwork.foundry.ui.FoundrySheet
 import uk.co.gitwork.foundry.ui.GroupNote
 import uk.co.gitwork.foundry.ui.GroupRow
+import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.RowPosition
 import uk.co.gitwork.foundry.ui.SwitchRow
 import uk.co.gitwork.foundry.ui.header
@@ -82,6 +96,14 @@ fun AccountScreen(onBack: () -> Unit) {
     DetailPage("Account", onBack) { padding ->
         LazyColumn(contentPadding = padding) {
             item { Header() }
+            item {
+                // The two places to go from here. Backstage is in the app; the web isn't.
+                Row(Modifier.fillMaxWidth().padding(horizontal = PageMargin).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                    if (app.canUseBackstage) Door("Backstage", Icons.Rounded.BeachAccess) { navigator.open(BackstageRoute(), Tab.HOME) }
+                    Door("Foundry web", Icons.Rounded.Language) { openWeb(context, "/app") }
+                }
+            }
+            if (app.canUseAtlas) item("atlas") { AtlasMapCard() }
             profile?.let { card ->
                 header("Your card")
                 if (card.isShareable) item { ShareCard(card) } else {
@@ -91,14 +113,6 @@ fun AccountScreen(onBack: () -> Unit) {
             if (app.me?.workspace?.isGitwork == true) item {
                 GroupRow("Meeting card", Modifier.padding(top = 8.dp), supporting = "A code that books a meeting with Gitwork") { showingMeetingCard = true }
             }
-            header("Your business")
-            item {
-                GroupRow("Business", position = RowPosition(0, if (app.canUseBackstage) 4 else 3), trailing = { Text(app.me?.workspace?.name.orEmpty()) })
-                GroupRow("Role", position = RowPosition(1, if (app.canUseBackstage) 4 else 3), trailing = { Text(app.me?.roleLabel.orEmpty()) })
-                if (app.canUseBackstage) GroupRow("Backstage", position = RowPosition(2, 4), supporting = "Leave, expenses and who\u2019s off") { navigator.open(BackstageRoute(), Tab.HOME) }
-                GroupRow("Open Foundry on the web", position = if (app.canUseBackstage) RowPosition(3, 4) else RowPosition(2, 3)) { openWeb(context, "/app") }
-            }
-            if (app.canUseAtlas) item("atlas") { AtlasMapCard() }
             header("This phone")
             val phoneRows = if (app.isInternal) 4 else 2
             item {
@@ -134,8 +148,18 @@ private fun Header() {
         Avatar(app.name, app.api.absoluteUrl(app.me?.avatarUrl), Modifier.padding(bottom = 8.dp), size = 96.dp)
         Text(app.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
         app.user?.email?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        app.me?.let { Text("${it.roleLabel}, ${it.workspace.name}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
+
+/** One of the places to go from the top of the page: Material's outlined button, its own for a pair of equal, secondary actions. */
+@Composable
+private fun RowScope.Door(title: String, icon: ImageVector, onClick: () -> Unit) =
+    OutlinedButton(onClick, Modifier.weight(1f).fillMaxHeight(), contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+        Icon(icon, null, Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+        Text(title)
+    }
 
 @Composable
 private fun ShareCard(profile: MyPublicProfile) {

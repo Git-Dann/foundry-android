@@ -78,9 +78,9 @@ class ApiClient(
             val decoded = decode(endpoint, body)
             // Kept only if the person who asked is still signed in: an answer that lands after
             // sign-out must not be shown to the next person.
-            if (endpoint.method == HttpMethod.GET && endpoint.authenticated &&
+            if (endpoint.isKept &&
                 credential()?.let { (name, value) -> request.header(name) == value } == true
-            ) cache.write(body, cache.key(endpoint.path, endpoint.query))
+            ) cache.write(body, key(endpoint))
             decoded
         }
     }
@@ -119,14 +119,19 @@ class ApiClient(
 
     /** What this request returned last time, if it was kept. Never a network call. */
     suspend fun <T> cached(endpoint: Endpoint<T>): T? {
-        if (endpoint.method != HttpMethod.GET || !endpoint.authenticated) return null
+        if (!endpoint.isKept) return null
         return withContext(Dispatchers.IO) {
-            cache.read(cache.key(endpoint.path, endpoint.query))?.let { runCatching { decode(endpoint, it) }.getOrNull() }
+            cache.read(key(endpoint))?.let { runCatching { decode(endpoint, it) }.getOrNull() }
         }
     }
 
     /** When [cached] was read from Foundry. */
-    suspend fun cachedAt(endpoint: Endpoint<*>): Instant? = withContext(Dispatchers.IO) { cache.date(cache.key(endpoint.path, endpoint.query)) }
+    suspend fun cachedAt(endpoint: Endpoint<*>): Instant? = withContext(Dispatchers.IO) { cache.date(key(endpoint)) }
+
+    /** Drops what was kept, when Foundry says this person may no longer have it. */
+    suspend fun forget(endpoint: Endpoint<*>) = withContext(Dispatchers.IO) { cache.remove(key(endpoint)) }
+
+    private fun key(endpoint: Endpoint<*>) = cache.key(endpoint.keptAs ?: endpoint.path, endpoint.query)
 
     /** A file Foundry serves (a wiki resource, an invoice), with the app's token. */
     suspend fun download(path: String, vararg query: Pair<String, String?>): DownloadedFile {

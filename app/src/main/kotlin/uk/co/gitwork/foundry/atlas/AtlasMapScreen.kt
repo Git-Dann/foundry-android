@@ -52,9 +52,12 @@ import uk.co.gitwork.foundry.ui.BackButton
 import uk.co.gitwork.foundry.ui.ClientMark
 import uk.co.gitwork.foundry.ui.FoundryTheme
 import uk.co.gitwork.foundry.ui.GroupNote
+import uk.co.gitwork.foundry.ui.Loadable
 import uk.co.gitwork.foundry.ui.LoadableContent
 import uk.co.gitwork.foundry.ui.PageMargin
 import uk.co.gitwork.foundry.ui.pageBarColours
+
+private val nothingYet = AtlasDirectory(online = true, clients = emptyList())
 
 /** Settings' small picture of Atlas: tap it for the full one. Gone if Atlas isn't for this person or this business. */
 @Composable
@@ -71,13 +74,13 @@ fun AtlasMapCard() {
         { navigator.open(AtlasMapRoute) }, Modifier.fillMaxWidth().padding(horizontal = PageMargin).padding(top = 16.dp),
         shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = FoundryTheme.card),
     ) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.SpaceBetween) {
-            Text("Atlas", style = MaterialTheme.typography.bodyLarge)
-            Text(model.state, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Text("Atlas", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Dot(model)
+            Text(model.status.words, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        model.directory.valueOrNull?.let {
-            AtlasGlobeView(it, model.isOnline, Modifier.fillMaxWidth().height(228.dp), ground = FoundryTheme.card)
-        }
+        // Always there, the same size: Atlas on its own until its clients are known, then with them round it.
+        AtlasGlobeView(model.directory.valueOrNull ?: nothingYet, model.status, Modifier.fillMaxWidth().height(228.dp), ground = FoundryTheme.card)
     }
     GroupNote("What Atlas reads and the clients it can answer about.")
 }
@@ -104,9 +107,10 @@ fun AtlasMapScreen() {
         bottomBar = { model.directory.valueOrNull?.let { Cards(model, it, selected) { id -> selected = id } } },
         containerColor = FoundryTheme.page,
     ) { padding ->
-        LoadableContent(model.directory, { scope.launch { model.loadDirectory() } }, Modifier.padding(padding)) { directory ->
-            AtlasGlobeView(directory, model.isOnline, Modifier.fillMaxSize().padding(padding), selected) { selected = it }
-        }
+        val directory = model.directory
+        // Nothing to turn, and nothing kept from last time: say why, and offer another go.
+        if (directory is Loadable.Failed) LoadableContent(directory, { scope.launch { model.loadDirectory() } }, Modifier.padding(padding)) { }
+        else AtlasGlobeView(directory.valueOrNull ?: nothingYet, model.status, Modifier.fillMaxSize().padding(padding), selected) { selected = it }
     }
 }
 
@@ -151,7 +155,7 @@ private fun Overview(model: AtlasModel, directory: AtlasDirectory, source: Atlas
             when {
                 source != null -> source.covers
                 model.failure != null -> model.failure?.message.orEmpty()
-                !directory.online -> "Asleep until the Work Mac wakes up."
+                model.status == AtlasStatus.OFFLINE -> "Asleep until the Work Mac wakes up."
                 directory.clients.isEmpty() -> "Reading your business\u2019s records."
                 else -> "The bigger a client, the more it has open."
             },
@@ -195,8 +199,8 @@ private fun RowScope.Figure(value: Int, label: String) = Column(Modifier.weight(
     Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-internal fun title(model: AtlasModel): String = when {
-    model.failure != null -> "Couldn\u2019t reach Atlas"
-    model.directory.valueOrNull?.online == false -> "Atlas is offline"
-    else -> model.state
+internal fun title(model: AtlasModel): String = when (model.status) {
+    AtlasStatus.UNREACHABLE -> "Couldn\u2019t reach Atlas"
+    AtlasStatus.OFFLINE -> "Atlas is offline"
+    else -> model.status.words
 }

@@ -140,7 +140,7 @@ object AtlasApi {
     // The route refuses a body with a field it doesn't expect, so each action sends exactly its own.
     private fun atlas(vararg body: Pair<String, String>): Endpoint<AtlasReply> = send(HttpMethod.POST, "api/v1/atlas", mapOf(*body))
 
-    fun directory() = atlas("action" to "directory")
+    fun directory(): Endpoint<AtlasReply> = send(HttpMethod.POST, "api/v1/atlas", mapOf("action" to "directory"), keptAs = "atlas/directory")
     /** Twelve months from the Mac, with its email counts. */
     fun year() = atlas("action" to "year")
     /** Twelve months of tasks from Foundry alone, for when the Mac is away. */

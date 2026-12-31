@@ -140,7 +140,7 @@ class LockTests {
         assertNotNull(app.pending)
         says = AppLock.Answer.Yes
         tap("Unlock")
-        see("Your business")
+        see("Foundry web")
         assertNull(app.pending)
     }
 
