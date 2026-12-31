@@ -65,6 +65,7 @@ import uk.co.gitwork.foundry.shell.Tab
 import uk.co.gitwork.foundry.shell.Tabs
 import uk.co.gitwork.foundry.shell.WikiPageRoute
 import uk.co.gitwork.foundry.shell.openWeb
+import uk.co.gitwork.foundry.shell.opensMenu
 import uk.co.gitwork.foundry.shell.rememberNavigator
 import uk.co.gitwork.foundry.ui.ClientMark
 import uk.co.gitwork.foundry.ui.ClientTheme
@@ -137,7 +138,7 @@ fun PortalShell(session: PortalSession, wiki: PortalSession.Wiki) {
                 drawerState = drawer,
                 gesturesEnabled = navigator.isAtRoot || drawer.isOpen,
             ) {
-                Tabs(navigator, tabs, badge = { tab -> if (tab == Tab.PORTAL_REQUESTS) model.wiki?.blockers.orEmpty().count { !it.isAnswered } else 0 }) {
+                Tabs(navigator, tabs, Modifier.opensMenu(drawer, navigator.isAtRoot), badge = { tab -> if (tab == Tab.PORTAL_REQUESTS) model.wiki?.blockers.orEmpty().count { !it.isAnswered } else 0 }) {
                     Pages(navigator, Tab.client) { portalEntries(); wikiEntries() }
                 }
             }

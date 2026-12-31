@@ -157,7 +157,7 @@ fun Shell() {
             val tabs = Tab.team.filter(::has)
             // A role changed while the app was open: nobody is left on a tab they no longer have.
             LaunchedEffect(tabs) { if (navigator.tab !in tabs) navigator.select(Tab.HOME) }
-            Tabs(navigator, tabs) { Pages(navigator, Tab.team) {
+            Tabs(navigator, tabs, Modifier.opensMenu(drawer, navigator.isAtRoot)) { Pages(navigator, Tab.team) {
                 homeEntries()
                 atlasEntries()
                 workEntries()
@@ -177,7 +177,7 @@ fun Shell() {
 }
 
 @Composable
-internal fun Tabs(navigator: Navigator, tabs: List<Tab>, badge: (Tab) -> Int = { 0 }, content: @Composable () -> Unit) {
+internal fun Tabs(navigator: Navigator, tabs: List<Tab>, modifier: Modifier = Modifier, badge: (Tab) -> Int = { 0 }, content: @Composable () -> Unit) {
     val type = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
     val isBar = type == NavigationSuiteType.ShortNavigationBarCompact || type == NavigationSuiteType.ShortNavigationBarMedium
     val state = rememberNavigationSuiteScaffoldState()
@@ -203,6 +203,7 @@ internal fun Tabs(navigator: Navigator, tabs: List<Tab>, badge: (Tab) -> Int = {
                 )
             }
         },
+        modifier = modifier,
         navigationSuiteType = type,
         state = state,
         content = content,
