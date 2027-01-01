@@ -9,7 +9,9 @@ import androidx.compose.ui.test.performScrollToNode
 import org.junit.Test
 import uk.co.gitwork.foundry.core.model.HomeTask
 import uk.co.gitwork.foundry.core.model.MyDay
+import uk.co.gitwork.foundry.home.HomeCard
 import uk.co.gitwork.foundry.home.HomeModel
+import uk.co.gitwork.foundry.home.Waiting
 import uk.co.gitwork.foundry.home.StandupForm
 import uk.co.gitwork.foundry.samples.Samples
 import uk.co.gitwork.foundry.shell.CalendarRoute
@@ -33,6 +35,11 @@ class HomeShots(look: Look) : ScreenshotTest(look) {
         Samples.failing = setOf("api/hq/needs-you", "api/tasks/attention")
         try { shot("home-trouble", HomeRoute) } finally { Samples.failing = emptySet() }
     }
+    @Test fun homeNoCalendar() {
+        Samples.failing = setOf("api/backstage/calendar/events")
+        try { shot("home-no-calendar", HomeRoute) } finally { Samples.failing = emptySet() }
+    }
+    @Test fun homeWaiting() = shot("home-waiting") { HomeCard(androidx.compose.ui.Modifier) { Waiting("Checking your calendar\u2026") } }
     @Test fun homeMiddle() = shot("home-middle", HomeRoute) { scrollTo("Team") }
     @Test fun homeEnd() = shot("home-end", HomeRoute) { scrollTo("Launch readiness") }
     @Test fun needsYou() = shot("needs-you", NeedsYouRoute)

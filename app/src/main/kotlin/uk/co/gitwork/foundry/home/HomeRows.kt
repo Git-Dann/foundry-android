@@ -1,9 +1,9 @@
 package uk.co.gitwork.foundry.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Undo
@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,12 +21,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
@@ -226,10 +226,9 @@ internal fun money(amount: Double, currency: String): String = try {
 
 internal fun Instant.localDay() = atZone(ZoneId.systemDefault()).toLocalDate()
 
-/** The shape of a row that's on its way. */
+/** A card's words while it has nothing to show yet. Grey bars look broken when Foundry is slow. */
 @Composable
-internal fun PlaceholderRow(position: RowPosition) {
-    @Composable fun bar(width: Int, height: Int) =
-        Box(Modifier.size(width.dp, height.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHighest))
-    GroupRow(Modifier.clearAndSetSemantics {}, position, supporting = { bar(96, 10) }) { bar(200, 14) }
+internal fun Waiting(text: String) = Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    LoadingIndicator(Modifier.size(32.dp))
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

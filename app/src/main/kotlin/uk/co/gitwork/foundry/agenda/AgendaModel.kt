@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import uk.co.gitwork.foundry.core.api.ApiClient
 import uk.co.gitwork.foundry.core.api.ApiError
+import uk.co.gitwork.foundry.core.api.Endpoint
 import uk.co.gitwork.foundry.core.model.Agenda
 import uk.co.gitwork.foundry.core.model.AgendaApi
 import uk.co.gitwork.foundry.core.model.AgendaEvent
@@ -21,6 +22,9 @@ class AgendaModel(private val api: ApiClient) : ViewModel() {
         private set
     /** Why the last read failed, while an older one is still showing. */
     var failure by mutableStateOf<ApiError?>(null)
+        private set
+    /** When the phone's own copy was read, when that's what it opened on. */
+    var keptAt: Instant? = null
         private set
     var start by mutableStateOf(LocalDate.now())
         private set
@@ -56,14 +60,24 @@ class AgendaModel(private val api: ApiClient) : ViewModel() {
     suspend fun refresh(): ApiError? {
         val asked = start
         val days = span
-        val zone = ZoneId.systemDefault()
-        val request = AgendaApi.events(asked.atStartOfDay(zone).toInstant(), asked.plusDays(days).atStartOfDay(zone).toInstant())
-        if (state.valueOrNull == null) state = api.cached(request)?.let { Loadable.Ready(it) } ?: Loadable.Loading
+        val request = request(asked, days)
+        if (state.valueOrNull == null) state = kept(asked)?.let { Loadable.Ready(it) } ?: Loadable.Loading
         val answer = try { Loadable.Ready(api.send(request)) } catch (error: ApiError) { Loadable.Failed(error) }
         if (asked == start) failure = (answer as? Loadable.Failed)?.error
         // A slower answer for a day they've since moved on from is dropped, and a failure keeps what's there.
         if (asked == start && days == span && (answer is Loadable.Ready || state.valueOrNull == null)) state = answer
         return (answer as? Loadable.Failed)?.error
+    }
+
+    private fun request(from: LocalDate, days: Long): Endpoint<Agenda> {
+        val zone = ZoneId.systemDefault()
+        return AgendaApi.events(from.atStartOfDay(zone).toInstant(), from.plusDays(days).atStartOfDay(zone).toInstant())
+    }
+
+    /** The newest copy that covers a day. Each is two weeks, so a new day opens on yesterday's until Foundry answers. */
+    private suspend fun kept(day: LocalDate): Agenda? = (0 until STEP).firstNotNullOfOrNull { ago ->
+        val earlier = request(day.minusDays(ago), STEP)
+        api.cached(earlier)?.also { keptAt = api.cachedAt(earlier) }
     }
 
     private companion object {

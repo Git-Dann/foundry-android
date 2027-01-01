@@ -139,12 +139,13 @@ fun <T> HomeShelf(items: List<T>, itemKey: (T) -> Any, share: Float = 0.84f, car
 /** What's on or next, with Join when it's time, over the day drawn as a line; and your own update, when it's one you send. */
 @Composable
 fun TodayCard(
-    timed: List<AgendaEvent>, next: AgendaEvent?, later: Pair<LocalDate, AgendaEvent>?, unavailable: String?, update: MyDay.Update?, now: Instant,
+    timed: List<AgendaEvent>, next: AgendaEvent?, later: Pair<LocalDate, AgendaEvent>?, unavailable: String?, reading: Boolean, update: MyDay.Update?, now: Instant,
     onCalendar: () -> Unit, onEvent: (AgendaEvent) -> Unit, onStandup: () -> Unit, modifier: Modifier = Modifier,
 ) = HomeCard(modifier.fillMaxWidth()) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val context = LocalContext.current
-    if (unavailable != null) Text(unavailable, color = quiet)
+    if (reading) Waiting("Checking your calendar\u2026")
+    else if (unavailable != null) Text(unavailable, color = quiet)
     else if (next != null) Row(Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "Show the details") { onEvent(next) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         val joinable = next.isJoinable(now)
         Column(Modifier.weight(1f)) {

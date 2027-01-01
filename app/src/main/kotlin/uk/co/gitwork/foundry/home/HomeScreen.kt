@@ -78,7 +78,7 @@ fun HomeScreen() {
     val blocks = model.blocks
     suspend fun refresh() {
         if (app.canUseAtlas) scope.launch { atlas.loadDirectory() }
-        model.refresh(if (HomePartKind.TODAY in homeParts(blocks, false)) ({ agenda.show(LocalDate.now()); agenda.failure }) else null)
+        model.refresh({ agenda.keptAt }, if (HomePartKind.TODAY in homeParts(blocks, false)) ({ agenda.show(LocalDate.now()); agenda.failure }) else null)
     }
     // On every return, when what they may see changes, and every two minutes while it's in front of them.
     LifecycleResumeEffect(blocks) {
@@ -148,12 +148,12 @@ internal fun homeParts(blocks: List<HomeBlock>, atlas: Boolean): List<HomePartKi
     if (atlas) add(HomePartKind.ATLAS)
 }.distinct()
 
-/** A part once it's read: nothing when it has nothing to say, a quiet shape while it loads, or what went wrong. */
+/** A part once it's read: nothing when it has nothing to say, that it's loading, or what went wrong. */
 @Composable
 private fun <T> Loaded(title: String, state: Loadable<T>, model: HomeModel, modifier: Modifier, onOpen: (() -> Unit)?, content: (T) -> (@Composable () -> Unit)?) = when (state) {
     is Loadable.Ready -> content(state.value)?.let { HomePart(title, modifier, onOpen) { it() } } ?: Unit
     is Loadable.Failed -> HomePart(title, modifier) { GroupRow("Couldn\u2019t load this", supporting = state.error.message, trailing = { TextButton(model::reload) { Text("Try again") } }) }
-    Loadable.Loading -> HomePart(title, modifier) { PlaceholderRow(RowPosition(0, 1)) }
+    Loadable.Loading -> HomePart(title, modifier) { HomeCard(Modifier.padding(horizontal = PageMargin).fillMaxWidth()) { Waiting("Loading\u2026") } }
 }
 
 @Composable
@@ -161,6 +161,9 @@ private fun Today(model: HomeModel, agenda: AgendaModel, now: Instant, modifier:
     val navigator = LocalNavigator.current
     val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
     val calendar = agenda.state
+    val update = model.myDay.valueOrNull?.update
+    // With no calendar to show, the notice at the top says so: a card with nothing in it is no use.
+    if (calendar is Loadable.Failed && update == null) return
     TodayCard(
         timed = agenda.days.firstOrNull { it.first == today }?.second.orEmpty().filter { !it.allDay },
         next = agenda.upNext(now).firstOrNull { !it.allDay },
@@ -168,9 +171,9 @@ private fun Today(model: HomeModel, agenda: AgendaModel, now: Instant, modifier:
         unavailable = when (calendar) {
             is Loadable.Ready -> if (calendar.value.connected) null else calendar.value.reason ?: "Google Calendar isn\u2019t connected."
             is Loadable.Failed -> "Couldn\u2019t load your calendar."
-            Loadable.Loading -> "Reading your calendar\u2026"
+            Loadable.Loading -> null
         },
-        update = model.myDay.valueOrNull?.update, now = now,
+        reading = calendar is Loadable.Loading, update = update, now = now,
         onCalendar = { navigator.open(CalendarRoute) }, onEvent = onEvent, onStandup = onStandup, modifier = modifier.padding(horizontal = PageMargin),
     )
 }

@@ -26,7 +26,7 @@ class DispatchActionPreviewTests {
         DispatchActionPreview.of(DispatchActionCard("a", kind, title, lines.toList()), today, Locale.UK)
 
     @Test fun `one new task - its owner and due date come out of the line, and the button says what it does`() {
-        val preview = preview("create_tasks", "Create 1 task on Northwind", "Ask for sandbox keys · you (suggested: Sam) · due 2027-01-05")
+        val preview = preview("create_tasks", "Create 1 task on Northwind", "Ask for sandbox keys · you (suggested: Sam) · due 2099-01-05")
         assertEquals(Style.CREATE, preview.style)
         assertEquals("New task", preview.kind)
         val item = preview.items.single()
@@ -34,8 +34,8 @@ class DispatchActionPreviewTests {
         assertEquals(Assignee.YOU, item.assignee)
         assertEquals("Sam", item.suggested)
         assertEquals("You, Sam suggested", item.owner)
-        assertEquals("Tue 5 Jan 2027", item.due)
-        assertEquals(LocalDate.of(2027, 1, 5), item.dueDate)
+        assertEquals("Mon 5 Jan 2099", item.due)
+        assertEquals(LocalDate.of(2099, 1, 5), item.dueDate)
         assertEquals("Create task", preview.confirmTitle)
         assertFalse(preview.isDestructive)
     }
@@ -57,11 +57,11 @@ class DispatchActionPreviewTests {
     }
 
     @Test fun `how long a task should take is read, and doesn't break the rest of the line`() {
-        val items = preview("create_tasks", "t", "Fix login · you (suggested: Sam (QA)) · due 2027-01-05 · 2.5h", "Write tests · unassigned · 3h", "Call · 3h · you").items
+        val items = preview("create_tasks", "t", "Fix login · you (suggested: Sam (QA)) · due 2099-01-05 · 2.5h", "Write tests · unassigned · 3h", "Call · 3h · you").items
         assertEquals(listOf("Fix login", "Write tests", "Call · 3h"), items.map { it.title })
         assertEquals(listOf("2.5h", "3h", null), items.map { it.estimate })
         assertEquals("Sam (QA)", items[0].suggested)
-        assertEquals("Tue 5 Jan 2027", items[0].due)
+        assertEquals("Mon 5 Jan 2099", items[0].due)
         assertEquals(listOf(Assignee.YOU, Assignee.UNASSIGNED, Assignee.YOU), items.map { it.assignee })
     }
 
@@ -69,24 +69,24 @@ class DispatchActionPreviewTests {
     @Test fun `a change named in words is the same change`() {
         val long = "x".repeat(120)
         for ((words, status) in listOf("Backlog" to "BACKLOG", "To Do" to "TODO", "Doing" to "DOING", "In Review" to "IN_REVIEW", "UI Done" to "UI_DONE", "Done" to "DONE")) {
-            val fields = preview("update_task", "Update “Checkout”", "Status: $words", "Due: 2027-01-05", "Title: Pay: by card", "Acceptance criteria: $long", "Assign it to you").fields
+            val fields = preview("update_task", "Update “Checkout”", "Status: $words", "Due: 2099-01-05", "Title: Pay: by card", "Acceptance criteria: $long", "Assign it to you").fields
             assertEquals(listOf("status", "dueDate", "title", "acceptanceCriteria", "assignee"), fields.map { it.key })
             assertEquals(listOf("Status", "Due date", "Title", "Acceptance criteria", "Assignee"), fields.map { it.label })
-            assertEquals(listOf(status, "2027-01-05", "Pay: by card", long, ""), fields.map { it.raw })
-            assertEquals(LocalDate.of(2027, 1, 5), fields[1].date)
+            assertEquals(listOf(status, "2099-01-05", "Pay: by card", long, ""), fields.map { it.raw })
+            assertEquals(LocalDate.of(2099, 1, 5), fields[1].date)
             assertEquals(listOf(false, false, false, true, false), fields.map { it.isCut })
         }
     }
 
     @Test fun `a change reads as labelled fields`() {
-        val preview = preview("update_task", "Update “Checkout”", "status: DOING", "dueDate: 2027-01-05", "Assign it to you", "acceptanceCriteria: Works on iPad")
+        val preview = preview("update_task", "Update “Checkout”", "status: DOING", "dueDate: 2099-01-05", "Assign it to you", "acceptanceCriteria: Works on iPad")
         val fields = preview.fields
         assertEquals(listOf("Status", "Due date", "Assignee", "Acceptance criteria"), fields.map { it.label })
-        assertEquals(listOf("Doing", "Tue 5 Jan 2027", "You", "Works on iPad"), fields.map { it.value })
-        assertEquals(listOf("DOING", "2027-01-05", "", "Works on iPad"), fields.map { it.raw })
+        assertEquals(listOf("Doing", "Mon 5 Jan 2099", "You", "Works on iPad"), fields.map { it.value })
+        assertEquals(listOf("DOING", "2099-01-05", "", "Works on iPad"), fields.map { it.raw })
         assertTrue(preview.isEditable)
         assertEquals(listOf("status", "dueDate", "assignee", "acceptanceCriteria"), fields.map { it.key })
-        assertEquals(LocalDate.of(2027, 1, 5), fields[1].date)
+        assertEquals(LocalDate.of(2099, 1, 5), fields[1].date)
         assertNull(fields[0].date)
         assertEquals("Save changes", preview.confirmTitle)
     }
@@ -131,7 +131,7 @@ class DispatchActionEditsTests {
         val edits = DispatchActionEdits(
             tasks = listOf(
                 DispatchActionEdits.TaskEdit("Email Northwind", dueDate = FieldChange.clear, assignToMe = false),
-                DispatchActionEdits.TaskEdit(dueDate = FieldChange("2027-01-05")),
+                DispatchActionEdits.TaskEdit(dueDate = FieldChange("2099-01-05")),
             ),
         )
         val body = DispatchApi.decide("a1", confirm = true, edits).sent
@@ -140,7 +140,7 @@ class DispatchActionEditsTests {
         assertEquals("Email Northwind", first.text("title"))
         assertEquals(JsonNull, first["dueDate"])
         assertEquals("false", first.text("assignToMe"))
-        assertEquals("2027-01-05", second.text("dueDate"))
+        assertEquals("2099-01-05", second.text("dueDate"))
         assertEquals(setOf("dueDate"), second.keys)
     }
 

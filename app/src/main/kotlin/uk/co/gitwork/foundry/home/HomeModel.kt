@@ -107,13 +107,17 @@ class HomeModel(private val app: AppModel) : ViewModel() {
 
     fun reload() { viewModelScope.launch { refresh() } }
 
-    /** [calendar] is read alongside the rest: it belongs to the calendar's own page. */
-    suspend fun refresh(calendar: (suspend () -> ApiError?)? = null) {
+    /** [calendar] is read alongside the rest: it belongs to the calendar's own page, and [calendarKeptAt] says how old its copy is. */
+    suspend fun refresh(calendarKeptAt: () -> Instant? = { null }, calendar: (suspend () -> ApiError?)? = null) {
         val turn = ++turn
         isRefreshing = true
         try {
             coroutineScope {
-                if (calendar != null) launch { landed(HomeSource.CALENDAR, calendar()) }
+                if (calendar != null) launch {
+                    val failure = calendar()
+                    if (failure != null && readAt[HomeSource.CALENDAR] == null) calendarKeptAt()?.let { readAt[HomeSource.CALENDAR] = it }
+                    landed(HomeSource.CALENDAR, failure)
+                }
                 readAll(turn)
                 launch { readClients() }
             }
